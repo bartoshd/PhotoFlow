@@ -1,0 +1,188 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import type { ShootStatus } from "@prisma/client";
+import { db } from "@/lib/db";
+import { requireAdminSession } from "@/lib/server-auth";
+import {
+  expenseInputSchema,
+  shootInputSchema,
+  shootStatusSchema,
+  type ActionResult,
+} from "@/lib/validations";
+
+function extractShootData(formData: FormData) {
+  return {
+    title: formData.get("title")?.toString() ?? "",
+    shootType: formData.get("shootType")?.toString(),
+    status: formData.get("status")?.toString() || "PLANNED",
+    clientId: formData.get("clientId")?.toString() ?? "",
+    startTime: formData.get("startTime")?.toString() ?? "",
+    endTime: formData.get("endTime")?.toString(),
+    deliveryDeadline: formData.get("deliveryDeadline")?.toString(),
+    locationName: formData.get("locationName")?.toString(),
+    locationAddress: formData.get("locationAddress")?.toString(),
+    locationMapsUrl: formData.get("locationMapsUrl")?.toString(),
+    clientNotes: formData.get("clientNotes")?.toString(),
+    crewNotes: formData.get("crewNotes")?.toString(),
+    price: formData.get("price")?.toString() ?? "0",
+    deposit: formData.get("deposit")?.toString() ?? "0",
+    isDepositPaid: formData.get("isDepositPaid") === "on" || formData.get("isDepositPaid") === "true",
+    isFullyPaid: formData.get("isFullyPaid") === "on" || formData.get("isFullyPaid") === "true",
+    currency: formData.get("currency")?.toString() || "EUR",
+  };
+}
+
+export async function createShootAction(
+  formData: FormData
+): Promise<ActionResult<{ id: string }>> {
+  await requireAdminSession();
+
+  const parsed = shootInputSchema.safeParse(extractShootData(formData));
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Помилка валідації",
+    };
+  }
+
+  const created = await db.shoot.create({
+    data: parsed.data,
+    select: { id: true },
+  });
+
+  revalidatePath("/shoots");
+  revalidatePath("/clients");
+  revalidatePath("/");
+  return { ok: true, data: created };
+}
+
+export async function updateShootAction(
+  id: string,
+  formData: FormData
+): Promise<ActionResult> {
+  await requireAdminSession();
+
+  const parsed = shootInputSchema.safeParse(extractShootData(formData));
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Помилка валідації",
+    };
+  }
+
+  await db.shoot.update({
+    where: { id },
+    data: parsed.data,
+  });
+
+  revalidatePath("/shoots");
+  revalidatePath(`/shoots/${id}`);
+  revalidatePath("/clients");
+  revalidatePath("/");
+  return { ok: true };
+}
+
+export async function updateShootStatusAction(
+  id: string,
+  status: ShootStatus
+): Promise<ActionResult> {
+  await requireAdminSession();
+
+  const parsed = shootStatusSchema.safeParse(status);
+  if (!parsed.success) {
+    return { ok: false, error: "Некоректний статус зйомки" };
+  }
+
+  await db.shoot.update({
+    where: { id },
+    data: { status: parsed.data },
+  });
+
+  revalidatePath("/shoots");
+  revalidatePath(`/shoots/${id}`);
+  revalidatePath("/");
+  return { ok: true };
+}
+
+export async function deleteShootAction(id: string): Promise<ActionResult> {
+  await requireAdminSession();
+
+  await db.shoot.delete({ where: { id } });
+
+  revalidatePath("/shoots");
+  revalidatePath("/clients");
+  revalidatePath("/leads");
+  revalidatePath("/");
+  return { ok: true };
+}
+
+export async function createExpenseAction(
+  formData: FormData
+): Promise<ActionResult<{ id: string }>> {
+  await requireAdminSession();
+
+  const parsed = expenseInputSchema.safeParse({
+    shootId: formData.get("shootId")?.toString(),
+    title: formData.get("title")?.toString() ?? "",
+    amount: formData.get("amount")?.toString() ?? "",
+    currency: formData.get("currency")?.toString() || "EUR",
+    isPaid: formData.get("isPaid") === "on" || formData.get("isPaid") === "true",
+    date: formData.get("date")?.toString(),
+  });
+
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Помилка валідації",
+    };
+  }
+
+  const created = await db.expense.create({
+    data: parsed.data,
+    select: { id: true },
+  });
+
+  if (parsed.data.shootId) {
+    revalidatePath(`/shoots/${parsed.data.shootId}`);
+  }
+  revalidatePath("/shoots");
+  revalidatePath("/");
+  return { ok: true, data: created };
+}
+
+export async function toggleExpensePaidAction(
+  expenseId: string,
+  isPaid: boolean,
+  shootId?: string | null
+): Promise<ActionResult> {
+  await requireAdminSession();
+
+  await db.expense.update({
+    where: { id: expenseId },
+    data: { isPaid },
+  });
+
+  if (shootId) {
+    revalidatePath(`/shoots/${shootId}`);
+  }
+  revalidatePath("/shoots");
+  revalidatePath("/");
+  return { ok: true };
+}
+
+export async function deleteExpenseAction(
+  expenseId: string,
+  shootId?: string | null
+): Promise<ActionResult> {
+  await requireAdminSession();
+
+  await db.expense.delete({ where: { id: expenseId } });
+
+  if (shootId) {
+    revalidatePath(`/shoots/${shootId}`);
+  }
+  revalidatePath("/shoots");
+  revalidatePath("/");
+  return { ok: true };
+}

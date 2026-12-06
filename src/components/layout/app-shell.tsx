@@ -1,0 +1,145 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import {
+  CalendarDays,
+  Camera,
+  KanbanSquare,
+  LayoutDashboard,
+  LogOut,
+  Users,
+} from "lucide-react";
+import { logoutAction } from "@/app/actions/auth";
+import { Button } from "@/components/ui/button";
+import { uk } from "@/lib/i18n/uk";
+import { cn } from "@/lib/utils";
+
+const NAV_ITEMS = [
+  { href: "/", label: uk.nav.dashboard, icon: LayoutDashboard },
+  { href: "/leads", label: uk.nav.leads, icon: KanbanSquare },
+  { href: "/clients", label: uk.nav.clients, icon: Users },
+  { href: "/shoots", label: uk.nav.shoots, icon: CalendarDays },
+] as const;
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+
+  const isActive = (href: string) => {
+    if (href === "/") return pathname === "/";
+    return pathname === href || pathname.startsWith(`${href}/`);
+  };
+
+  return (
+    <div className="min-h-screen bg-zinc-50/70">
+      {/* Desktop Sidebar */}
+      <aside className="hidden md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-64 md:flex-col md:border-r md:bg-card">
+        <div className="flex h-16 items-center gap-3 border-b px-5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-zinc-900 text-white">
+            <Camera className="h-5 w-5" />
+          </div>
+          <div className="min-w-0">
+            <p className="truncate text-base font-semibold tracking-tight">
+              {uk.app.name}
+            </p>
+            <p className="truncate text-xs text-muted-foreground">
+              {uk.app.tagline}
+            </p>
+          </div>
+        </div>
+
+        <nav className="flex-1 space-y-1 p-3">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = isActive(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={cn(
+                  "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                  active
+                    ? "bg-zinc-900 text-white shadow-xs"
+                    : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
+                )}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className="border-t p-3">
+          <form action={logoutAction}>
+            <Button
+              type="submit"
+              variant="ghost"
+              className="w-full justify-start gap-3 text-zinc-600 hover:text-zinc-900"
+            >
+              <LogOut className="h-4 w-4" />
+              <span>{uk.nav.logout}</span>
+            </Button>
+          </form>
+        </div>
+      </aside>
+
+      {/* Mobile Top Header */}
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b bg-card/95 px-4 backdrop-blur md:hidden">
+        <Link href="/" className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-900 text-white">
+            <Camera className="h-4 w-4" />
+          </div>
+          <span className="text-base font-semibold tracking-tight">
+            {uk.app.name}
+          </span>
+        </Link>
+        <form action={logoutAction}>
+          <Button
+            type="submit"
+            variant="ghost"
+            size="icon"
+            aria-label={uk.nav.logout}
+            title={uk.nav.logout}
+          >
+            <LogOut className="h-4 w-4 text-zinc-600" />
+          </Button>
+        </form>
+      </header>
+
+      {/* Main Content */}
+      <main className="md:pl-64">
+        <div className="mx-auto max-w-7xl px-4 py-5 pb-24 sm:px-6 md:py-8 md:pb-10 lg:px-8">
+          {children}
+        </div>
+      </main>
+
+      {/* Mobile Bottom Navigation */}
+      <nav
+        aria-label="Mobile navigation"
+        className="fixed inset-x-0 bottom-0 z-30 border-t bg-card/95 backdrop-blur md:hidden"
+        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+      >
+        <div className="grid grid-cols-4">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = isActive(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={cn(
+                  "flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 py-1.5 text-[11px] font-medium transition-colors",
+                  active ? "text-zinc-900" : "text-zinc-500 hover:text-zinc-900"
+                )}
+              >
+                <Icon className={cn("h-5 w-5", active && "stroke-[2.25]")} />
+                <span className="truncate">{item.label}</span>
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+}

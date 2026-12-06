@@ -1,0 +1,191 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ClientType {
+  INDIVIDUAL
+  COMPANY
+}
+
+enum LeadStatus {
+  NEW
+  PRICE_SENT
+  SCHEDULING
+  AWAITING_DEPOSIT
+  BOOKED
+  COMPLETED
+  LOST
+}
+
+enum ShootStatus {
+  PLANNED
+  SHOT
+  SELECTING
+  EDITING
+  DELIVERED
+  CANCELLED
+}
+
+enum Currency {
+  EUR
+  UAH
+  USD
+}
+
+model Client {
+  id             String     @id @default(cuid())
+  type           ClientType @default(INDIVIDUAL)
+  name           String
+  companyName    String?
+  billingAddress String?
+  email          String?
+  phone          String?
+  telegram       String?
+  instagram      String?
+  notes          String?    @db.Text
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  leads          Lead[]
+  shoots         Shoot[]
+}
+
+model Lead {
+  id             String     @id @default(cuid())
+  title          String
+  clientId       String?
+  client         Client?    @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  status         LeadStatus @default(NEW)
+  source         String?    // Website, Instagram, Referral
+  estimatedPrice Decimal?   @db.Decimal(10, 2)
+  currency       Currency   @default(EUR)
+  desiredDate    DateTime?
+  notes          String?    @db.Text
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  shoot          Shoot?
+}
+
+model Shoot {
+  id               String      @id @default(cuid())
+  title            String
+  shootType        String?     // Portrait, Wedding, Reportage, Business
+  status           ShootStatus @default(PLANNED)
+
+  clientId         String
+  client           Client      @relation(fields: [clientId], references: [id])
+  leadId           String?     @unique
+  lead             Lead?       @relation(fields: [leadId], references: [id])
+
+  startTime        DateTime
+  endTime          DateTime?
+  deliveryDeadline DateTime?
+
+  locationName     String?
+  locationAddress  String?
+  locationMapsUrl  String?
+
+  clientNotes      String?     @db.Text
+  crewNotes        String?     @db.Text
+
+  // Finances
+  price            Decimal     @default(0) @db.Decimal(10, 2)
+  deposit          Decimal     @default(0) @db.Decimal(10, 2)
+  isDepositPaid    Boolean     @default(false)
+  isFullyPaid      Boolean     @default(false)
+  currency         Currency    @default(EUR)
+
+  // Magic Link Token for Client
+  clientToken      String      @unique @default(uuid())
+
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  crew             ShootContractor[]
+  expenses         Expense[]
+  gearItems        ShootGearItem[]
+  references       ShootReference[]
+  proofingImages   ProofingImage[]
+}
+
+model Contractor {
+  id        String   @id @default(cuid())
+  name      String
+  role      String   // MUA, Stylist, Assistant, Retoucher, Videographer
+  phone     String?
+  telegram  String?
+  instagram String?
+  notes     String?
+  createdAt DateTime @default(now())
+
+  shoots    ShootContractor[]
+}
+
+model ShootContractor {
+  id           String     @id @default(cuid())
+  shootId      String
+  shoot        Shoot      @relation(fields: [shootId], references: [id], onDelete: Cascade)
+  contractorId String
+  contractor   Contractor @relation(fields: [contractorId], references: [id])
+
+  role         String     // Role on this specific shoot
+  callTime     DateTime?  // Personal arrival time
+  fee          Decimal    @default(0) @db.Decimal(10, 2)
+  currency     Currency   @default(EUR)
+  isPaid       Boolean    @default(false)
+  isConfirmed  Boolean    @default(false)
+  confirmedAt  DateTime?
+
+  // Magic Link Token for this Contractor
+  accessToken  String     @unique @default(uuid())
+}
+
+model Expense {
+  id          String   @id @default(cuid())
+  shootId     String?
+  shoot       Shoot?   @relation(fields: [shootId], references: [id], onDelete: Cascade)
+  title       String   // Studio rent, Fuel, Props
+  amount      Decimal  @db.Decimal(10, 2)
+  currency    Currency @default(EUR)
+  isPaid      Boolean  @default(true)
+  date        DateTime @default(now())
+}
+
+model GearPreset {
+  id    String   @id @default(cuid())
+  name  String   // e.g., "Mobile Studio", "Reportage"
+  items String[] // Array of gear item names
+}
+
+model ShootGearItem {
+  id        String  @id @default(cuid())
+  shootId   String
+  shoot     Shoot   @relation(fields: [shootId], references: [id], onDelete: Cascade)
+  name      String
+  isChecked Boolean @default(false)
+}
+
+model ShootReference {
+  id       String  @id @default(cuid())
+  shootId  String
+  shoot    Shoot   @relation(fields: [shootId], references: [id], onDelete: Cascade)
+  imageUrl String
+  category String? // Light, Pose, Style
+  isShot   Boolean @default(false)
+}
+
+model ProofingImage {
+  id         String  @id @default(cuid())
+  shootId    String
+  shoot      Shoot   @relation(fields: [shootId], references: [id], onDelete: Cascade)
+  filename   String  // Original filename e.g., IMG_4120
+  previewUrl String  // Path to lightweight JPEG
+  isFavorite Boolean @default(false)
+  comment    String?
+}

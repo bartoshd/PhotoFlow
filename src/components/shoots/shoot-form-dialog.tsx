@@ -1,0 +1,398 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import type { Currency, ShootStatus } from "@prisma/client";
+import type { SimpleClientOption } from "@/components/leads/lead-form-dialog";
+import { createShootAction, updateShootAction } from "@/app/actions/shoots";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { uk } from "@/lib/i18n/uk";
+import { toDateInputValue, toDateTimeLocalValue } from "@/lib/utils";
+
+export interface ShootFormValues {
+  id?: string;
+  title: string;
+  shootType: string | null;
+  status: ShootStatus;
+  clientId: string;
+  startTime: string;
+  endTime: string | null;
+  deliveryDeadline: string | null;
+  locationName: string | null;
+  locationAddress: string | null;
+  locationMapsUrl: string | null;
+  clientNotes: string | null;
+  crewNotes: string | null;
+  price: number;
+  deposit: number;
+  isDepositPaid: boolean;
+  isFullyPaid: boolean;
+  currency: Currency;
+}
+
+const SHOOT_STATUSES: ShootStatus[] = [
+  "PLANNED",
+  "SHOT",
+  "SELECTING",
+  "EDITING",
+  "DELIVERED",
+  "CANCELLED",
+];
+
+export function ShootFormDialog({
+  shoot,
+  clients,
+  trigger,
+}: {
+  shoot?: ShootFormValues;
+  clients: SimpleClientOption[];
+  trigger: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState<ShootStatus>(shoot?.status ?? "PLANNED");
+  const [shootType, setShootType] = useState<string>(shoot?.shootType ?? "Portrait");
+  const [clientId, setClientId] = useState<string>(
+    shoot?.clientId ?? clients[0]?.id ?? ""
+  );
+  const [currency, setCurrency] = useState<Currency>(shoot?.currency ?? "EUR");
+  const [isDepositPaid, setIsDepositPaid] = useState<boolean>(
+    shoot?.isDepositPaid ?? false
+  );
+  const [isFullyPaid, setIsFullyPaid] = useState<boolean>(
+    shoot?.isFullyPaid ?? false
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+
+  const isEdit = Boolean(shoot?.id);
+
+  function handleSubmit(formData: FormData) {
+    setError(null);
+    formData.set("status", status);
+    formData.set("shootType", shootType);
+    formData.set("clientId", clientId);
+    formData.set("currency", currency);
+    formData.set("isDepositPaid", String(isDepositPaid));
+    formData.set("isFullyPaid", String(isFullyPaid));
+
+    startTransition(async () => {
+      const res =
+        isEdit && shoot?.id
+          ? await updateShootAction(shoot.id, formData)
+          : await createShootAction(formData);
+
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setOpen(false);
+    });
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) {
+          setStatus(shoot?.status ?? "PLANNED");
+          setShootType(shoot?.shootType ?? "Portrait");
+          setClientId(shoot?.clientId ?? clients[0]?.id ?? "");
+          setCurrency(shoot?.currency ?? "EUR");
+          setIsDepositPaid(shoot?.isDepositPaid ?? false);
+          setIsFullyPaid(shoot?.isFullyPaid ?? false);
+          setError(null);
+        }
+      }}
+    >
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>
+            {isEdit ? uk.shoots.editShoot : uk.shoots.addShoot}
+          </DialogTitle>
+        </DialogHeader>
+
+        {clients.length === 0 ? (
+          <p className="py-4 text-sm text-muted-foreground">
+            Спочатку додайте хоча б одного клієнта у розділі «Клієнти».
+          </p>
+        ) : (
+          <form action={handleSubmit} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="shoot-title">{uk.shoots.fields.title} *</Label>
+              <Input
+                id="shoot-title"
+                name="title"
+                required
+                defaultValue={shoot?.title ?? ""}
+                placeholder="Портретна зйомка в центрі"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="space-y-2">
+                <Label>{uk.shoots.fields.client} *</Label>
+                <Select value={clientId} onValueChange={setClientId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Оберіть клієнта" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {clients.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.companyName ? `${c.name} (${c.companyName})` : c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>{uk.shoots.fields.shootType}</Label>
+                <Select value={shootType} onValueChange={setShootType}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(uk.shoots.types).map(([key, label]) => (
+                      <SelectItem key={key} value={key}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>{uk.shoots.fields.status}</Label>
+                <Select
+                  value={status}
+                  onValueChange={(v) => setStatus(v as ShootStatus)}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {SHOOT_STATUSES.map((s) => (
+                      <SelectItem key={s} value={s}>
+                        {uk.shoots.statuses[s]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="space-y-2">
+                <Label htmlFor="shoot-start">
+                  {uk.shoots.fields.startTime} *
+                </Label>
+                <Input
+                  id="shoot-start"
+                  name="startTime"
+                  type="datetime-local"
+                  required
+                  defaultValue={
+                    shoot?.startTime
+                      ? toDateTimeLocalValue(shoot.startTime)
+                      : toDateTimeLocalValue(new Date())
+                  }
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="shoot-end">{uk.shoots.fields.endTime}</Label>
+                <Input
+                  id="shoot-end"
+                  name="endTime"
+                  type="datetime-local"
+                  defaultValue={toDateTimeLocalValue(shoot?.endTime)}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="shoot-deadline">
+                  {uk.shoots.fields.deliveryDeadline}
+                </Label>
+                <Input
+                  id="shoot-deadline"
+                  name="deliveryDeadline"
+                  type="date"
+                  defaultValue={toDateInputValue(shoot?.deliveryDeadline)}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="space-y-2">
+                <Label htmlFor="shoot-loc-name">
+                  {uk.shoots.fields.locationName}
+                </Label>
+                <Input
+                  id="shoot-loc-name"
+                  name="locationName"
+                  defaultValue={shoot?.locationName ?? ""}
+                  placeholder="Лофт-студія Light"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="shoot-loc-addr">
+                  {uk.shoots.fields.locationAddress}
+                </Label>
+                <Input
+                  id="shoot-loc-addr"
+                  name="locationAddress"
+                  defaultValue={shoot?.locationAddress ?? ""}
+                  placeholder="вул. Січових Стрільців, 10"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="shoot-loc-maps">
+                  {uk.shoots.fields.locationMapsUrl}
+                </Label>
+                <Input
+                  id="shoot-loc-maps"
+                  name="locationMapsUrl"
+                  type="url"
+                  defaultValue={shoot?.locationMapsUrl ?? ""}
+                  placeholder="https://maps.google.com/..."
+                />
+              </div>
+            </div>
+
+            {/* Finances */}
+            <div className="space-y-3 rounded-lg border bg-zinc-50/70 p-3">
+              <div className="grid grid-cols-3 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="shoot-price">{uk.shoots.finances.price}</Label>
+                  <Input
+                    id="shoot-price"
+                    name="price"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    defaultValue={shoot?.price ?? 0}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="shoot-deposit">
+                    {uk.shoots.finances.deposit}
+                  </Label>
+                  <Input
+                    id="shoot-deposit"
+                    name="deposit"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    defaultValue={shoot?.deposit ?? 0}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>{uk.shoots.fields.currency}</Label>
+                  <Select
+                    value={currency}
+                    onValueChange={(v) => setCurrency(v as Currency)}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="EUR">EUR (€)</SelectItem>
+                      <SelectItem value="UAH">UAH (₴)</SelectItem>
+                      <SelectItem value="USD">USD ($)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-6 pt-1 text-sm">
+                <label className="flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={isDepositPaid}
+                    onChange={(e) => setIsDepositPaid(e.target.checked)}
+                    className="h-4 w-4 rounded border-zinc-300"
+                  />
+                  <span>{uk.shoots.finances.depositPaid}</span>
+                </label>
+
+                <label className="flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={isFullyPaid}
+                    onChange={(e) => setIsFullyPaid(e.target.checked)}
+                    className="h-4 w-4 rounded border-zinc-300"
+                  />
+                  <span>{uk.shoots.finances.fullyPaid}</span>
+                </label>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="shoot-client-notes">
+                  {uk.shoots.fields.clientNotes}
+                </Label>
+                <Textarea
+                  id="shoot-client-notes"
+                  name="clientNotes"
+                  rows={2}
+                  defaultValue={shoot?.clientNotes ?? ""}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="shoot-crew-notes">
+                  {uk.shoots.fields.crewNotes}
+                </Label>
+                <Textarea
+                  id="shoot-crew-notes"
+                  name="crewNotes"
+                  rows={2}
+                  defaultValue={shoot?.crewNotes ?? ""}
+                />
+              </div>
+            </div>
+
+            {error ? (
+              <p className="text-sm text-destructive" role="alert">
+                {error}
+              </p>
+            ) : null}
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setOpen(false)}
+                disabled={isPending}
+              >
+                {uk.common.cancel}
+              </Button>
+              <Button type="submit" disabled={isPending}>
+                {isPending ? uk.common.saving : uk.common.save}
+              </Button>
+            </DialogFooter>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

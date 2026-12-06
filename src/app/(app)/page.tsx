@@ -1,0 +1,335 @@
+import Link from "next/link";
+import type { Currency } from "@prisma/client";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Calendar,
+  Clock,
+  KanbanSquare,
+  MapPin,
+  TrendingDown,
+  TrendingUp,
+  Wallet,
+} from "lucide-react";
+import { db } from "@/lib/db";
+import { uk } from "@/lib/i18n/uk";
+import { cn, formatDateTimeUk, formatDateUk, formatMoney } from "@/lib/utils";
+import { ShootStatusBadge } from "@/components/shared/status-badge";
+import { ExportCsvButton } from "@/components/shared/export-csv-button";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+
+export const dynamic = "force-dynamic";
+
+const CURRENCIES: Currency[] = ["EUR", "UAH", "USD"];
+
+export default async function DashboardPage() {
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+
+  const [monthShoots, monthExpenses, upcomingShoots, activeDeadlines, activeLeadsCount] =
+    await Promise.all([
+      db.shoot.findMany({
+        where: {
+          startTime: { gte: monthStart, lte: monthEnd },
+          status: { not: "CANCELLED" },
+        },
+        select: { price: true, currency: true },
+      }),
+      db.expense.findMany({
+        where: {
+          date: { gte: monthStart, lte: monthEnd },
+        },
+        select: { amount: true, currency: true },
+      }),
+      db.shoot.findMany({
+        where: {
+          startTime: { gte: todayStart },
+          status: { not: "CANCELLED" },
+        },
+        include: { client: { select: { name: true, companyName: true } } },
+        orderBy: { startTime: "asc" },
+        take: 6,
+      }),
+      db.shoot.findMany({
+        where: {
+          deliveryDeadline: { not: null },
+          status: { in: ["PLANNED", "SHOT", "SELECTING", "EDITING"] },
+        },
+        include: { client: { select: { name: true } } },
+        orderBy: { deliveryDeadline: "asc" },
+        take: 8,
+      }),
+      db.lead.count({
+        where: {
+          status: { notIn: ["COMPLETED", "LOST"] },
+        },
+      }),
+    ]);
+
+  const revenueByCurrency: Record<Currency, number> = { EUR: 0, UAH: 0, USD: 0 };
+  const expensesByCurrency: Record<Currency, number> = { EUR: 0, UAH: 0, USD: 0 };
+
+  for (const s of monthShoots) {
+    revenueByCurrency[s.currency] += Number(s.price);
+  }
+  for (const e of monthExpenses) {
+    expensesByCurrency[e.currency] += Number(e.amount);
+  }
+
+  const activeCurrencies = CURRENCIES.filter(
+    (c) => revenueByCurrency[c] > 0 || expensesByCurrency[c] > 0
+  );
+  const displayCurrencies: Currency[] =
+    activeCurrencies.length > 0 ? activeCurrencies : ["EUR"];
+
+  const monthLabel = new Intl.DateTimeFormat("uk-UA", {
+    month: "long",
+    year: "numeric",
+  }).format(now);
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+            {uk.dashboard.title}
+          </h1>
+          <p className="text-sm text-muted-foreground capitalize">
+            {monthLabel} — {uk.dashboard.subtitle}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <ExportCsvButton scope="combined" label={uk.dashboard.exportCsv} />
+          <Button asChild size="sm" variant="outline">
+            <Link href="/leads">{uk.dashboard.newLead}</Link>
+          </Button>
+          <Button asChild size="sm">
+            <Link href="/shoots">{uk.dashboard.newShoot}</Link>
+          </Button>
+        </div>
+      </div>
+
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              {uk.dashboard.monthlyRevenue}
+            </CardTitle>
+            <TrendingUp className="h-4 w-4 text-emerald-600" />
+          </CardHeader>
+          <CardContent className="space-y-1">
+            {displayCurrencies.map((cur) => (
+              <div key={cur} className="text-2xl font-bold tracking-tight">
+                {formatMoney(revenueByCurrency[cur], cur)}
+              </div>
+            ))}
+            <p className="text-xs text-muted-foreground">
+              Зйомок за місяць: {monthShoots.length}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              {uk.dashboard.monthlyExpenses}
+            </CardTitle>
+            <TrendingDown className="h-4 w-4 text-rose-600" />
+          </CardHeader>
+          <CardContent className="space-y-1">
+            {displayCurrencies.map((cur) => (
+              <div key={cur} className="text-2xl font-bold tracking-tight">
+                {formatMoney(expensesByCurrency[cur], cur)}
+              </div>
+            ))}
+            <p className="text-xs text-muted-foreground">
+              Записів витрат: {monthExpenses.length}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              {uk.dashboard.netProfit}
+            </CardTitle>
+            <Wallet className="h-4 w-4 text-zinc-700" />
+          </CardHeader>
+          <CardContent className="space-y-1">
+            {displayCurrencies.map((cur) => {
+              const net = revenueByCurrency[cur] - expensesByCurrency[cur];
+              return (
+                <div
+                  key={cur}
+                  className={cn(
+                    "text-2xl font-bold tracking-tight",
+                    net > 0
+                      ? "text-emerald-600"
+                      : net < 0
+                        ? "text-rose-600"
+                        : "text-foreground"
+                  )}
+                >
+                  {formatMoney(net, cur)}
+                </div>
+              );
+            })}
+            <p className="text-xs text-muted-foreground">
+              Дохід мінус витрати
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              {uk.dashboard.activeLeads}
+            </CardTitle>
+            <KanbanSquare className="h-4 w-4 text-sky-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold tracking-tight">
+              {activeLeadsCount}
+            </div>
+            <Link
+              href="/leads"
+              className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+            >
+              Перейти до воронки
+              <ArrowRight className="h-3 w-3" />
+            </Link>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Upcoming Shoots & Active Deadlines */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <CardTitle className="flex items-center gap-2 text-base font-semibold">
+              <Calendar className="h-4 w-4 text-muted-foreground" />
+              {uk.dashboard.upcomingShoots}
+            </CardTitle>
+            <Link
+              href="/shoots"
+              className="text-xs font-medium text-muted-foreground hover:text-foreground"
+            >
+              {uk.dashboard.viewAll}
+            </Link>
+          </CardHeader>
+          <CardContent>
+            {upcomingShoots.length === 0 ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">
+                {uk.dashboard.noUpcomingShoots}
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {upcomingShoots.map((shoot) => (
+                  <Link
+                    key={shoot.id}
+                    href={`/shoots/${shoot.id}`}
+                    className="flex flex-col gap-2 rounded-lg border p-3 transition-colors hover:bg-zinc-50 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate font-medium">{shoot.title}</span>
+                        <ShootStatusBadge status={shoot.status} />
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                        <span>{shoot.client.name}</span>
+                        <span>•</span>
+                        <span>{formatDateTimeUk(shoot.startTime)}</span>
+                        {shoot.locationName ? (
+                          <>
+                            <span>•</span>
+                            <span className="inline-flex items-center gap-1">
+                              <MapPin className="h-3 w-3" />
+                              {shoot.locationName}
+                            </span>
+                          </>
+                        ) : null}
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-sm font-semibold">
+                      {formatMoney(Number(shoot.price), shoot.currency)}
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <CardTitle className="flex items-center gap-2 text-base font-semibold">
+              <Clock className="h-4 w-4 text-muted-foreground" />
+              {uk.dashboard.activeDeadlines}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {activeDeadlines.length === 0 ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">
+                {uk.dashboard.noActiveDeadlines}
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {activeDeadlines.map((shoot) => {
+                  const deadline = shoot.deliveryDeadline!;
+                  const diffDays = Math.ceil(
+                    (new Date(deadline).setHours(0, 0, 0, 0) - todayStart.getTime()) /
+                      (1000 * 60 * 60 * 24)
+                  );
+                  const isOverdue = diffDays < 0;
+                  const isUrgent = diffDays >= 0 && diffDays <= 3;
+
+                  return (
+                    <Link
+                      key={shoot.id}
+                      href={`/shoots/${shoot.id}`}
+                      className="flex items-center justify-between gap-3 rounded-lg border p-3 transition-colors hover:bg-zinc-50"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="truncate font-medium">{shoot.title}</span>
+                          <ShootStatusBadge status={shoot.status} />
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          {shoot.client.name} • Здача: {formatDateUk(deadline)}
+                        </p>
+                      </div>
+                      <span
+                        className={cn(
+                          "inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium",
+                          isOverdue
+                            ? "bg-rose-100 text-rose-800"
+                            : isUrgent
+                              ? "bg-amber-100 text-amber-800"
+                              : "bg-zinc-100 text-zinc-700"
+                        )}
+                      >
+                        {isOverdue ? (
+                          <>
+                            <AlertTriangle className="h-3 w-3" />
+                            {uk.dashboard.overdue}
+                          </>
+                        ) : (
+                          uk.dashboard.daysLeft(diffDays)
+                        )}
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}

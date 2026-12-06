@@ -1,0 +1,166 @@
+import { z } from "zod";
+
+export const currencySchema = z.enum(["EUR", "UAH", "USD"]);
+export const clientTypeSchema = z.enum(["INDIVIDUAL", "COMPANY"]);
+export const leadStatusSchema = z.enum([
+  "NEW",
+  "PRICE_SENT",
+  "SCHEDULING",
+  "AWAITING_DEPOSIT",
+  "BOOKED",
+  "COMPLETED",
+  "LOST",
+]);
+export const shootStatusSchema = z.enum([
+  "PLANNED",
+  "SHOT",
+  "SELECTING",
+  "EDITING",
+  "DELIVERED",
+  "CANCELLED",
+]);
+
+const optionalString = z
+  .string()
+  .trim()
+  .optional()
+  .transform((v) => (v && v.length > 0 ? v : null));
+
+const optionalEmail = z
+  .string()
+  .trim()
+  .optional()
+  .refine((v) => !v || z.string().email().safeParse(v).success, {
+    message: "Некоректний формат email",
+  })
+  .transform((v) => (v && v.length > 0 ? v : null));
+
+const optionalUrl = z
+  .string()
+  .trim()
+  .optional()
+  .refine(
+    (v) => !v || v.startsWith("http://") || v.startsWith("https://"),
+    { message: "URL повинен починатися з http:// або https://" }
+  )
+  .transform((v) => (v && v.length > 0 ? v : null));
+
+const optionalDecimal = z
+  .string()
+  .trim()
+  .optional()
+  .refine((v) => !v || (!Number.isNaN(Number(v)) && Number(v) >= 0), {
+    message: "Сума має бути невід'ємним числом",
+  })
+  .transform((v) => (v && v.length > 0 ? Number(v) : null));
+
+const requiredDecimal = z
+  .string()
+  .trim()
+  .default("0")
+  .refine((v) => !Number.isNaN(Number(v)) && Number(v) >= 0, {
+    message: "Сума має бути невід'ємним числом",
+  })
+  .transform((v) => (v.length > 0 ? Number(v) : 0));
+
+const optionalDate = z
+  .string()
+  .trim()
+  .optional()
+  .refine((v) => !v || !Number.isNaN(new Date(v).getTime()), {
+    message: "Некоректна дата",
+  })
+  .transform((v) => (v && v.length > 0 ? new Date(v) : null));
+
+export const clientInputSchema = z.object({
+  type: clientTypeSchema.default("INDIVIDUAL"),
+  name: z.string().trim().min(1, "Ім'я обов'язкове"),
+  companyName: optionalString,
+  billingAddress: optionalString,
+  email: optionalEmail,
+  phone: optionalString,
+  telegram: optionalString,
+  instagram: optionalString,
+  notes: optionalString,
+});
+
+export const leadInputSchema = z.object({
+  title: z.string().trim().min(1, "Назва ліда обов'язкова"),
+  clientId: optionalString,
+  newClientName: optionalString,
+  status: leadStatusSchema.default("NEW"),
+  source: optionalString,
+  estimatedPrice: optionalDecimal,
+  currency: currencySchema.default("EUR"),
+  desiredDate: optionalDate,
+  notes: optionalString,
+});
+
+export const convertLeadToShootSchema = z.object({
+  leadId: z.string().min(1),
+  title: z.string().trim().min(1, "Назва зйомки обов'язкова"),
+  clientId: optionalString,
+  newClientName: optionalString,
+  shootType: optionalString,
+  startTime: z
+    .string()
+    .trim()
+    .min(1, "Дата початку обов'язкова")
+    .refine((v) => !Number.isNaN(new Date(v).getTime()), "Некоректна дата")
+    .transform((v) => new Date(v)),
+  endTime: optionalDate,
+  deliveryDeadline: optionalDate,
+  locationName: optionalString,
+  price: requiredDecimal,
+  deposit: requiredDecimal,
+  currency: currencySchema.default("EUR"),
+});
+
+export const shootInputSchema = z.object({
+  title: z.string().trim().min(1, "Назва зйомки обов'язкова"),
+  shootType: optionalString,
+  status: shootStatusSchema.default("PLANNED"),
+  clientId: z.string().trim().min(1, "Оберіть клієнта"),
+  startTime: z
+    .string()
+    .trim()
+    .min(1, "Дата початку обов'язкова")
+    .refine((v) => !Number.isNaN(new Date(v).getTime()), "Некоректна дата")
+    .transform((v) => new Date(v)),
+  endTime: optionalDate,
+  deliveryDeadline: optionalDate,
+  locationName: optionalString,
+  locationAddress: optionalString,
+  locationMapsUrl: optionalUrl,
+  clientNotes: optionalString,
+  crewNotes: optionalString,
+  price: requiredDecimal,
+  deposit: requiredDecimal,
+  isDepositPaid: z.boolean().default(false),
+  isFullyPaid: z.boolean().default(false),
+  currency: currencySchema.default("EUR"),
+});
+
+export const expenseInputSchema = z.object({
+  shootId: optionalString,
+  title: z.string().trim().min(1, "Назва витрати обов'язкова"),
+  amount: z
+    .string()
+    .trim()
+    .min(1, "Сума обов'язкова")
+    .refine((v) => !Number.isNaN(Number(v)) && Number(v) > 0, {
+      message: "Сума має бути більше 0",
+    })
+    .transform((v) => Number(v)),
+  currency: currencySchema.default("EUR"),
+  isPaid: z.boolean().default(true),
+  date: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => (v && v.length > 0 ? new Date(v) : new Date())),
+});
+
+export type ActionResult<T = void> =
+  | { ok: true; data?: T }
+  | { ok: false; error: string };
