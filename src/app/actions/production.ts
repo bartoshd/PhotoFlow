@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireAdminSession } from "@/lib/server-auth";
 import {
+  gearItemInputSchema,
   gearPresetInputSchema,
   shootGearItemInputSchema,
   shootReferenceInputSchema,
@@ -36,6 +37,7 @@ export async function createGearPresetAction(
   });
 
   revalidatePath("/shoots");
+  revalidatePath("/gear");
   return { ok: true, data: created };
 }
 
@@ -43,6 +45,77 @@ export async function deleteGearPresetAction(id: string): Promise<ActionResult> 
   await requireAdminSession();
   await db.gearPreset.delete({ where: { id } });
   revalidatePath("/shoots");
+  revalidatePath("/gear");
+  return { ok: true };
+}
+
+export async function createGearItemAction(
+  formData: FormData
+): Promise<ActionResult<{ id: string }>> {
+  await requireAdminSession();
+
+  const parsed = gearItemInputSchema.safeParse({
+    name: formData.get("name")?.toString() ?? "",
+    category: formData.get("category")?.toString() || "Інше",
+    serialNumber: formData.get("serialNumber")?.toString(),
+    purchasePrice: formData.get("purchasePrice")?.toString(),
+    currency: formData.get("currency")?.toString() || "EUR",
+    notes: formData.get("notes")?.toString(),
+  });
+
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Помилка валідації",
+    };
+  }
+
+  const created = await db.gearItem.create({
+    data: parsed.data,
+    select: { id: true },
+  });
+
+  revalidatePath("/gear");
+  return { ok: true, data: created };
+}
+
+export async function updateGearItemAction(
+  id: string,
+  formData: FormData
+): Promise<ActionResult> {
+  await requireAdminSession();
+
+  const parsed = gearItemInputSchema.safeParse({
+    name: formData.get("name")?.toString() ?? "",
+    category: formData.get("category")?.toString() || "Інше",
+    serialNumber: formData.get("serialNumber")?.toString(),
+    purchasePrice: formData.get("purchasePrice")?.toString(),
+    currency: formData.get("currency")?.toString() || "EUR",
+    notes: formData.get("notes")?.toString(),
+  });
+
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Помилка валідації",
+    };
+  }
+
+  await db.gearItem.update({
+    where: { id },
+    data: parsed.data,
+  });
+
+  revalidatePath("/gear");
+  return { ok: true };
+}
+
+export async function deleteInventoryGearItemAction(
+  id: string
+): Promise<ActionResult> {
+  await requireAdminSession();
+  await db.gearItem.delete({ where: { id } });
+  revalidatePath("/gear");
   return { ok: true };
 }
 

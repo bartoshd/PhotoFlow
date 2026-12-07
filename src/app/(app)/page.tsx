@@ -36,7 +36,11 @@ export default async function DashboardPage() {
           startTime: { gte: monthStart, lte: monthEnd },
           status: { not: "CANCELLED" },
         },
-        select: { price: true, currency: true },
+        select: {
+          price: true,
+          currency: true,
+          crew: { select: { fee: true, currency: true } },
+        },
       }),
       db.expense.findMany({
         where: {
@@ -74,6 +78,9 @@ export default async function DashboardPage() {
 
   for (const s of monthShoots) {
     revenueByCurrency[s.currency] += Number(s.price);
+    for (const c of s.crew) {
+      expensesByCurrency[c.currency] += Number(c.fee);
+    }
   }
   for (const e of monthExpenses) {
     expensesByCurrency[e.currency] += Number(e.amount);

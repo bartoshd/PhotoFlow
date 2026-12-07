@@ -1,0 +1,461 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import fontkit from "@pdf-lib/fontkit";
+import { PDFDocument, rgb } from "pdf-lib";
+import QRCode from "qrcode";
+import type { Currency } from "@prisma/client";
+import { formatDateUk, formatMoney } from "@/lib/utils";
+
+let cachedRegularFont: Uint8Array | null = null;
+let cachedBoldFont: Uint8Array | null = null;
+
+async function loadFixelFonts(): Promise<{
+  regular: Uint8Array;
+  bold: Uint8Array;
+}> {
+  if (!cachedRegularFont) {
+    const regularPath = path.join(
+      process.cwd(),
+      "public",
+      "fonts",
+      "FixelText-Regular.ttf"
+    );
+    cachedRegularFont = new Uint8Array(await readFile(regularPath));
+  }
+  if (!cachedBoldFont) {
+    const boldPath = path.join(
+      process.cwd(),
+      "public",
+      "fonts",
+      "FixelText-Bold.ttf"
+    );
+    cachedBoldFont = new Uint8Array(await readFile(boldPath));
+  }
+  return { regular: cachedRegularFont, bold: cachedBoldFont };
+}
+
+function buildEpcQrPayload(params: {
+  bic?: string | null;
+  beneficiary: string;
+  iban: string;
+  amountEur: number;
+  reference: string;
+}): string {
+  const cleanIban = params.iban.replace(/\s+/g, "").toUpperCase();
+  const cleanBic = (params.bic ?? "").replace(/\s+/g, "").toUpperCase();
+  const beneficiary = params.beneficiary.slice(0, 70);
+  const amountStr = `EUR${params.amountEur.toFixed(2)}`;
+  const ref = params.reference.slice(0, 140);
+
+  return [
+    "BCD",
+    "002",
+    "1",
+    "SCT",
+    cleanBic,
+    beneficiary,
+    cleanIban,
+    amountStr,
+    "",
+    "",
+    ref,
+  ].join("\n");
+}
+
+export interface InvoicePdfInput {
+  invoiceNumber: string;
+  issueDate: Date;
+  shoot: {
+    title: string;
+    shootType: string | null;
+    startTime: Date;
+    price: number;
+    deposit: number;
+    isDepositPaid: boolean;
+    isFullyPaid: boolean;
+    currency: Currency;
+  };
+  client: {
+    name: string;
+    companyName: string | null;
+    billingAddress: string | null;
+    email: string | null;
+  };
+  studio: {
+    businessName: string;
+    ownerName: string | null;
+    address: string | null;
+    taxId: string | null;
+    iban: string | null;
+    bic: string | null;
+    email: string | null;
+    phone: string | null;
+    isKleinunternehmer: boolean;
+  };
+}
+
+export async function generateInvoicePdf(
+  input: InvoicePdfInput
+): Promise<Uint8Array> {
+  const pdfDoc = await PDFDocument.create();
+  pdfDoc.registerFontkit(fontkit);
+  const { regular, bold } = await loadFixelFonts();
+  const fontRegular = await pdfDoc.embedFont(regular);
+  const fontBold = await pdfDoc.embedFont(bold);
+
+  const page = pdfDoc.addPage([595.28, 841.89]); // A4
+  const { height } = page.getSize();
+  const dark = rgb(0.09, 0.09, 0.11);
+  const muted = rgb(0.42, 0.44, 0.49);
+  const line = rgb(0.86, 0.87, 0.89);
+
+  let y = height - 56;
+
+  // Header
+  page.drawText("RECHNUNG / РАХУНОК", {
+    x: 50,
+    y,
+    size: 20,
+    font: fontBold,
+    color: dark,
+  });
+  page.drawText(`№ ${input.invoiceNumber}`, {
+    x: 410,
+    y: y + 2,
+    size: 13,
+    font: fontBold,
+    color: dark,
+  });
+  y -= 18;
+  page.drawText(`Дата: ${formatDateUk(input.issueDate)}`, {
+    x: 410,
+    y,
+    size: 10,
+    font: fontRegular,
+    color: muted,
+  });
+
+  // Studio block
+  y -= 28;
+  page.drawText(input.studio.businessName, {
+    x: 50,
+    y,
+    size: 12,
+    font: fontBold,
+    color: dark,
+  });
+  const studioLines = [
+    input.studio.ownerName,
+    input.studio.address,
+    input.studio.taxId ? `Tax ID / ЄДРПОУ: ${input.studio.taxId}` : null,
+    input.studio.email,
+    input.studio.phone,
+  ].filter(Boolean) as string[];
+
+  for (const text of studioLines) {
+    y -= 14;
+    page.drawText(text, { x: 50, y, size: 9.5, font: fontRegular, color: muted });
+  }
+
+  // Client block
+  y -= 28;
+  page.drawText("Одержувач / Empfänger:", {
+    x: 50,
+    y,
+    size: 10,
+    font: fontBold,
+    color: dark,
+  });
+  const clientLines = [
+    input.client.companyName ?? input.client.name,
+    input.client.companyName ? `Контакт: ${input.client.name}` : null,
+    input.client.billingAddress,
+    input.client.email,
+  ].filter(Boolean) as string[];
+
+  for (const text of clientLines) {
+    y -= 14;
+    page.drawText(text, { x: 50, y, size: 10, font: fontRegular, color: dark });
+  }
+
+  // Table Header
+  y -= 32;
+  page.drawLine({
+    start: { x: 50, y: y + 14 },
+    end: { x: 545, y: y + 14 },
+    thickness: 1,
+    color: line,
+  });
+  page.drawText("Послуга / Опис", {
+    x: 50,
+    y,
+    size: 10,
+    font: fontBold,
+    color: dark,
+  });
+  page.drawText("Сума", {
+    x: 465,
+    y,
+    size: 10,
+    font: fontBold,
+    color: dark,
+  });
+  page.drawLine({
+    start: { x: 50, y: y - 8 },
+    end: { x: 545, y: y - 8 },
+    thickness: 1,
+    color: line,
+  });
+
+  // Line Item
+  y -= 28;
+  page.drawText(input.shoot.title, {
+    x: 50,
+    y,
+    size: 11,
+    font: fontBold,
+    color: dark,
+  });
+  page.drawText(
+    formatMoney(input.shoot.price, input.shoot.currency),
+    { x: 465, y, size: 11, font: fontBold, color: dark }
+  );
+  y -= 15;
+  page.drawText(
+    `Дата зйомки: ${formatDateUk(input.shoot.startTime)}${
+      input.shoot.shootType ? ` • ${input.shoot.shootType}` : ""
+    }`,
+    { x: 50, y, size: 9.5, font: fontRegular, color: muted }
+  );
+
+  // Totals
+  y -= 34;
+  page.drawLine({
+    start: { x: 320, y: y + 12 },
+    end: { x: 545, y: y + 12 },
+    thickness: 0.75,
+    color: line,
+  });
+
+  const paidDeposit = input.shoot.isDepositPaid ? input.shoot.deposit : 0;
+  const amountDue = input.shoot.isFullyPaid
+    ? 0
+    : Math.max(0, input.shoot.price - paidDeposit);
+
+  if (paidDeposit > 0) {
+    page.drawText("Сплачений завдаток:", {
+      x: 320,
+      y,
+      size: 10,
+      font: fontRegular,
+      color: muted,
+    });
+    page.drawText(
+      `- ${formatMoney(paidDeposit, input.shoot.currency)}`,
+      { x: 465, y, size: 10, font: fontRegular, color: muted }
+    );
+    y -= 18;
+  }
+
+  page.drawText("До сплати / Gesamtbetrag:", {
+    x: 320,
+    y,
+    size: 12,
+    font: fontBold,
+    color: dark,
+  });
+  page.drawText(formatMoney(amountDue, input.shoot.currency), {
+    x: 465,
+    y,
+    size: 12,
+    font: fontBold,
+    color: dark,
+  });
+
+  if (input.studio.isKleinunternehmer) {
+    y -= 32;
+    page.drawText(
+      "Gemäß § 19 UStG wird keine Umsatzsteuer berechnet (Kleinunternehmerregelung).",
+      { x: 50, y, size: 9, font: fontRegular, color: muted }
+    );
+  }
+
+  // Bank & SEPA QR
+  if (input.studio.iban) {
+    y -= 38;
+    page.drawText("Банківські реквізити:", {
+      x: 50,
+      y,
+      size: 10,
+      font: fontBold,
+      color: dark,
+    });
+    y -= 15;
+    page.drawText(`IBAN: ${input.studio.iban}`, {
+      x: 50,
+      y,
+      size: 9.5,
+      font: fontRegular,
+      color: dark,
+    });
+    if (input.studio.bic) {
+      y -= 14;
+      page.drawText(`BIC: ${input.studio.bic}`, {
+        x: 50,
+        y,
+        size: 9.5,
+        font: fontRegular,
+        color: dark,
+      });
+    }
+    y -= 14;
+    page.drawText(`Призначення платежу: ${input.invoiceNumber}`, {
+      x: 50,
+      y,
+      size: 9.5,
+      font: fontRegular,
+      color: muted,
+    });
+
+    if (input.shoot.currency === "EUR" && amountDue > 0) {
+      const payload = buildEpcQrPayload({
+        bic: input.studio.bic,
+        beneficiary: input.studio.ownerName || input.studio.businessName,
+        iban: input.studio.iban,
+        amountEur: amountDue,
+        reference: `Rechnung ${input.invoiceNumber}`,
+      });
+      const qrPng = await QRCode.toBuffer(payload, {
+        type: "png",
+        width: 140,
+        margin: 1,
+      });
+      const qrImage = await pdfDoc.embedPng(qrPng);
+      page.drawImage(qrImage, {
+        x: 425,
+        y: y - 40,
+        width: 110,
+        height: 110,
+      });
+      page.drawText("SEPA-QR оплата", {
+        x: 438,
+        y: y - 52,
+        size: 8.5,
+        font: fontRegular,
+        color: muted,
+      });
+    }
+  }
+
+  return pdfDoc.save();
+}
+
+export interface ModelReleasePdfInput {
+  shootTitle: string;
+  shootDate: Date;
+  locationName: string | null;
+  studioName: string;
+  ownerName: string | null;
+  signerName: string;
+  signerDocument: string | null;
+  signatureDataUrl: string;
+  signedAt: Date;
+}
+
+export async function generateModelReleasePdf(
+  input: ModelReleasePdfInput
+): Promise<Uint8Array> {
+  const pdfDoc = await PDFDocument.create();
+  pdfDoc.registerFontkit(fontkit);
+  const { regular, bold } = await loadFixelFonts();
+  const fontRegular = await pdfDoc.embedFont(regular);
+  const fontBold = await pdfDoc.embedFont(bold);
+
+  const page = pdfDoc.addPage([595.28, 841.89]);
+  const { height } = page.getSize();
+  const dark = rgb(0.09, 0.09, 0.11);
+  const muted = rgb(0.42, 0.44, 0.49);
+
+  let y = height - 56;
+
+  page.drawText("MODEL RELEASE / ЗГОДА МОДЕЛІ", {
+    x: 50,
+    y,
+    size: 18,
+    font: fontBold,
+    color: dark,
+  });
+
+  y -= 28;
+  const metaLines = [
+    `Фотограф / Студія: ${input.ownerName ? `${input.ownerName} (${input.studioName})` : input.studioName}`,
+    `Зйомка: ${input.shootTitle}`,
+    `Дата зйомки: ${formatDateUk(input.shootDate)}${input.locationName ? ` • ${input.locationName}` : ""}`,
+    `Модель / Підписант: ${input.signerName}`,
+    input.signerDocument ? `Документ: ${input.signerDocument}` : null,
+  ].filter(Boolean) as string[];
+
+  for (const line of metaLines) {
+    page.drawText(line, { x: 50, y, size: 10.5, font: fontRegular, color: dark });
+    y -= 16;
+  }
+
+  y -= 12;
+  const clauses = [
+    "1. Я (Модель / Підписант) добровільно надаю Фотографу право на проведення фото- та/або",
+    "відеозйомки із моєю участю в межах зазначеної вище сесії.",
+    "",
+    "2. Я надаю Фотографу невиключне право обробляти, ретушувати та публікувати отримані",
+    "зображення у власному портфоліо, соціальних мережах, на вебсайті та на виставках без",
+    "обмеження строку та території.",
+    "",
+    "3. Фотограф зобов’язується не використовувати зображення у спосіб, що принижує честь,",
+    "гідність або ділову репутацію Моделі, та не передавати матеріали третім особам для",
+    "незаконної чи комерційної реклами без окремої згоди.",
+    "",
+    "4. Модель підтверджує, що досягла повноліття або підписує цей документ як законний",
+    "представник особи, яка бере участь у зйомці.",
+  ];
+
+  for (const text of clauses) {
+    if (text.length > 0) {
+      page.drawText(text, { x: 50, y, size: 10, font: fontRegular, color: dark });
+    }
+    y -= 15;
+  }
+
+  y -= 24;
+  page.drawText(`Підписано: ${formatDateUk(input.signedAt)}`, {
+    x: 50,
+    y,
+    size: 10,
+    font: fontBold,
+    color: dark,
+  });
+
+  const base64Part = input.signatureDataUrl.replace(
+    /^data:image\/png;base64,/,
+    ""
+  );
+  const sigBytes = Buffer.from(base64Part, "base64");
+  const sigImage = await pdfDoc.embedPng(sigBytes);
+  const sigDims = sigImage.scaleToFit(220, 90);
+
+  y -= sigDims.height + 14;
+  page.drawImage(sigImage, {
+    x: 50,
+    y,
+    width: sigDims.width,
+    height: sigDims.height,
+  });
+
+  page.drawText(input.signerName, {
+    x: 50,
+    y: y - 14,
+    size: 9.5,
+    font: fontRegular,
+    color: muted,
+  });
+
+  return pdfDoc.save();
+}

@@ -1,0 +1,672 @@
+"use client";
+
+import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
+import type { Currency } from "@prisma/client";
+import {
+  Building2,
+  CheckCircle2,
+  Circle,
+  Plus,
+  Settings,
+  Trash2,
+  TrendingDown,
+  TrendingUp,
+  UsersRound,
+  Wallet,
+} from "lucide-react";
+import {
+  createExpenseAction,
+  deleteExpenseAction,
+  toggleExpensePaidAction,
+} from "@/app/actions/shoots";
+import { updateStudioSettingsAction } from "@/app/actions/studio";
+import { ExportCsvButton } from "@/components/shared/export-csv-button";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { uk } from "@/lib/i18n/uk";
+import { cn, formatDateUk, formatMoney, toDateInputValue } from "@/lib/utils";
+
+export interface FinanceShootRow {
+  id: string;
+  title: string;
+  startTime: string;
+  price: number;
+  currency: Currency;
+  crewFees: { fee: number; currency: Currency; isPaid: boolean }[];
+}
+
+export interface FinanceExpenseRow {
+  id: string;
+  shootId: string | null;
+  shootTitle: string | null;
+  title: string;
+  amount: number;
+  currency: Currency;
+  isPaid: boolean;
+  date: string;
+}
+
+export interface StudioSettingsValues {
+  businessName: string;
+  ownerName: string | null;
+  address: string | null;
+  taxId: string | null;
+  iban: string | null;
+  bic: string | null;
+  email: string | null;
+  phone: string | null;
+  isKleinunternehmer: boolean;
+  nextInvoiceNumber: number;
+  webhookSecret: string | null;
+}
+
+const CURRENCIES: Currency[] = ["EUR", "UAH", "USD"];
+
+function monthKey(iso: string): string {
+  return iso.slice(0, 7);
+}
+
+function StudioSettingsDialog({ settings }: { settings: StudioSettingsValues }) {
+  const [open, setOpen] = useState(false);
+  const [isKleinunternehmer, setIsKleinunternehmer] = useState(
+    settings.isKleinunternehmer
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+
+  function handleSubmit(formData: FormData) {
+    setError(null);
+    formData.set("isKleinunternehmer", String(isKleinunternehmer));
+    startTransition(async () => {
+      const res = await updateStudioSettingsAction(formData);
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setOpen(false);
+    });
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) {
+          setIsKleinunternehmer(settings.isKleinunternehmer);
+          setError(null);
+        }
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm" className="gap-1.5">
+          <Settings className="h-4 w-4" />
+          <span>Реквізити та Webhook</span>
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Building2 className="h-5 w-5" />
+            <span>{uk.financesPage.studioSettingsTitle}</span>
+          </DialogTitle>
+        </DialogHeader>
+
+        <form action={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="st-business">Назва студії / ФОП *</Label>
+              <Input
+                id="st-business"
+                name="businessName"
+                required
+                defaultValue={settings.businessName}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="st-owner">Ім’я власника</Label>
+              <Input
+                id="st-owner"
+                name="ownerName"
+                defaultValue={settings.ownerName ?? ""}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="st-address">Адреса (для інвойсу)</Label>
+            <Input
+              id="st-address"
+              name="address"
+              defaultValue={settings.address ?? ""}
+              placeholder="Musterstraße 12, 50667 Köln"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="st-tax">Steuernummer / ЄДРПОУ</Label>
+              <Input
+                id="st-tax"
+                name="taxId"
+                defaultValue={settings.taxId ?? ""}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="st-email">Email</Label>
+              <Input
+                id="st-email"
+                name="email"
+                type="email"
+                defaultValue={settings.email ?? ""}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="st-phone">Телефон</Label>
+              <Input
+                id="st-phone"
+                name="phone"
+                defaultValue={settings.phone ?? ""}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 rounded-lg border bg-zinc-50/70 p-3 sm:grid-cols-3">
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="st-iban">IBAN (для SEPA QR в інвойсі)</Label>
+              <Input
+                id="st-iban"
+                name="iban"
+                defaultValue={settings.iban ?? ""}
+                placeholder="DE89 3704 0044 0532 0130 00"
+                className="bg-background font-mono text-xs"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="st-bic">BIC / SWIFT</Label>
+              <Input
+                id="st-bic"
+                name="bic"
+                defaultValue={settings.bic ?? ""}
+                placeholder="COBADEFFXXX"
+                className="bg-background font-mono text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="st-inv-num">Наступний № інвойсу</Label>
+              <Input
+                id="st-inv-num"
+                name="nextInvoiceNumber"
+                type="number"
+                min="1"
+                defaultValue={settings.nextInvoiceNumber}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="st-webhook">
+                Webhook Secret (`POST /api/webhooks/leads`)
+              </Label>
+              <Input
+                id="st-webhook"
+                name="webhookSecret"
+                defaultValue={settings.webhookSecret ?? ""}
+                placeholder="Секретний ключ для заявок із сайту"
+                className="font-mono text-xs"
+              />
+            </div>
+          </div>
+
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={isKleinunternehmer}
+              onChange={(e) => setIsKleinunternehmer(e.target.checked)}
+              className="h-4 w-4 rounded border-zinc-300"
+            />
+            <span>Kleinunternehmerregelung (§ 19 UStG — без ПДВ)</span>
+          </label>
+
+          {error ? <p className="text-xs text-destructive">{error}</p> : null}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setOpen(false)}
+              disabled={isPending}
+            >
+              {uk.common.cancel}
+            </Button>
+            <Button type="submit" disabled={isPending}>
+              {isPending ? uk.common.saving : uk.common.save}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function FinancesWorkspace({
+  shoots,
+  expenses,
+  studioSettings,
+}: {
+  shoots: FinanceShootRow[];
+  expenses: FinanceExpenseRow[];
+  studioSettings: StudioSettingsValues;
+}) {
+  const currentMonth = new Date().toISOString().slice(0, 7);
+  const [period, setPeriod] = useState<string>(currentMonth);
+  const [onlyGeneral, setOnlyGeneral] = useState(false);
+  const [expCurrency, setExpCurrency] = useState<Currency>("EUR");
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+
+  const availableMonths = useMemo(() => {
+    const set = new Set<string>([currentMonth]);
+    for (const s of shoots) set.add(monthKey(s.startTime));
+    for (const e of expenses) set.add(monthKey(e.date));
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [shoots, expenses, currentMonth]);
+
+  const periodShoots = useMemo(
+    () =>
+      period === "ALL"
+        ? shoots
+        : shoots.filter((s) => monthKey(s.startTime) === period),
+    [shoots, period]
+  );
+
+  const periodExpenses = useMemo(() => {
+    const byPeriod =
+      period === "ALL"
+        ? expenses
+        : expenses.filter((e) => monthKey(e.date) === period);
+    return onlyGeneral ? byPeriod.filter((e) => !e.shootId) : byPeriod;
+  }, [expenses, period, onlyGeneral]);
+
+  const totals = useMemo(() => {
+    const rev: Record<Currency, number> = { EUR: 0, UAH: 0, USD: 0 };
+    const exp: Record<Currency, number> = { EUR: 0, UAH: 0, USD: 0 };
+    const crew: Record<Currency, number> = { EUR: 0, UAH: 0, USD: 0 };
+
+    for (const s of periodShoots) {
+      rev[s.currency] += s.price;
+      for (const c of s.crewFees) {
+        crew[c.currency] += c.fee;
+      }
+    }
+
+    const allPeriodExpenses =
+      period === "ALL"
+        ? expenses
+        : expenses.filter((e) => monthKey(e.date) === period);
+    for (const e of allPeriodExpenses) {
+      exp[e.currency] += e.amount;
+    }
+
+    const active = CURRENCIES.filter(
+      (c) => rev[c] > 0 || exp[c] > 0 || crew[c] > 0
+    );
+    return {
+      rev,
+      exp,
+      crew,
+      currencies: active.length > 0 ? active : (["EUR"] as Currency[]),
+    };
+  }, [periodShoots, expenses, period]);
+
+  function handleAddGeneralExpense(formData: FormData) {
+    setError(null);
+    formData.set("currency", expCurrency);
+    startTransition(async () => {
+      const res = await createExpenseAction(formData);
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      const form = document.getElementById(
+        "general-expense-form"
+      ) as HTMLFormElement | null;
+      form?.reset();
+    });
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+            {uk.financesPage.title}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {uk.financesPage.subtitle}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Select value={period} onValueChange={setPeriod}>
+            <SelectTrigger className="w-40">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">Весь час</SelectItem>
+              {availableMonths.map((m) => (
+                <SelectItem key={m} value={m}>
+                  {m}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <StudioSettingsDialog settings={studioSettings} />
+          <ExportCsvButton scope="combined" label={uk.dashboard.exportCsv} />
+        </div>
+      </div>
+
+      {/* KPIs */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Дохід ({periodShoots.length} зйомок)
+            </CardTitle>
+            <TrendingUp className="h-4 w-4 text-emerald-600" />
+          </CardHeader>
+          <CardContent className="space-y-1">
+            {totals.currencies.map((cur) => (
+              <div key={cur} className="font-mono text-2xl font-bold">
+                {formatMoney(totals.rev[cur], cur)}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Витрати (проєкти + студія)
+            </CardTitle>
+            <TrendingDown className="h-4 w-4 text-rose-600" />
+          </CardHeader>
+          <CardContent className="space-y-1">
+            {totals.currencies.map((cur) => (
+              <div key={cur} className="font-mono text-2xl font-bold">
+                {formatMoney(totals.exp[cur], cur)}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              {uk.shoots.finances.crewFees}
+            </CardTitle>
+            <UsersRound className="h-4 w-4 text-amber-600" />
+          </CardHeader>
+          <CardContent className="space-y-1">
+            {totals.currencies.map((cur) => (
+              <div key={cur} className="font-mono text-2xl font-bold">
+                {formatMoney(totals.crew[cur], cur)}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              {uk.shoots.finances.netProfit}
+            </CardTitle>
+            <Wallet className="h-4 w-4 text-zinc-700" />
+          </CardHeader>
+          <CardContent className="space-y-1">
+            {totals.currencies.map((cur) => {
+              const net = totals.rev[cur] - totals.exp[cur] - totals.crew[cur];
+              return (
+                <div
+                  key={cur}
+                  className={cn(
+                    "font-mono text-2xl font-bold",
+                    net > 0
+                      ? "text-emerald-600"
+                      : net < 0
+                        ? "text-rose-600"
+                        : "text-foreground"
+                  )}
+                >
+                  {formatMoney(net, cur)}
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Add General Studio Expense */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">
+            {uk.financesPage.addGeneralExpense}
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form
+            id="general-expense-form"
+            action={handleAddGeneralExpense}
+            className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end"
+          >
+            <div className="space-y-1 sm:col-span-5">
+              <Label htmlFor="gen-exp-title" className="text-xs">
+                Назва (підписка Adobe, техніка, реклама, оренда...)
+              </Label>
+              <Input
+                id="gen-exp-title"
+                name="title"
+                required
+                placeholder="Adobe Lightroom / Реклама Instagram"
+                className="h-9"
+              />
+            </div>
+
+            <div className="space-y-1 sm:col-span-2">
+              <Label htmlFor="gen-exp-amount" className="text-xs">
+                Сума
+              </Label>
+              <Input
+                id="gen-exp-amount"
+                name="amount"
+                type="number"
+                step="0.01"
+                min="0.01"
+                required
+                placeholder="25"
+                className="h-9"
+              />
+            </div>
+
+            <div className="space-y-1 sm:col-span-2">
+              <Label className="text-xs">Валюта</Label>
+              <Select
+                value={expCurrency}
+                onValueChange={(v) => setExpCurrency(v as Currency)}
+              >
+                <SelectTrigger className="h-9">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="EUR">EUR</SelectItem>
+                  <SelectItem value="UAH">UAH</SelectItem>
+                  <SelectItem value="USD">USD</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1 sm:col-span-2">
+              <Label htmlFor="gen-exp-date" className="text-xs">
+                Дата
+              </Label>
+              <Input
+                id="gen-exp-date"
+                name="date"
+                type="date"
+                defaultValue={toDateInputValue(new Date())}
+                className="h-9"
+              />
+            </div>
+
+            <input type="hidden" name="isPaid" value="true" />
+
+            <div className="sm:col-span-1">
+              <Button
+                type="submit"
+                size="sm"
+                className="h-9 w-full gap-1"
+                disabled={isPending}
+              >
+                <Plus className="h-4 w-4" />
+                <span className="sm:hidden">Додати</span>
+              </Button>
+            </div>
+
+            {error ? (
+              <p className="text-xs text-destructive sm:col-span-12">{error}</p>
+            ) : null}
+          </form>
+        </CardContent>
+      </Card>
+
+      {/* Expenses Ledger */}
+      <Card>
+        <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle className="text-base">
+            Реєстр витрат ({periodExpenses.length})
+          </CardTitle>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant={onlyGeneral ? "default" : "outline"}
+              className="h-8 text-xs"
+              onClick={() => setOnlyGeneral((v) => !v)}
+            >
+              {onlyGeneral
+                ? uk.financesPage.generalExpensesOnly
+                : uk.financesPage.allExpenses}
+            </Button>
+            <ExportCsvButton
+              scope="expenses"
+              label={uk.dashboard.exportExpensesCsv}
+            />
+          </div>
+        </CardHeader>
+        <CardContent>
+          {periodExpenses.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              Витрат за вибраний період немає.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {periodExpenses.map((exp) => (
+                <div
+                  key={exp.id}
+                  className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      onClick={() =>
+                        startTransition(async () => {
+                          await toggleExpensePaidAction(
+                            exp.id,
+                            !exp.isPaid,
+                            exp.shootId
+                          );
+                        })
+                      }
+                      className="shrink-0 text-muted-foreground hover:text-foreground"
+                    >
+                      {exp.isPaid ? (
+                        <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                      ) : (
+                        <Circle className="h-4 w-4" />
+                      )}
+                    </button>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate font-medium">
+                          {exp.title}
+                        </span>
+                        {exp.shootId && exp.shootTitle ? (
+                          <Link
+                            href={`/shoots/${exp.shootId}`}
+                            className="text-xs text-sky-700 hover:underline"
+                          >
+                            {exp.shootTitle}
+                          </Link>
+                        ) : (
+                          <Badge variant="secondary" className="text-[10px]">
+                            Загальна витрата
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {formatDateUk(exp.date)} •{" "}
+                        {exp.isPaid ? uk.common.paid : uk.common.unpaid}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="font-mono font-semibold">
+                      {formatMoney(exp.amount, exp.currency)}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                      disabled={isPending}
+                      onClick={() =>
+                        startTransition(async () => {
+                          await deleteExpenseAction(exp.id, exp.shootId);
+                        })
+                      }
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

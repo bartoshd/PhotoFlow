@@ -32,6 +32,7 @@ export async function GET(request: NextRequest) {
           include: {
             client: true,
             expenses: true,
+            crew: true,
           },
           orderBy: { startTime: "desc" },
         }),
@@ -72,9 +73,13 @@ export async function GET(request: NextRequest) {
     );
 
     for (const shoot of shoots) {
-      const sameCurrencyExpenses = shoot.expenses
-        .filter((e) => e.currency === shoot.currency)
-        .reduce((acc, e) => acc + Number(e.amount), 0);
+      const sameCurrencyExpenses =
+        shoot.expenses
+          .filter((e) => e.currency === shoot.currency)
+          .reduce((acc, e) => acc + Number(e.amount), 0) +
+        shoot.crew
+          .filter((c) => c.currency === shoot.currency)
+          .reduce((acc, c) => acc + Number(c.fee), 0);
       const price = Number(shoot.price);
       const netProfit = price - sameCurrencyExpenses;
 
@@ -143,9 +148,13 @@ export async function GET(request: NextRequest) {
     );
 
     for (const shoot of shoots) {
-      const sameCurrencyExpenses = shoot.expenses
-        .filter((e) => e.currency === shoot.currency)
-        .reduce((acc, e) => acc + Number(e.amount), 0);
+      const sameCurrencyExpenses =
+        shoot.expenses
+          .filter((e) => e.currency === shoot.currency)
+          .reduce((acc, e) => acc + Number(e.amount), 0) +
+        shoot.crew
+          .filter((c) => c.currency === shoot.currency)
+          .reduce((acc, c) => acc + Number(c.fee), 0);
       const price = Number(shoot.price);
       const netProfit = price - sameCurrencyExpenses;
 

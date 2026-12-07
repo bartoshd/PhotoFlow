@@ -3,7 +3,13 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "PhotoFlow — CRM та планувальник фотографа",
-  description: "Персональна CRM-система, календар зйомок та фінансовий облік для фотографа",
+  description:
+    "Персональна CRM-система, календар зйомок та фінансовий облік для фотографа",
+  appleWebApp: {
+    capable: true,
+    title: "PhotoFlow",
+    statusBarStyle: "default",
+  },
 };
 
 export const viewport: Viewport = {
@@ -11,6 +17,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   viewportFit: "cover",
+  themeColor: "#18181b",
 };
 
 export default function RootLayout({

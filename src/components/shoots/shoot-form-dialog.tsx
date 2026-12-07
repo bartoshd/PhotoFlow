@@ -60,12 +60,20 @@ export function ShootFormDialog({
   shoot,
   clients,
   trigger,
+  defaultStartTime,
+  controlledOpen,
+  onControlledOpenChange,
 }: {
   shoot?: ShootFormValues;
   clients: SimpleClientOption[];
-  trigger: React.ReactNode;
+  trigger?: React.ReactNode;
+  defaultStartTime?: string;
+  controlledOpen?: boolean;
+  onControlledOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = onControlledOpenChange ?? setInternalOpen;
   const [status, setStatus] = useState<ShootStatus>(shoot?.status ?? "PLANNED");
   const [shootType, setShootType] = useState<string>(shoot?.shootType ?? "Portrait");
   const [clientId, setClientId] = useState<string>(
@@ -122,7 +130,7 @@ export function ShootFormDialog({
         }
       }}
     >
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      {trigger ? <DialogTrigger asChild>{trigger}</DialogTrigger> : null}
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
@@ -210,10 +218,11 @@ export function ShootFormDialog({
                   name="startTime"
                   type="datetime-local"
                   required
+                  key={defaultStartTime ?? shoot?.startTime ?? "new"}
                   defaultValue={
                     shoot?.startTime
                       ? toDateTimeLocalValue(shoot.startTime)
-                      : toDateTimeLocalValue(new Date())
+                      : defaultStartTime ?? toDateTimeLocalValue(new Date())
                   }
                 />
               </div>

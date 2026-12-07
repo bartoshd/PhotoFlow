@@ -7,8 +7,14 @@ export async function middleware(request: NextRequest) {
   if (
     pathname.startsWith("/_next") ||
     pathname === "/favicon.ico" ||
+    pathname === "/manifest.webmanifest" ||
+    pathname.startsWith("/icon") ||
+    pathname.startsWith("/apple-icon") ||
     pathname.startsWith("/icons") ||
-    pathname.startsWith("/s/")
+    pathname.startsWith("/fonts/") ||
+    pathname.startsWith("/s/") ||
+    pathname.startsWith("/api/calendar/") ||
+    pathname.startsWith("/api/webhooks/")
   ) {
     return NextResponse.next();
   }

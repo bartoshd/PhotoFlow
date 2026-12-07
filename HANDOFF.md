@@ -1,114 +1,60 @@
 # PhotoFlow — Developer Handoff (`HANDOFF.md`)
 
-**Date:** 2026-12-05  
-**Current Scope:** Phase 1 (MVP) implemented in Next.js 15.5.29 (App Router, TypeScript, Tailwind CSS v4, shadcn/ui, Zod, Prisma 6.19.3).
+**Date:** 2026-12-07  
+**Current Scope:** Phases 1–4 implemented (excluding Telegram Bot). Stack: Next.js 15.5.29 (App Router, TypeScript `strict`), Tailwind CSS v4, shadcn/ui, Zod, Prisma 6.19.3, ExcelJS, `pdf-lib` + `qrcode`, self-hosted Ukrainian `Fixel` + `IBM Plex Mono` typography.
 
 ---
 
-## 1. Implemented & Verified Features (vs `spec.md`)
+## 1. Implemented Features (vs `spec.md`)
 
-### Implemented (Phase 1 MVP)
-- **Single-Admin Auth:** Password login (`/login`) verified against `ADMIN_PASSWORD`, signed HMAC-SHA256 HTTP-only cookie (`photoflow_session`), `src/middleware.ts` route protection, and `requireAdminSession()` guard in all Server Actions and API routes.
-- **Responsive Mobile-First Shell & i18n:** Fixed desktop sidebar + mobile top header & bottom navigation bar (`src/components/layout/app-shell.tsx`). All UI copy is centralized in `src/lib/i18n/uk.ts` (Ukrainian default, dictionary ready for DE/EN).
-- **Дашборд (`/`):** Current-month Revenue, Expenses, and Net Profit grouped by currency (`EUR`, `UAH`, `USD`), active leads count, upcoming shoots list, post-production delivery deadlines (with overdue/urgent badges), and CSV export buttons.
-- **Ліди / CRM Kanban (`/leads`):** 7-stage Kanban board (`NEW` → `PRICE_SENT` → `SCHEDULING` → `AWAITING_DEPOSIT` → `BOOKED` → `COMPLETED` / `LOST`) with desktop drag-and-drop, mobile stage tabs + status selector, lead CRUD, inline client creation, and transactional **Convert to Shoot** (`convertLeadToShootAction`).
-- **Клієнти (`/clients`, `/clients/[id]`):** Searchable/filterable B2C (`INDIVIDUAL`) and B2B (`COMPANY` with `companyName` & `billingAddress`) directory, client CRUD, per-currency LTV calculation, and shoot/lead history.
-- **Зйомки та фінанси (`/shoots`, `/shoots/[id]`):** Monthly calendar grid (desktop) / agenda (mobile) + list view with status filter, shoot CRUD, post-production status stepper (`PLANNED` → `SHOT` → `SELECTING` → `EDITING` → `DELIVERED` / `CANCELLED`), project expenses CRUD (`Expense`), and automatic balance / Net Profit calculation.
-- **CSV Export (`/api/export/csv`):** UTF-8 BOM CSV download supporting `?scope=combined|shoots|expenses`.
+### Phase 1 (MVP)
+- **Single-Admin Auth:** `/login` password check (`ADMIN_PASSWORD`), HMAC-SHA256 HTTP-only cookie (`photoflow_session`), `src/middleware.ts` route gate, and `requireAdminSession()` / `isAuthenticatedAdmin()` checks in every Server Action and protected API route.
+- **Responsive Mobile-First Shell & i18n:** Fixed desktop sidebar (7 links) + mobile bottom bar + "Більше" mobile drawer (`src/components/layout/app-shell.tsx`), PWA (`manifest.ts`, `icon.tsx`, `apple-icon.tsx`), `loading.tsx`, and `error.tsx`. All UI copy in `src/lib/i18n/uk.ts` with `Fixel Display` + `Fixel Text` + `IBM Plex Mono`.
+- **Дашборд (`/`):** Monthly revenue, project/general expenses + crew fees, Net Profit per currency (`EUR`, `UAH`, `USD`), active leads, upcoming shoots, delivery deadlines, CSV export.
+- **Ліди / CRM Kanban (`/leads`):** 7-stage Kanban board with desktop drag-and-drop, mobile stage tabs, CRUD, inline client creation, and **Convert to Shoot**.
+- **Клієнти (`/clients`, `/clients/[id]`):** B2C/B2B directory, search/filter, LTV, shoot history, plus **Excel (`.xlsx` / `.csv`) Export, Template, and Dry-Run Validated Import** (`/api/export/clients`, `src/app/actions/client-import.ts`).
+- **Зйомки та Календар (`/shoots`, `/shoots/[id]`):** Monthly calendar (with quick-add `+` per day) + list view, post-production pipeline stepper, CSV export.
 
-### Verification Status
-- **Passed (build/static):** `npx prisma validate`, `npx prisma generate`, `npm run typecheck` (`tsc --noEmit`), `npm run lint` (`next lint`), and `npm run build` (`next build`, standalone output).
-- **Not yet tested at runtime:** Live PostgreSQL connection, `prisma migrate deploy`, and end-to-end UI/DB CRUD flows (Docker and PostgreSQL were not installed on the authoring Windows machine).
+### Phase 2 (Production, excluding Telegram Bot)
+- **Magic Links (`/s/client/[token]`, `/s/crew/[token]`):** Client Call Sheet + status timeline + Proofing + Model Release signature; Contractor Call Sheet + personal Call Time + crew contacts + **Confirm Attendance** (`confirmCrewAttendanceAction`).
+- **Команда (`/contractors`):** Contractors directory + Shoot crew assignment (`fee`, `callTime`, `isPaid`, confirmation status, copyable crew link).
+- **Список техніки (`/gear`):** Full equipment inventory (`GearItem`: category, serial number, purchase price, notes) + reusable packing `GearPreset`s + quick apply to upcoming shoots + per-shoot `ShootGearItem` checklists.
+- **Референси / Shot List:** URL or client-compressed JPEG references with category & "Відзнято" toggle.
+
+### Phase 3 & Phase 4 (Finances, Proofing, PDFs, Integrations)
+- **Фінанси (`/finances`):** Period switcher (`YYYY-MM` / All), studio/general expenses (`Expense` with `shootId = null`), crew fees integrated into Net Profit, and Studio Settings modal (IBAN, BIC, address, taxId, § 19 UStG, invoice counter, webhook secret).
+- **Smart Proofing:** Batch JPEG preview upload (client-resized up to 1400px), client `❤️` + comments on `/s/client/[token]`, 1-click **Copy for Lightroom** (`IMG_4120, IMG_4125`).
+- **PDF Generators (`src/lib/pdf.ts`):**
+  - `GET /api/shoots/[id]/invoice` — Invoice (Rechnung) with embedded Fixel TTF, § 19 UStG notice, auto-numbered `INV-YYYY-XXXX`, and **EPC/SEPA QR code**.
+  - `GET /api/shoots/[id]/model-release` + Canvas signature pad (`ModelReleasePad` on `/s/client/[token]` & `/shoots/[id]`).
+- **Integrations:**
+  - Private `.ics` Google/Apple Calendar feed (`GET /api/calendar/[token].ics`).
+  - Public Lead Webhook (`POST /api/webhooks/leads` via `Bearer <WEBHOOK_SECRET>` or `x-webhook-secret`).
 
 ---
 
 ## 2. Commands to Run Locally
 
-### Option A: Docker Compose (PostgreSQL 16 + App)
 ```bash
-cp .env.example .env
-# Edit .env and set strong POSTGRES_PASSWORD, ADMIN_PASSWORD, SESSION_SECRET
-docker compose up -d --build
-```
-- App runs on `http://localhost:3000`; `docker-entrypoint.sh` automatically runs `node ./node_modules/prisma/build/index.js migrate deploy` before starting `node server.js`.
-- PostgreSQL 16 is exposed on `localhost:5432`.
-
-### Option B: Local Node.js Dev (with external/local PostgreSQL)
-```bash
+# Local dev
 npm install
-npx prisma generate          # Required if npm skips postinstall scripts
-npx prisma migrate deploy    # Or: npx prisma db push
-npm run dev                  # http://localhost:3000 (Turbopack)
-```
+npx prisma generate
+npx prisma migrate deploy
+npm run dev
 
-### Checks
-```bash
+# Verification
 npm run typecheck
 npm run lint
 npm run build
+
+# Docker Compose (PostgreSQL 16 + Next.js)
+docker compose up -d --build
 ```
+
+Vercel Build Command: `npx prisma generate && npx prisma migrate deploy && next build`.
 
 ---
 
-## 3. Folder Structure & Key Files
-
-```text
-prisma/
-  schema.prisma                           # Full DB schema (Phase 1-4 models)
-  migrations/0001_init/migration.sql      # Initial SQL migration generated from schema.prisma
-src/
-  middleware.ts                           # Auth gate protecting all app & /api routes except /login
-  app/
-    layout.tsx                            # Root HTML layout (lang="uk", Inter font)
-    globals.css                           # Tailwind v4 + shadcn/ui CSS variables
-    login/page.tsx                        # Admin login page
-    (app)/
-      layout.tsx                          # Authenticated app shell wrapper
-      page.tsx                            # Dashboard (KPIs, upcoming shoots, deadlines, CSV export)
-      leads/page.tsx                      # CRM Kanban server page
-      clients/page.tsx                    # Clients directory
-      clients/[id]/page.tsx               # Client detail + LTV + shoot history
-      shoots/page.tsx                     # Shoots calendar + list view
-      shoots/[id]/page.tsx                # Shoot detail + post-prod stepper + finances/expenses
-    actions/
-      auth.ts                             # loginAction, logoutAction
-      clients.ts                          # createClientAction, updateClientAction, deleteClientAction
-      leads.ts                            # Lead CRUD, updateLeadStatusAction, convertLeadToShootAction
-      shoots.ts                           # Shoot & Expense CRUD, updateShootStatusAction
-    api/
-      export/csv/route.ts                 # Authenticated CSV export endpoint (?scope=combined|shoots|expenses)
-  components/
-    auth/login-form.tsx                   # Login form UI
-    layout/app-shell.tsx                  # Desktop sidebar + mobile bottom nav
-    clients/*                             # ClientFormDialog, ClientsDirectory, DeleteClientButton
-    leads/*                               # LeadsKanban, LeadFormDialog, ConvertToShootDialog
-    shoots/*                              # ShootsWorkspace, ShootFormDialog, ShootStatusStepper, ShootFinancesPanel
-    shared/*                              # ExportCsvButton, LeadStatusBadge, ShootStatusBadge
-    ui/*                                  # shadcn/ui primitives (button, card, dialog, input, select, etc.)
-  lib/
-    db.ts                                 # PrismaClient singleton
-    auth.ts                               # Edge-compatible Web Crypto HMAC session tokens & password check
-    server-auth.ts                        # isAuthenticatedAdmin(), requireAdminSession()
-    validations.ts                        # All Zod schemas & ActionResult<T>
-    utils.ts                              # cn(), formatMoney(), UK date formatters
-    i18n/{index.ts,uk.ts}                 # Dictionary loader & Ukrainian translations
-docker-compose.yml                        # postgres:16-alpine + app service
-Dockerfile                                # Multi-stage standalone Next.js + Prisma runner
-docker-entrypoint.sh                      # Runs prisma migrate deploy then node server.js
-.env.example                              # Required env vars template
-```
-
----
-
-## 4. Known Quirks, Bugs & Pending Work
-
-1. **Git State (Uncommitted):** `git init -b main` and `git add .` were executed, leaving Phase 1 files staged. No commit was created yet because global `git config` lacks `user.name` and `user.email`, and no remote origin is configured.
-2. **Untested Against Live DB:** Because Postgres/Docker were unavailable in the authoring environment, `0001_init/migration.sql` and all Prisma queries have only been validated statically (`prisma validate`, `tsc`, `next build`), not executed against PostgreSQL 16.
-3. **Auth Cookie over HTTP vs HTTPS:** `COOKIE_SECURE` defaults to `false` in `.env.example` so `http://localhost:3000` works in Docker Compose. Set `COOKIE_SECURE=true` in `.env` behind an HTTPS reverse proxy.
-4. **Multi-Currency Aggregation:** Dashboard and Shoot finances aggregate `EUR`, `UAH`, and `USD` separately without FX conversion. On a Shoot detail page, expenses in a currency different from `shoot.currency` are excluded from `netProfit` (a warning note is shown).
-5. **Client Deletion Constraint:** `Shoot.client` uses Prisma default restrict behavior; `deleteClientAction` blocks deleting clients who have shoots and returns a Ukrainian validation message.
-6. **npm 11 Postinstall Scripts:** Under npm 11+, `@prisma/client` / `@prisma/engines` install scripts may be skipped without `allowScripts` — run `npx prisma generate` explicitly if needed.
-7. **Out-of-Scope / Remaining `spec.md` Phases:**
-   - Phase 2: Magic Links (`/s/client/[token]`, `/s/crew/[token]`), Contractor management UI, Gear Checklists (`GearPreset`, `ShootGearItem`), References (`ShootReference`), Telegram Admin Bot (`grammY`).
-   - Phase 3: Smart Proofing (`ProofingImage`), PDF Generators (Model Release & SEPA QR Invoice).
-   - Phase 4: PWA manifest/Service Worker/Web Push, `.ics` calendar feed, `POST /api/webhooks/leads`.
+## 3. Pending / Out-of-Scope
+- **Telegram Admin Bot (`grammY`):** Intentionally deferred per user request (Phase 2 alerts, 08:00 digest, voice/text quick-add).
+- **External Object Storage (Vercel Blob / S3):** Proofing & reference images currently compress client-side to lightweight JPEGs (`data:image/jpeg`) in Postgres when no external URL is pasted; if scaling to large galleries (100+ photos per shoot), add Vercel Blob (`BLOB_READ_WRITE_TOKEN`).

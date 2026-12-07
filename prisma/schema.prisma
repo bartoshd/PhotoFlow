@@ -103,6 +103,7 @@ model Shoot {
 
   // Magic Link Token for Client
   clientToken      String      @unique @default(uuid())
+  invoiceNumber    String?
 
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @updatedAt
@@ -112,6 +113,7 @@ model Shoot {
   gearItems        ShootGearItem[]
   references       ShootReference[]
   proofingImages   ProofingImage[]
+  modelRelease     ModelRelease?
 }
 
 model Contractor {
@@ -188,4 +190,41 @@ model ProofingImage {
   previewUrl String  // Path to lightweight JPEG
   isFavorite Boolean @default(false)
   comment    String?
+}
+
+model GearItem {
+  id            String   @id @default(cuid())
+  name          String
+  category      String   @default("Інше")
+  serialNumber  String?
+  purchasePrice Decimal? @db.Decimal(10, 2)
+  currency      Currency @default(EUR)
+  notes         String?  @db.Text
+  createdAt     DateTime @default(now())
+}
+
+model StudioSettings {
+  id                 String   @id @default("default")
+  businessName       String   @default("PhotoFlow Studio")
+  ownerName          String?
+  address            String?
+  taxId              String?
+  iban               String?
+  bic                String?
+  email              String?
+  phone              String?
+  isKleinunternehmer Boolean  @default(true)
+  nextInvoiceNumber  Int      @default(1)
+  webhookSecret      String?
+  updatedAt          DateTime @updatedAt
+}
+
+model ModelRelease {
+  id               String   @id @default(cuid())
+  shootId          String   @unique
+  shoot            Shoot    @relation(fields: [shootId], references: [id], onDelete: Cascade)
+  signerName       String
+  signerDocument   String?
+  signatureDataUrl String   @db.Text
+  signedAt         DateTime @default(now())
 }

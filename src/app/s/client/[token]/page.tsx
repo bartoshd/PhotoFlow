@@ -12,6 +12,8 @@ import {
 import { db } from "@/lib/db";
 import { uk } from "@/lib/i18n/uk";
 import { cn, formatDateTimeUk, formatDateUk } from "@/lib/utils";
+import { ClientProofingGallery } from "@/components/magic/client-proofing-gallery";
+import { ModelReleasePad } from "@/components/magic/model-release-pad";
 import { ShootStatusBadge } from "@/components/shared/status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -47,6 +49,22 @@ export default async function ClientMagicLinkPage({
       clientNotes: true,
       client: {
         select: { name: true, companyName: true },
+      },
+      proofingImages: {
+        select: {
+          id: true,
+          filename: true,
+          previewUrl: true,
+          isFavorite: true,
+          comment: true,
+        },
+        orderBy: { id: "asc" },
+      },
+      modelRelease: {
+        select: {
+          signerName: true,
+          signedAt: true,
+        },
       },
     },
   });
@@ -191,6 +209,25 @@ export default async function ClientMagicLinkPage({
             ) : null}
           </CardContent>
         </Card>
+
+        <ClientProofingGallery
+          clientToken={token}
+          initialImages={shoot.proofingImages}
+        />
+
+        <ModelReleasePad
+          mode="client"
+          clientToken={token}
+          defaultSignerName={shoot.client.name}
+          initialSigned={
+            shoot.modelRelease
+              ? {
+                  signerName: shoot.modelRelease.signerName,
+                  signedAt: shoot.modelRelease.signedAt.toISOString(),
+                }
+              : null
+          }
+        />
       </div>
     </main>
   );

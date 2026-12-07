@@ -16,9 +16,11 @@ import { formatDateTimeUk, formatDateUk } from "@/lib/utils";
 import { CopyLinkButton } from "@/components/shared/copy-link-button";
 import { ShootStatusBadge } from "@/components/shared/status-badge";
 import { ShootCrewPanel } from "@/components/shoots/shoot-crew-panel";
+import { ShootDocumentsPanel } from "@/components/shoots/shoot-documents-panel";
 import { ShootFinancesPanel } from "@/components/shoots/shoot-finances-panel";
 import { ShootFormDialog } from "@/components/shoots/shoot-form-dialog";
 import { ShootGearPanel } from "@/components/shoots/shoot-gear-panel";
+import { ShootProofingPanel } from "@/components/shoots/shoot-proofing-panel";
 import { ShootReferencesPanel } from "@/components/shoots/shoot-references-panel";
 import { ShootStatusStepper } from "@/components/shoots/shoot-status-stepper";
 import { Badge } from "@/components/ui/badge";
@@ -48,6 +50,8 @@ export default async function ShootDetailPage({
         },
         gearItems: { orderBy: { id: "asc" } },
         references: { orderBy: { id: "asc" } },
+        proofingImages: { orderBy: { id: "asc" } },
+        modelRelease: true,
       },
     }),
     db.client.findMany({
@@ -290,6 +294,33 @@ export default async function ShootDetailPage({
         }))}
       />
 
+      {/* Smart Proofing */}
+      <ShootProofingPanel
+        shootId={shoot.id}
+        images={shoot.proofingImages.map((img) => ({
+          id: img.id,
+          filename: img.filename,
+          previewUrl: img.previewUrl,
+          isFavorite: img.isFavorite,
+          comment: img.comment,
+        }))}
+      />
+
+      {/* PDF Documents */}
+      <ShootDocumentsPanel
+        shootId={shoot.id}
+        clientName={shoot.client.name}
+        invoiceNumber={shoot.invoiceNumber}
+        modelRelease={
+          shoot.modelRelease
+            ? {
+                signerName: shoot.modelRelease.signerName,
+                signedAt: shoot.modelRelease.signedAt.toISOString(),
+              }
+            : null
+        }
+      />
+
       {/* Finances & Project Expenses */}
       <ShootFinancesPanel
         shootId={shoot.id}
@@ -298,6 +329,10 @@ export default async function ShootDetailPage({
         isDepositPaid={shoot.isDepositPaid}
         isFullyPaid={shoot.isFullyPaid}
         currency={shoot.currency}
+        crewFees={shoot.crew.map((c) => ({
+          fee: Number(c.fee),
+          currency: c.currency,
+        }))}
         expenses={shoot.expenses.map((e) => ({
           id: e.id,
           title: e.title,

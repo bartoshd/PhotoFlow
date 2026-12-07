@@ -221,6 +221,77 @@ export const shootReferenceInputSchema = z.object({
   category: optionalString,
 });
 
+export const gearItemInputSchema = z.object({
+  name: z.string().trim().min(1, "Назва техніки обов’язкова"),
+  category: z.string().trim().min(1).default("Інше"),
+  serialNumber: optionalString,
+  purchasePrice: optionalDecimal,
+  currency: currencySchema.default("EUR"),
+  notes: optionalString,
+});
+
+export const studioSettingsSchema = z.object({
+  businessName: z.string().trim().min(1, "Назва студії обов’язкова"),
+  ownerName: optionalString,
+  address: optionalString,
+  taxId: optionalString,
+  iban: optionalString,
+  bic: optionalString,
+  email: optionalEmail,
+  phone: optionalString,
+  isKleinunternehmer: z.boolean().default(true),
+  nextInvoiceNumber: z.coerce.number().int().min(1).default(1),
+  webhookSecret: optionalString,
+});
+
+export const proofingImageInputSchema = z.object({
+  shootId: z.string().trim().min(1),
+  filename: z.string().trim().min(1, "Назва файлу обов’язкова"),
+  previewUrl: z
+    .string()
+    .trim()
+    .min(1)
+    .refine(
+      (v) =>
+        v.startsWith("http://") ||
+        v.startsWith("https://") ||
+        (v.startsWith("data:image/") && v.length <= 700_000),
+      { message: "Некоректне прев’ю зображення" }
+    ),
+});
+
+export const proofingFeedbackSchema = z.object({
+  clientToken: z.string().uuid(),
+  imageId: z.string().trim().min(1),
+  isFavorite: z.boolean(),
+  comment: optionalString,
+});
+
+export const modelReleaseInputSchema = z.object({
+  shootId: z.string().trim().min(1),
+  signerName: z.string().trim().min(1, "Вкажіть ПІБ підписанта"),
+  signerDocument: optionalString,
+  signatureDataUrl: z
+    .string()
+    .trim()
+    .refine(
+      (v) => v.startsWith("data:image/png;base64,") && v.length <= 500_000,
+      { message: "Додайте підпис на полотні" }
+    ),
+});
+
+export const webhookLeadSchema = z.object({
+  title: z.string().trim().min(1, "title is required"),
+  clientName: optionalString,
+  email: optionalEmail,
+  phone: optionalString,
+  source: optionalString,
+  estimatedPrice: optionalDecimal,
+  currency: currencySchema.default("EUR"),
+  desiredDate: optionalDate,
+  notes: optionalString,
+});
+
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
   | { ok: false; error: string };

@@ -12,6 +12,7 @@ import {
   Plus,
 } from "lucide-react";
 import type { SimpleClientOption } from "@/components/leads/lead-form-dialog";
+import { CopyLinkButton } from "@/components/shared/copy-link-button";
 import { ExportCsvButton } from "@/components/shared/export-csv-button";
 import { ShootStatusBadge } from "@/components/shared/status-badge";
 import { ShootFormDialog } from "@/components/shoots/shoot-form-dialog";
@@ -76,9 +77,11 @@ function dayKey(d: Date): string {
 export function ShootsWorkspace({
   shoots,
   clients,
+  calendarFeedPath,
 }: {
   shoots: ShootListItem[];
   clients: SimpleClientOption[];
+  calendarFeedPath: string;
 }) {
   const now = new Date();
   const [cursor, setCursor] = useState({
@@ -86,6 +89,8 @@ export function ShootsWorkspace({
     month: now.getMonth(),
   });
   const [statusFilter, setStatusFilter] = useState<"ALL" | ShootStatus>("ALL");
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [quickAddStart, setQuickAddStart] = useState<string | undefined>();
 
   const filteredShoots = useMemo(() => {
     if (statusFilter === "ALL") return shoots;
@@ -138,6 +143,10 @@ export function ShootsWorkspace({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <CopyLinkButton
+            path={calendarFeedPath}
+            label="Google Calendar (.ics)"
+          />
           <ExportCsvButton scope="shoots" label={uk.dashboard.exportShootsCsv} />
           <ShootFormDialog
             clients={clients}
@@ -147,6 +156,12 @@ export function ShootsWorkspace({
                 <span>{uk.shoots.addShoot}</span>
               </Button>
             }
+          />
+          <ShootFormDialog
+            clients={clients}
+            defaultStartTime={quickAddStart}
+            controlledOpen={quickAddOpen}
+            onControlledOpenChange={setQuickAddOpen}
           />
         </div>
       </div>
@@ -241,11 +256,22 @@ export function ShootsWorkspace({
                   <div
                     key={key}
                     className={cn(
-                      "min-h-28 border-b border-r p-1.5 last:border-r-0",
+                      "group min-h-28 border-b border-r p-1.5 last:border-r-0",
                       !inMonth && "bg-zinc-50/60 text-muted-foreground"
                     )}
                   >
-                    <div className="mb-1 flex justify-end">
+                    <div className="mb-1 flex items-center justify-between">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuickAddStart(`${key}T10:00`);
+                          setQuickAddOpen(true);
+                        }}
+                        title="Додати зйомку на цей день"
+                        className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-zinc-200 hover:text-foreground group-hover:opacity-100"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
                       <span
                         className={cn(
                           "flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium",

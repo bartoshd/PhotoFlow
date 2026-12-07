@@ -135,3 +135,27 @@ export function getSessionCookieOptions() {
     secure: process.env.COOKIE_SECURE === "true",
   };
 }
+
+export async function getCalendarFeedToken(): Promise<string> {
+  const explicit = process.env.CALENDAR_TOKEN?.trim();
+  if (explicit && explicit.length >= 16) {
+    return explicit;
+  }
+  const key = await getHmacKey();
+  const sig = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode("photoflow-ical-feed-v1")
+  );
+  return toBase64Url(new Uint8Array(sig)).slice(0, 32);
+}
+
+export async function verifyCalendarFeedToken(candidate: string): Promise<boolean> {
+  const expected = await getCalendarFeedToken();
+  if (candidate.length !== expected.length) return false;
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++) {
+    diff |= candidate.charCodeAt(i) ^ expected.charCodeAt(i);
+  }
+  return diff === 0;
+}

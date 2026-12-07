@@ -1,3 +1,4 @@
+import { getCalendarFeedToken } from "@/lib/auth";
 import { db } from "@/lib/db";
 import {
   ShootsWorkspace,
@@ -7,11 +8,12 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function ShootsPage() {
-  const [shoots, clients] = await Promise.all([
+  const [shoots, clients, calendarToken] = await Promise.all([
     db.shoot.findMany({
       include: {
         client: { select: { name: true, companyName: true } },
         expenses: { select: { amount: true, currency: true } },
+        crew: { select: { fee: true, currency: true } },
       },
       orderBy: { startTime: "desc" },
     }),
@@ -19,12 +21,17 @@ export default async function ShootsPage() {
       select: { id: true, name: true, companyName: true },
       orderBy: { name: "asc" },
     }),
+    getCalendarFeedToken(),
   ]);
 
   const items: ShootListItem[] = shoots.map((s) => {
-    const sameCurrencyExpenses = s.expenses
-      .filter((e) => e.currency === s.currency)
-      .reduce((acc, e) => acc + Number(e.amount), 0);
+    const sameCurrencyExpenses =
+      s.expenses
+        .filter((e) => e.currency === s.currency)
+        .reduce((acc, e) => acc + Number(e.amount), 0) +
+      s.crew
+        .filter((c) => c.currency === s.currency)
+        .reduce((acc, c) => acc + Number(c.fee), 0);
 
     return {
       id: s.id,
@@ -50,5 +57,11 @@ export default async function ShootsPage() {
     };
   });
 
-  return <ShootsWorkspace shoots={items} clients={clients} />;
+  return (
+    <ShootsWorkspace
+      shoots={items}
+      clients={clients}
+      calendarFeedPath={`/api/calendar/${calendarToken}.ics`}
+    />
+  );
 }

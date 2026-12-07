@@ -41,6 +41,7 @@ export function ShootFinancesPanel({
   isFullyPaid,
   currency,
   expenses,
+  crewFees = [],
 }: {
   shootId: string;
   price: number;
@@ -49,6 +50,7 @@ export function ShootFinancesPanel({
   isFullyPaid: boolean;
   currency: Currency;
   expenses: ExpenseItem[];
+  crewFees?: { fee: number; currency: Currency }[];
 }) {
   const [expCurrency, setExpCurrency] = useState<Currency>(currency);
   const [error, setError] = useState<string | null>(null);
@@ -57,12 +59,17 @@ export function ShootFinancesPanel({
   const sameCurrencyExpenses = expenses
     .filter((e) => e.currency === currency)
     .reduce((sum, e) => sum + e.amount, 0);
-  const hasOtherCurrencies = expenses.some((e) => e.currency !== currency);
+  const sameCurrencyCrewFees = crewFees
+    .filter((c) => c.currency === currency)
+    .reduce((sum, c) => sum + c.fee, 0);
+  const hasOtherCurrencies =
+    expenses.some((e) => e.currency !== currency) ||
+    crewFees.some((c) => c.currency !== currency);
 
   const balance = isFullyPaid
     ? 0
     : Math.max(0, price - (isDepositPaid ? deposit : 0));
-  const netProfit = price - sameCurrencyExpenses;
+  const netProfit = price - sameCurrencyExpenses - sameCurrencyCrewFees;
 
   function handleAddExpense(formData: FormData) {
     setError(null);
@@ -136,8 +143,13 @@ export function ShootFinancesPanel({
               {uk.shoots.finances.totalExpenses}
             </p>
             <p className="mt-1 text-lg font-bold text-rose-600">
-              {formatMoney(sameCurrencyExpenses, currency)}
+              {formatMoney(sameCurrencyExpenses + sameCurrencyCrewFees, currency)}
             </p>
+            {sameCurrencyCrewFees > 0 ? (
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                Команда: {formatMoney(sameCurrencyCrewFees, currency)}
+              </p>
+            ) : null}
           </div>
 
           <div className="col-span-2 rounded-lg border bg-zinc-50/80 p-3 sm:col-span-1">
