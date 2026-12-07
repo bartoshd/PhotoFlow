@@ -17,10 +17,12 @@
     "db:push": "prisma db push"
   },
   "dependencies": {
+    "@fontsource/ibm-plex-mono": "^5.3.2",
     "@prisma/client": "6.19.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cn": "^0.5.2",
+    "exceljs": "^4.4.0",
     "lucide-react": "^1.88.0",
     "next": "15.5.29",
     "radix-ui": "^1.8.2",

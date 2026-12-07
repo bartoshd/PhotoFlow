@@ -1,0 +1,249 @@
+import { notFound } from "next/navigation";
+import {
+  AtSign,
+  Calendar,
+  Camera,
+  Clock,
+  ExternalLink,
+  MapPin,
+  Phone,
+  Send,
+  Users,
+  Wallet,
+} from "lucide-react";
+import { db } from "@/lib/db";
+import { uk } from "@/lib/i18n/uk";
+import { formatDateTimeUk, formatMoney } from "@/lib/utils";
+import { ConfirmAttendanceButton } from "@/components/magic/confirm-attendance-button";
+import { ShootStatusBadge } from "@/components/shared/status-badge";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+
+export const dynamic = "force-dynamic";
+
+export default async function CrewMagicLinkPage({
+  params,
+}: {
+  params: Promise<{ token: string }>;
+}) {
+  const { token } = await params;
+
+  const assignment = await db.shootContractor.findUnique({
+    where: { accessToken: token },
+    include: {
+      contractor: {
+        select: { id: true, name: true },
+      },
+      shoot: {
+        select: {
+          title: true,
+          status: true,
+          startTime: true,
+          endTime: true,
+          locationName: true,
+          locationAddress: true,
+          locationMapsUrl: true,
+          crewNotes: true,
+          crew: {
+            select: {
+              id: true,
+              role: true,
+              callTime: true,
+              contractor: {
+                select: {
+                  id: true,
+                  name: true,
+                  phone: true,
+                  telegram: true,
+                  instagram: true,
+                },
+              },
+            },
+            orderBy: { contractor: { name: "asc" } },
+          },
+        },
+      },
+    },
+  });
+
+  if (!assignment) {
+    notFound();
+  }
+
+  const otherCrew = assignment.shoot.crew.filter(
+    (m) => m.id !== assignment.id
+  );
+  const personalCallTime = assignment.callTime ?? assignment.shoot.startTime;
+
+  return (
+    <main className="min-h-screen bg-gradient-to-b from-zinc-50 to-zinc-100 px-4 py-8">
+      <div className="mx-auto max-w-2xl space-y-5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-zinc-900 text-white">
+              <Camera className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold">{uk.app.name} — Call Sheet</p>
+              <p className="text-xs text-muted-foreground">
+                Картка учасника команди
+              </p>
+            </div>
+          </div>
+          <ShootStatusBadge status={assignment.shoot.status} />
+        </div>
+
+        <Card className="shadow-sm">
+          <CardHeader className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="secondary">{assignment.role}</Badge>
+              <span className="text-sm font-medium text-muted-foreground">
+                {assignment.contractor.name}
+              </span>
+            </div>
+            <CardTitle className="text-2xl font-bold tracking-tight">
+              {assignment.shoot.title}
+            </CardTitle>
+          </CardHeader>
+
+          <CardContent className="space-y-5 text-sm">
+            <ConfirmAttendanceButton
+              accessToken={assignment.accessToken}
+              initialConfirmed={assignment.isConfirmed}
+              initialConfirmedAt={
+                assignment.confirmedAt
+                  ? assignment.confirmedAt.toISOString()
+                  : null
+              }
+            />
+
+            <div className="space-y-3 rounded-lg border bg-zinc-50/70 p-3.5">
+              <div className="flex items-start gap-2.5">
+                <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                <div>
+                  <p className="font-semibold">Ваш час прибуття (Call Time)</p>
+                  <p className="text-base font-bold">
+                    {formatDateTimeUk(personalCallTime)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-2.5">
+                <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                <div>
+                  <p className="font-medium">Загальний розклад зйомки</p>
+                  <p className="text-muted-foreground">
+                    {formatDateTimeUk(assignment.shoot.startTime)}
+                    {assignment.shoot.endTime
+                      ? ` — ${formatDateTimeUk(assignment.shoot.endTime)}`
+                      : ""}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-2.5">
+                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                <div className="space-y-1">
+                  <p className="font-medium">
+                    {assignment.shoot.locationName ?? "Локація уточнюється"}
+                  </p>
+                  {assignment.shoot.locationAddress ? (
+                    <p className="text-muted-foreground">
+                      {assignment.shoot.locationAddress}
+                    </p>
+                  ) : null}
+                  {assignment.shoot.locationMapsUrl ? (
+                    <a
+                      href={assignment.shoot.locationMapsUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-md border bg-white px-3 py-1.5 text-xs font-medium text-sky-700 shadow-2xs hover:bg-sky-50"
+                    >
+                      <span>Відкрити в Google Maps</span>
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2.5 border-t pt-2.5">
+                <Wallet className="h-4 w-4 shrink-0 text-muted-foreground" />
+                <span>
+                  Гонорар:{" "}
+                  <strong>
+                    {formatMoney(Number(assignment.fee), assignment.currency)}
+                  </strong>{" "}
+                  ({assignment.isPaid ? uk.common.paid : uk.common.unpaid})
+                </span>
+              </div>
+            </div>
+
+            {assignment.shoot.crewNotes ? (
+              <div className="space-y-1 rounded-lg border p-3.5">
+                <p className="text-xs font-semibold text-muted-foreground">
+                  {uk.shoots.fields.crewNotes}
+                </p>
+                <p className="whitespace-pre-wrap">{assignment.shoot.crewNotes}</p>
+              </div>
+            ) : null}
+
+            {/* Other Crew Contacts */}
+            <div className="space-y-2.5">
+              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                <Users className="h-3.5 w-3.5" />
+                Контакти команди на майданчику
+              </p>
+
+              {otherCrew.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  Інших учасників команди на цій зйомці немає.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {otherCrew.map((member) => (
+                    <div
+                      key={member.id}
+                      className="rounded-lg border p-3 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold">
+                          {member.contractor.name}
+                        </span>
+                        <Badge variant="outline" className="text-[10px]">
+                          {member.role}
+                        </Badge>
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
+                        {member.contractor.phone ? (
+                          <a
+                            href={`tel:${member.contractor.phone}`}
+                            className="inline-flex items-center gap-1 hover:text-foreground"
+                          >
+                            <Phone className="h-3 w-3" />
+                            {member.contractor.phone}
+                          </a>
+                        ) : null}
+                        {member.contractor.telegram ? (
+                          <span className="inline-flex items-center gap-1">
+                            <Send className="h-3 w-3" />
+                            {member.contractor.telegram}
+                          </span>
+                        ) : null}
+                        {member.contractor.instagram ? (
+                          <span className="inline-flex items-center gap-1">
+                            <AtSign className="h-3 w-3" />
+                            {member.contractor.instagram}
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </main>
+  );
+}

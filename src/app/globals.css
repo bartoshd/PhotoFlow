@@ -1,9 +1,62 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
 
 @custom-variant dark (&:is(.dark *));
 
+@font-face {
+  font-family: "Fixel Text";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/FixelText-Regular.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Fixel Text";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/FixelText-Medium.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Fixel Text";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/FixelText-SemiBold.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Fixel Text";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/FixelText-Bold.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Fixel Display";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/FixelDisplay-SemiBold.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Fixel Display";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/FixelDisplay-Bold.woff2") format("woff2");
+}
+
 @theme inline {
+  --font-sans: "Fixel Text", "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Fixel Display", "Fixel Text", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -48,7 +101,7 @@
   --destructive: oklch(0.577 0.245 27.325);
   --destructive-foreground: oklch(0.985 0 0);
   --border: oklch(0.92 0.004 286.32);
-  --input: oklch(0.92 0.004 286.32);
+  --input: var(--border);
   --ring: oklch(0.705 0.015 286.067);
 }
 
@@ -56,7 +109,20 @@
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    font-family: var(--font-sans);
+    font-feature-settings: "kern" 1, "liga" 1;
+    text-rendering: optimizeLegibility;
+  }
   body {
     @apply bg-background text-foreground antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+  }
+  :lang(uk) q {
+    quotes: "«" "»" "„" "“";
   }
 }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Briefcase,
   CalendarDays,
   Camera,
   KanbanSquare,
@@ -20,6 +21,7 @@ const NAV_ITEMS = [
   { href: "/leads", label: uk.nav.leads, icon: KanbanSquare },
   { href: "/clients", label: uk.nav.clients, icon: Users },
   { href: "/shoots", label: uk.nav.shoots, icon: CalendarDays },
+  { href: "/contractors", label: uk.nav.contractors, icon: Briefcase },
 ] as const;
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -120,7 +122,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         className="fixed inset-x-0 bottom-0 z-30 border-t bg-card/95 backdrop-blur md:hidden"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
-        <div className="grid grid-cols-4">
+        <div className="grid grid-cols-5">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.href);
@@ -129,7 +131,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 py-1.5 text-[11px] font-medium transition-colors",
+                  "flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 py-1.5 text-[10px] sm:text-[11px] font-medium transition-colors",
                   active ? "text-zinc-900" : "text-zinc-500 hover:text-zinc-900"
                 )}
               >

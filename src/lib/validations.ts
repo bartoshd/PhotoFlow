@@ -161,6 +161,66 @@ export const expenseInputSchema = z.object({
     .transform((v) => (v && v.length > 0 ? new Date(v) : new Date())),
 });
 
+export const contractorInputSchema = z.object({
+  name: z.string().trim().min(1, "Ім'я підрядника обов'язкове"),
+  role: z.string().trim().min(1, "Роль / спеціалізація обов'язкова"),
+  phone: optionalString,
+  telegram: optionalString,
+  instagram: optionalString,
+  notes: optionalString,
+});
+
+export const shootContractorInputSchema = z.object({
+  shootId: z.string().trim().min(1),
+  contractorId: z.string().trim().min(1, "Оберіть підрядника"),
+  role: z.string().trim().min(1, "Вкажіть роль на зйомці"),
+  callTime: optionalDate,
+  fee: requiredDecimal,
+  currency: currencySchema.default("EUR"),
+  isPaid: z.boolean().default(false),
+});
+
+export const gearPresetInputSchema = z.object({
+  name: z.string().trim().min(1, "Назва пресету обов'язкова"),
+  itemsText: z
+    .string()
+    .trim()
+    .min(1, "Додайте хоча б один пункт спорядження")
+    .transform((v) =>
+      v
+        .split(/[\n,]+/)
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0)
+    )
+    .refine((arr) => arr.length > 0, {
+      message: "Додайте хоча б один пункт спорядження",
+    }),
+});
+
+export const shootGearItemInputSchema = z.object({
+  shootId: z.string().trim().min(1),
+  name: z.string().trim().min(1, "Назва спорядження обов'язкова"),
+});
+
+export const shootReferenceInputSchema = z.object({
+  shootId: z.string().trim().min(1),
+  imageUrl: z
+    .string()
+    .trim()
+    .min(1, "Вкажіть посилання або завантажте зображення")
+    .refine(
+      (v) =>
+        v.startsWith("http://") ||
+        v.startsWith("https://") ||
+        (v.startsWith("data:image/") && v.length <= 600_000),
+      {
+        message:
+          "Дозволені лише посилання http(s):// або зображення до 400 КБ",
+      }
+    ),
+  category: optionalString,
+});
+
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
   | { ok: false; error: string };

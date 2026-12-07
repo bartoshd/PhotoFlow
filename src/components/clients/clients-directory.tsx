@@ -5,6 +5,8 @@ import Link from "next/link";
 import type { ClientType, Currency } from "@prisma/client";
 import {
   Building2,
+  Download,
+  FileSpreadsheet,
   Mail,
   Phone,
   Plus,
@@ -12,6 +14,7 @@ import {
   User,
 } from "lucide-react";
 import { ClientFormDialog } from "@/components/clients/client-form-dialog";
+import { ClientImportDialog } from "@/components/clients/client-import-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -81,14 +84,30 @@ export function ClientsDirectory({ clients }: { clients: ClientListItem[] }) {
           </h1>
           <p className="text-sm text-muted-foreground">{uk.clients.subtitle}</p>
         </div>
-        <ClientFormDialog
-          trigger={
-            <Button className="gap-2">
-              <Plus className="h-4 w-4" />
-              <span>{uk.clients.addClient}</span>
-            </Button>
-          }
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button asChild variant="outline" size="sm" className="gap-1.5">
+            <a href="/api/export/clients" download>
+              <Download className="h-4 w-4" />
+              <span>{uk.clientsExcel.exportXlsx}</span>
+            </a>
+          </Button>
+          <ClientImportDialog
+            trigger={
+              <Button variant="outline" size="sm" className="gap-1.5">
+                <FileSpreadsheet className="h-4 w-4" />
+                <span>{uk.clientsExcel.importXlsx}</span>
+              </Button>
+            }
+          />
+          <ClientFormDialog
+            trigger={
+              <Button className="gap-2">
+                <Plus className="h-4 w-4" />
+                <span>{uk.clients.addClient}</span>
+              </Button>
+            }
+          />
+        </div>
       </div>
 
       {/* Filters */}

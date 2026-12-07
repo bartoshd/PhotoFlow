@@ -5,6 +5,7 @@ import {
   Calendar,
   Clock,
   ExternalLink,
+  Link2,
   MapPin,
   Pencil,
   User,
@@ -12,9 +13,13 @@ import {
 import { db } from "@/lib/db";
 import { uk } from "@/lib/i18n/uk";
 import { formatDateTimeUk, formatDateUk } from "@/lib/utils";
+import { CopyLinkButton } from "@/components/shared/copy-link-button";
 import { ShootStatusBadge } from "@/components/shared/status-badge";
+import { ShootCrewPanel } from "@/components/shoots/shoot-crew-panel";
 import { ShootFinancesPanel } from "@/components/shoots/shoot-finances-panel";
 import { ShootFormDialog } from "@/components/shoots/shoot-form-dialog";
+import { ShootGearPanel } from "@/components/shoots/shoot-gear-panel";
+import { ShootReferencesPanel } from "@/components/shoots/shoot-references-panel";
 import { ShootStatusStepper } from "@/components/shoots/shoot-status-stepper";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -29,16 +34,31 @@ export default async function ShootDetailPage({
 }) {
   const { id } = await params;
 
-  const [shoot, clients] = await Promise.all([
+  const [shoot, clients, contractors, gearPresets] = await Promise.all([
     db.shoot.findUnique({
       where: { id },
       include: {
         client: true,
         expenses: { orderBy: { date: "desc" } },
+        crew: {
+          include: {
+            contractor: { select: { name: true } },
+          },
+          orderBy: { contractor: { name: "asc" } },
+        },
+        gearItems: { orderBy: { id: "asc" } },
+        references: { orderBy: { id: "asc" } },
       },
     }),
     db.client.findMany({
       select: { id: true, name: true, companyName: true },
+      orderBy: { name: "asc" },
+    }),
+    db.contractor.findMany({
+      select: { id: true, name: true, role: true },
+      orderBy: { name: "asc" },
+    }),
+    db.gearPreset.findMany({
       orderBy: { name: "asc" },
     }),
   ]);
@@ -48,8 +68,7 @@ export default async function ShootDetailPage({
   }
 
   const shootTypeLabel =
-    shoot.shootType &&
-    shoot.shootType in uk.shoots.types
+    shoot.shootType && shoot.shootType in uk.shoots.types
       ? uk.shoots.types[shoot.shootType as keyof typeof uk.shoots.types]
       : shoot.shootType;
 
@@ -121,6 +140,35 @@ export default async function ShootDetailPage({
 
       {/* Post-production Status Stepper */}
       <ShootStatusStepper shootId={shoot.id} currentStatus={shoot.status} />
+
+      {/* Client Magic Link Bar */}
+      <Card>
+        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2.5">
+            <Link2 className="h-4 w-4 shrink-0 text-sky-600" />
+            <div>
+              <p className="text-sm font-semibold">
+                {uk.production.magicLinksTitle}: {uk.production.clientPortalLabel}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Посилання без пароля — клієнт бачить дату, адресу на карті, нотатки та статус готовності фото.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <CopyLinkButton
+              path={`/s/client/${shoot.clientToken}`}
+              label={uk.common.copyLink}
+            />
+            <Button asChild variant="outline" size="sm" className="gap-1.5">
+              <Link href={`/s/client/${shoot.clientToken}`} target="_blank">
+                <ExternalLink className="h-3.5 w-3.5" />
+                <span>{uk.common.open}</span>
+              </Link>
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Schedule, Location & Notes */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -194,6 +242,53 @@ export default async function ShootDetailPage({
           </CardContent>
         </Card>
       </div>
+
+      {/* Crew & Production */}
+      <ShootCrewPanel
+        shootId={shoot.id}
+        defaultStartTime={shoot.startTime.toISOString()}
+        defaultCurrency={shoot.currency}
+        contractors={contractors}
+        crew={shoot.crew.map((m) => ({
+          id: m.id,
+          contractorId: m.contractorId,
+          contractorName: m.contractor.name,
+          role: m.role,
+          callTime: m.callTime ? m.callTime.toISOString() : null,
+          fee: Number(m.fee),
+          currency: m.currency,
+          isPaid: m.isPaid,
+          isConfirmed: m.isConfirmed,
+          confirmedAt: m.confirmedAt ? m.confirmedAt.toISOString() : null,
+          accessToken: m.accessToken,
+        }))}
+      />
+
+      {/* Gear Checklist */}
+      <ShootGearPanel
+        shootId={shoot.id}
+        presets={gearPresets.map((p) => ({
+          id: p.id,
+          name: p.name,
+          items: p.items,
+        }))}
+        items={shoot.gearItems.map((g) => ({
+          id: g.id,
+          name: g.name,
+          isChecked: g.isChecked,
+        }))}
+      />
+
+      {/* References / Shot List */}
+      <ShootReferencesPanel
+        shootId={shoot.id}
+        references={shoot.references.map((r) => ({
+          id: r.id,
+          imageUrl: r.imageUrl,
+          category: r.category,
+          isShot: r.isShot,
+        }))}
+      />
 
       {/* Finances & Project Expenses */}
       <ShootFinancesPanel
