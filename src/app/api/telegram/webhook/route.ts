@@ -9,6 +9,7 @@ import {
   extractCommandForBot,
   formatQuickAddDraftHtml,
   getTelegramConfig,
+  getZonedClock,
   isAuthorizedAdminUser,
   isAuthorizedTelegramChat,
   isMessageAddressedToBot,
@@ -281,6 +282,8 @@ export async function POST(request: Request) {
       `/deadlines — дедлайни здачі фото`,
       `/leads — активні ліди у воронці`,
       `/shoot &lt;текст&gt; — швидке додавання зйомки (чернетка + підтвердження)`,
+      `/digest [ГГ:ХХ | on | off] — налаштування часу щоденного дайджесту`,
+      `/remind [години | on | off] — нагадування перед зйомкою`,
       `/chatid — показати Chat ID та Topic ID для налаштування`,
     ];
     await sendTelegramMessage(helpLines.join("\n"), {
@@ -395,6 +398,185 @@ export async function POST(request: Request) {
       threadId: message.message_thread_id,
       replyToMessageId: message.message_id,
     });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (cmdInfo?.command === "/digest") {
+    const arg = cmdInfo.args.trim().toLowerCase();
+    const current = await db.studioSettings.upsert({
+      where: { id: "default" },
+      create: { id: "default" },
+      update: {},
+      select: {
+        digestEnabled: true,
+        digestTime: true,
+        digestTimezone: true,
+        shootReminderEnabled: true,
+        shootReminderHoursBefore: true,
+      },
+    });
+
+    if (!arg) {
+      await sendTelegramMessage(
+        [
+          `⏰ <b>Розклад сповіщень PhotoFlow</b>`,
+          `• Дайджест: <b>${current.digestEnabled ? `увімкнено о ${current.digestTime}` : "вимкнено"}</b> (${escapeTelegramHtml(current.digestTimezone)})`,
+          `• Нагадування до зйомки: <b>${current.shootReminderEnabled ? `за ${current.shootReminderHoursBefore} год` : "вимкнено"}</b>`,
+          ``,
+          `Змінити час дайджесту: <code>/digest 09:30</code> або <code>/digest off</code>`,
+          `Змінити нагадування: <code>/remind 3</code> (год до зйомки) або <code>/remind off</code>`,
+        ].join("\n"),
+        {
+          chatId: message.chat.id,
+          threadId: message.message_thread_id,
+          replyToMessageId: message.message_id,
+        }
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (arg === "off" || arg === "викл") {
+      await db.studioSettings.update({
+        where: { id: "default" },
+        data: { digestEnabled: false },
+      });
+      await sendTelegramMessage(`🔕 Щоденний дайджест вимкнено.`, {
+        chatId: message.chat.id,
+        threadId: message.message_thread_id,
+        replyToMessageId: message.message_id,
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    if (arg === "on" || arg === "увімк") {
+      await db.studioSettings.update({
+        where: { id: "default" },
+        data: { digestEnabled: true },
+      });
+      await sendTelegramMessage(
+        `🔔 Щоденний дайджест увімкнено о <b>${current.digestTime}</b> (${escapeTelegramHtml(current.digestTimezone)}).`,
+        {
+          chatId: message.chat.id,
+          threadId: message.message_thread_id,
+          replyToMessageId: message.message_id,
+        }
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    const timeMatch = arg.match(/^([01]?\d|2[0-3])[:.]([0-5]\d)$/);
+    if (!timeMatch) {
+      await sendTelegramMessage(
+        `⚠️ Невірний формат. Приклад: <code>/digest 09:30</code> або <code>/digest off</code>`,
+        {
+          chatId: message.chat.id,
+          threadId: message.message_thread_id,
+          replyToMessageId: message.message_id,
+        }
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    const formattedTime = `${timeMatch[1].padStart(2, "0")}:${timeMatch[2]}`;
+    const { hhmm } = getZonedClock(new Date(), current.digestTimezone);
+    await db.studioSettings.update({
+      where: { id: "default" },
+      data: {
+        digestEnabled: true,
+        digestTime: formattedTime,
+        ...(formattedTime > hhmm ? { lastDigestDate: null } : {}),
+      },
+    });
+    revalidatePath("/finances");
+
+    await sendTelegramMessage(
+      `✅ Щоденний дайджест налаштовано на <b>${formattedTime}</b> (${escapeTelegramHtml(current.digestTimezone)}).`,
+      {
+        chatId: message.chat.id,
+        threadId: message.message_thread_id,
+        replyToMessageId: message.message_id,
+      }
+    );
+    return NextResponse.json({ ok: true });
+  }
+
+  if (cmdInfo?.command === "/remind") {
+    const arg = cmdInfo.args.trim().toLowerCase();
+    const current = await db.studioSettings.upsert({
+      where: { id: "default" },
+      create: { id: "default" },
+      update: {},
+      select: { shootReminderEnabled: true, shootReminderHoursBefore: true },
+    });
+
+    if (!arg) {
+      await sendTelegramMessage(
+        `⏰ Нагадування до зйомки зараз: <b>${current.shootReminderEnabled ? `за ${current.shootReminderHoursBefore} год` : "вимкнено"}</b>.\nЗмінити: <code>/remind 3</code> або <code>/remind off</code>`,
+        {
+          chatId: message.chat.id,
+          threadId: message.message_thread_id,
+          replyToMessageId: message.message_id,
+        }
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (arg === "off" || arg === "викл") {
+      await db.studioSettings.update({
+        where: { id: "default" },
+        data: { shootReminderEnabled: false },
+      });
+      await sendTelegramMessage(`🔕 Нагадування перед зйомками вимкнено.`, {
+        chatId: message.chat.id,
+        threadId: message.message_thread_id,
+        replyToMessageId: message.message_id,
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    if (arg === "on" || arg === "увімк") {
+      await db.studioSettings.update({
+        where: { id: "default" },
+        data: { shootReminderEnabled: true },
+      });
+      await sendTelegramMessage(
+        `🔔 Нагадування перед зйомками увімкнено (за <b>${current.shootReminderHoursBefore} год</b>).`,
+        {
+          chatId: message.chat.id,
+          threadId: message.message_thread_id,
+          replyToMessageId: message.message_id,
+        }
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    const hours = Number.parseInt(arg, 10);
+    if (!Number.isInteger(hours) || hours < 1 || hours > 168) {
+      await sendTelegramMessage(
+        `⚠️ Вкажіть кількість годин від 1 до 168. Приклад: <code>/remind 24</code> або <code>/remind 3</code>`,
+        {
+          chatId: message.chat.id,
+          threadId: message.message_thread_id,
+          replyToMessageId: message.message_id,
+        }
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    await db.studioSettings.update({
+      where: { id: "default" },
+      data: { shootReminderEnabled: true, shootReminderHoursBefore: hours },
+    });
+    revalidatePath("/finances");
+
+    await sendTelegramMessage(
+      `✅ Нагадування перед зйомками надходитимуть за <b>${hours} год</b> до старту.`,
+      {
+        chatId: message.chat.id,
+        threadId: message.message_thread_id,
+        replyToMessageId: message.message_id,
+      }
+    );
     return NextResponse.json({ ok: true });
   }
 

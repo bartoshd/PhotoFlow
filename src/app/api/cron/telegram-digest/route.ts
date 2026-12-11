@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
 import { isAuthenticatedAdmin } from "@/lib/server-auth";
 import {
-  buildDailyDigestHtml,
   constantTimeEqual,
   getTelegramConfig,
-  sendTelegramMessage,
+  runTelegramSchedulerTick,
 } from "@/lib/telegram";
 
 export const runtime = "nodejs";
@@ -27,22 +26,15 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  if (!config.configured) {
-    return NextResponse.json(
-      { ok: false, error: "TELEGRAM_BOT_TOKEN або TELEGRAM_CHAT_ID не налаштовані" },
-      { status: 400 }
-    );
+  const url = new URL(request.url);
+  const forceDigest = url.searchParams.get("force") === "1";
+
+  const result = await runTelegramSchedulerTick({ forceDigest });
+
+  if (!result.ok) {
+    const status = !config.configured ? 400 : 502;
+    return NextResponse.json(result, { status });
   }
 
-  const html = await buildDailyDigestHtml();
-  const sent = await sendTelegramMessage(html);
-
-  if (!sent.ok) {
-    return NextResponse.json(
-      { ok: false, error: sent.description || "Не вдалося надіслати дайджест" },
-      { status: 502 }
-    );
-  }
-
-  return NextResponse.json({ ok: true, messageId: sent.messageId });
+  return NextResponse.json(result);
 }

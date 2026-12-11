@@ -79,6 +79,11 @@ export interface StudioSettingsValues {
   isKleinunternehmer: boolean;
   nextInvoiceNumber: number;
   webhookSecret: string | null;
+  digestEnabled: boolean;
+  digestTime: string;
+  digestTimezone: string;
+  shootReminderEnabled: boolean;
+  shootReminderHoursBefore: number;
 }
 
 const CURRENCIES: Currency[] = ["EUR", "UAH", "USD"];
@@ -91,6 +96,14 @@ function StudioSettingsDialog({ settings }: { settings: StudioSettingsValues }) 
   const [open, setOpen] = useState(false);
   const [isKleinunternehmer, setIsKleinunternehmer] = useState(
     settings.isKleinunternehmer
+  );
+  const [digestEnabled, setDigestEnabled] = useState(settings.digestEnabled);
+  const [digestTimezone, setDigestTimezone] = useState(settings.digestTimezone);
+  const [shootReminderEnabled, setShootReminderEnabled] = useState(
+    settings.shootReminderEnabled
+  );
+  const [shootReminderHoursBefore, setShootReminderHoursBefore] = useState(
+    String(settings.shootReminderHoursBefore)
   );
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -147,6 +160,10 @@ function StudioSettingsDialog({ settings }: { settings: StudioSettingsValues }) 
   function handleSubmit(formData: FormData) {
     setError(null);
     formData.set("isKleinunternehmer", String(isKleinunternehmer));
+    formData.set("digestEnabled", String(digestEnabled));
+    formData.set("digestTimezone", digestTimezone);
+    formData.set("shootReminderEnabled", String(shootReminderEnabled));
+    formData.set("shootReminderHoursBefore", shootReminderHoursBefore);
     startTransition(async () => {
       const res = await updateStudioSettingsAction(formData);
       if (!res.ok) {
@@ -164,6 +181,10 @@ function StudioSettingsDialog({ settings }: { settings: StudioSettingsValues }) 
         setOpen(next);
         if (next) {
           setIsKleinunternehmer(settings.isKleinunternehmer);
+          setDigestEnabled(settings.digestEnabled);
+          setDigestTimezone(settings.digestTimezone);
+          setShootReminderEnabled(settings.shootReminderEnabled);
+          setShootReminderHoursBefore(String(settings.shootReminderHoursBefore));
           setError(null);
           setTgNotice(null);
           void loadTelegramStatus();
@@ -300,6 +321,81 @@ function StudioSettingsDialog({ settings }: { settings: StudioSettingsValues }) 
             />
             <span>Kleinunternehmerregelung (§ 19 UStG — без ПДВ)</span>
           </label>
+
+          <div className="space-y-3 rounded-lg border bg-zinc-50/70 p-3.5">
+            <p className="text-sm font-medium">Розклад дайджесту та нагадувань</p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="flex cursor-pointer items-center gap-2 text-sm sm:col-span-2">
+                <input
+                  type="checkbox"
+                  checked={digestEnabled}
+                  onChange={(e) => setDigestEnabled(e.target.checked)}
+                  className="h-4 w-4 rounded border-zinc-300"
+                />
+                <span>Щоденний дайджест у Telegram</span>
+              </label>
+
+              <div className="space-y-1">
+                <Label htmlFor="st-digest-time">Час дайджесту</Label>
+                <Input
+                  id="st-digest-time"
+                  name="digestTime"
+                  type="time"
+                  defaultValue={settings.digestTime}
+                  className="bg-background font-mono text-sm"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor="st-digest-tz">Часовий пояс</Label>
+                <select
+                  id="st-digest-tz"
+                  value={digestTimezone}
+                  onChange={(e) => setDigestTimezone(e.target.value)}
+                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                >
+                  <option value="Europe/Berlin">Europe/Berlin (CET/CEST)</option>
+                  <option value="Europe/Kyiv">Europe/Kyiv (EET/EEST)</option>
+                  <option value="Europe/Warsaw">Europe/Warsaw (CET/CEST)</option>
+                  <option value="Europe/London">Europe/London (GMT/BST)</option>
+                  <option value="UTC">UTC</option>
+                </select>
+              </div>
+
+              <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={shootReminderEnabled}
+                  onChange={(e) => setShootReminderEnabled(e.target.checked)}
+                  className="h-4 w-4 rounded border-zinc-300"
+                />
+                <span>Нагадування перед зйомкою</span>
+              </label>
+
+              <div className="space-y-1">
+                <Label htmlFor="st-remind-hours">За скільки годин до старту</Label>
+                <select
+                  id="st-remind-hours"
+                  value={shootReminderHoursBefore}
+                  onChange={(e) => setShootReminderHoursBefore(e.target.value)}
+                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                >
+                  <option value="1">За 1 годину</option>
+                  <option value="2">За 2 години</option>
+                  <option value="3">За 3 години</option>
+                  <option value="6">За 6 годин</option>
+                  <option value="12">За 12 годин</option>
+                  <option value="24">За 24 години (за добу)</option>
+                  <option value="48">За 48 годин (за 2 доби)</option>
+                </select>
+              </div>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Можна також швидко змінити з Telegram командами{" "}
+              <span className="font-mono">/digest 09:30</span> або{" "}
+              <span className="font-mono">/remind 3</span>.
+            </p>
+          </div>
 
           {error ? <p className="text-xs text-destructive">{error}</p> : null}
 

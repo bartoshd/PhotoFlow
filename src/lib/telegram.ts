@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { db } from "@/lib/db";
-import { formatDateTimeUk, formatDateUk, formatMoney } from "@/lib/utils";
+import { formatDateTimeUk, formatMoney } from "@/lib/utils";
 import type { Currency } from "@prisma/client";
 
 const TELEGRAM_API_BASE = "https://api.telegram.org";
@@ -286,6 +286,8 @@ export async function registerTelegramWebhookAndCommands(webhookUrl: string): Pr
       { command: "deadlines", description: "Дедлайни здачі фото" },
       { command: "leads", description: "Нові ліди у воронці" },
       { command: "shoot", description: "Швидко додати зйомку текстом" },
+      { command: "digest", description: "Час щоденного дайджесту (напр. /digest 09:30)" },
+      { command: "remind", description: "Нагадування до зйомки (напр. /remind 3)" },
       { command: "chatid", description: "Показати ID групи / теми" },
       { command: "help", description: "Довідка команд" },
     ],
@@ -830,16 +832,65 @@ export async function notifyNewLead(params: {
   }
 }
 
-export async function buildDailyDigestHtml(now = new Date()): Promise<string> {
+function formatZonedDateUk(date: Date, timeZone = DEFAULT_TIMEZONE): string {
+  return new Intl.DateTimeFormat("uk-UA", {
+    timeZone,
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(date);
+}
+
+function formatZonedDateTimeUk(date: Date, timeZone = DEFAULT_TIMEZONE): string {
+  return new Intl.DateTimeFormat("uk-UA", {
+    timeZone,
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
+export function getZonedClock(
+  date = new Date(),
+  timeZone = DEFAULT_TIMEZONE
+): { ymdString: string; hhmm: string } {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(date);
+
+  const map: Record<string, string> = {};
+  for (const part of parts) {
+    if (part.type !== "literal") map[part.type] = part.value;
+  }
+  const hour = map.hour === "24" ? "00" : map.hour || "00";
+  const minute = map.minute || "00";
+  return {
+    ymdString: `${map.year}-${map.month}-${map.day}`,
+    hhmm: `${hour}:${minute}`,
+  };
+}
+
+export async function buildDailyDigestHtml(
+  now = new Date(),
+  timeZone = DEFAULT_TIMEZONE
+): Promise<string> {
   const { appUrl } = getTelegramConfig();
-  const todayYmd = getZonedYmd(now);
-  const startOfToday = makeZonedDate(todayYmd.year, todayYmd.month, todayYmd.day, 0, 0);
+  const todayYmd = getZonedYmd(now, timeZone);
+  const startOfToday = makeZonedDate(todayYmd.year, todayYmd.month, todayYmd.day, 0, 0, timeZone);
   const tomorrowYmd = addDaysToYmd(todayYmd, 1);
-  const endOfToday = makeZonedDate(tomorrowYmd.year, tomorrowYmd.month, tomorrowYmd.day, 0, 0);
+  const endOfToday = makeZonedDate(tomorrowYmd.year, tomorrowYmd.month, tomorrowYmd.day, 0, 0, timeZone);
   const inTwoDaysYmd = addDaysToYmd(todayYmd, 3);
-  const deadlineCutoff = makeZonedDate(inTwoDaysYmd.year, inTwoDaysYmd.month, inTwoDaysYmd.day, 0, 0);
+  const deadlineCutoff = makeZonedDate(inTwoDaysYmd.year, inTwoDaysYmd.month, inTwoDaysYmd.day, 0, 0, timeZone);
   const crewCutoffYmd = addDaysToYmd(todayYmd, 4);
-  const crewCutoff = makeZonedDate(crewCutoffYmd.year, crewCutoffYmd.month, crewCutoffYmd.day, 0, 0);
+  const crewCutoff = makeZonedDate(crewCutoffYmd.year, crewCutoffYmd.month, crewCutoffYmd.day, 0, 0, timeZone);
 
   const [todayShoots, dueShoots, unconfirmedCrew] = await Promise.all([
     db.shoot.findMany({
@@ -875,7 +926,7 @@ export async function buildDailyDigestHtml(now = new Date()): Promise<string> {
   ]);
 
   const sections: string[] = [
-    `☀️ <b>Ранковий дайджест PhotoFlow</b> (${escapeTelegramHtml(formatDateUk(now))})`,
+    `☀️ <b>Дайджест PhotoFlow</b> (${escapeTelegramHtml(formatZonedDateUk(now, timeZone))})`,
   ];
 
   if (todayShoots.length > 0) {
@@ -884,7 +935,7 @@ export async function buildDailyDigestHtml(now = new Date()): Promise<string> {
         todayShoots
           .map(
             (s) =>
-              `• <a href="${appUrl}/shoots/${s.id}">${escapeTelegramHtml(s.title)}</a> — ${escapeTelegramHtml(formatDateTimeUk(s.startTime))} (${escapeTelegramHtml(s.client.name)})`
+              `• <a href="${appUrl}/shoots/${s.id}">${escapeTelegramHtml(s.title)}</a> — ${escapeTelegramHtml(formatZonedDateTimeUk(s.startTime, timeZone))} (${escapeTelegramHtml(s.client.name)})`
           )
           .join("\n")
     );
@@ -894,12 +945,12 @@ export async function buildDailyDigestHtml(now = new Date()): Promise<string> {
 
   if (dueShoots.length > 0) {
     sections.push(
-      `\n⏰ <b>Дедлайни здачі (до ${escapeTelegramHtml(formatDateUk(deadlineCutoff))}):</b>\n` +
+      `\n⏰ <b>Дедлайни здачі (до ${escapeTelegramHtml(formatZonedDateUk(deadlineCutoff, timeZone))}):</b>\n` +
         dueShoots
           .map((s) => {
             const overdue = s.deliveryDeadline && s.deliveryDeadline < startOfToday;
             const prefix = overdue ? "🔴" : "🟡";
-            return `${prefix} <a href="${appUrl}/shoots/${s.id}">${escapeTelegramHtml(s.title)}</a> — до ${escapeTelegramHtml(formatDateUk(s.deliveryDeadline))}`;
+            return `${prefix} <a href="${appUrl}/shoots/${s.id}">${escapeTelegramHtml(s.title)}</a> — до ${escapeTelegramHtml(s.deliveryDeadline ? formatZonedDateUk(s.deliveryDeadline, timeZone) : "—")}`;
           })
           .join("\n")
     );
@@ -920,4 +971,143 @@ export async function buildDailyDigestHtml(now = new Date()): Promise<string> {
 
   sections.push(`\n<a href="${appUrl}/">Відкрити PhotoFlow →</a>`);
   return sections.join("\n");
+}
+
+function formatTimeUntil(target: Date, now: Date): string {
+  const diffMinutes = Math.max(1, Math.round((target.getTime() - now.getTime()) / 60000));
+  if (diffMinutes < 90) return `через ${diffMinutes} хв`;
+  const hours = Math.round(diffMinutes / 60);
+  return `через ${hours} год`;
+}
+
+export async function runTelegramSchedulerTick(options?: {
+  forceDigest?: boolean;
+}): Promise<{
+  ok: boolean;
+  digestSent: boolean;
+  remindersSent: number;
+  localTime: string;
+  ymd: string;
+  digestTime: string;
+  digestTimezone: string;
+  error?: string;
+}> {
+  const config = getTelegramConfig();
+  const settings = await db.studioSettings.upsert({
+    where: { id: "default" },
+    create: { id: "default" },
+    update: {},
+    select: {
+      digestEnabled: true,
+      digestTime: true,
+      digestTimezone: true,
+      lastDigestDate: true,
+      shootReminderEnabled: true,
+      shootReminderHoursBefore: true,
+    },
+  });
+
+  const now = new Date();
+  const timeZone = settings.digestTimezone || DEFAULT_TIMEZONE;
+  const { ymdString, hhmm } = getZonedClock(now, timeZone);
+
+  if (!config.configured) {
+    return {
+      ok: false,
+      digestSent: false,
+      remindersSent: 0,
+      localTime: hhmm,
+      ymd: ymdString,
+      digestTime: settings.digestTime,
+      digestTimezone: timeZone,
+      error: "TELEGRAM_BOT_TOKEN або TELEGRAM_CHAT_ID не налаштовані",
+    };
+  }
+
+  let digestSent = false;
+  const shouldSendScheduledDigest =
+    settings.digestEnabled &&
+    hhmm >= settings.digestTime &&
+    settings.lastDigestDate !== ymdString;
+
+  if (options?.forceDigest || shouldSendScheduledDigest) {
+    const html = await buildDailyDigestHtml(now, timeZone);
+    const sent = await sendTelegramMessage(html);
+    if (!sent.ok) {
+      return {
+        ok: false,
+        digestSent: false,
+        remindersSent: 0,
+        localTime: hhmm,
+        ymd: ymdString,
+        digestTime: settings.digestTime,
+        digestTimezone: timeZone,
+        error: sent.description || "Не вдалося надіслати дайджест",
+      };
+    }
+    digestSent = true;
+    if (!options?.forceDigest) {
+      await db.studioSettings.update({
+        where: { id: "default" },
+        data: { lastDigestDate: ymdString },
+      });
+    }
+  }
+
+  let remindersSent = 0;
+  if (!options?.forceDigest && settings.shootReminderEnabled) {
+    const windowEnd = new Date(
+      now.getTime() + Math.max(1, settings.shootReminderHoursBefore) * 3600_000
+    );
+    const upcomingShoots = await db.shoot.findMany({
+      where: {
+        status: { notIn: ["CANCELLED", "DELIVERED"] },
+        reminderSentAt: null,
+        startTime: { gte: now, lte: windowEnd },
+      },
+      orderBy: { startTime: "asc" },
+      take: 10,
+      include: {
+        client: { select: { name: true } },
+        crew: { select: { isConfirmed: true } },
+      },
+    });
+
+    for (const shoot of upcomingShoots) {
+      const crewTotal = shoot.crew.length;
+      const crewConfirmed = shoot.crew.filter((c) => c.isConfirmed).length;
+      const lines = [
+        `⏰ <b>Нагадування про зйомку (${escapeTelegramHtml(formatTimeUntil(shoot.startTime, now))})</b>`,
+        `🎬 <b>${escapeTelegramHtml(shoot.title)}</b>`,
+        `📅 ${escapeTelegramHtml(formatZonedDateTimeUk(shoot.startTime, timeZone))}`,
+        `👤 Клієнт: ${escapeTelegramHtml(shoot.client.name)}`,
+      ];
+      if (shoot.locationName) {
+        lines.push(`📍 Локація: ${escapeTelegramHtml(shoot.locationName)}`);
+      }
+      if (crewTotal > 0) {
+        lines.push(`👷 Команда: ${crewConfirmed}/${crewTotal} підтвердили`);
+      }
+      lines.push(`<a href="${config.appUrl}/shoots/${shoot.id}">Відкрити зйомку →</a>`);
+
+      const sent = await sendTelegramMessage(lines.join("\n"));
+      if (sent.ok) {
+        remindersSent += 1;
+        await db.shoot.update({
+          where: { id: shoot.id },
+          data: { reminderSentAt: now },
+        });
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    digestSent,
+    remindersSent,
+    localTime: hhmm,
+    ymd: ymdString,
+    digestTime: settings.digestTime,
+    digestTimezone: timeZone,
+  };
 }

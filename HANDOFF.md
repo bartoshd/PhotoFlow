@@ -30,7 +30,7 @@
 - **Integrations & Telegram Admin Bot:**
   - Private `.ics` Google/Apple Calendar feed (`GET /api/calendar/[token].ics`).
   - Public Lead Webhook (`POST /api/webhooks/leads` via `Bearer <WEBHOOK_SECRET>` or `x-webhook-secret`).
-  - **Telegram Admin Bot (`src/lib/telegram.ts`, `/api/telegram/webhook`, `/api/telegram/register`, `/api/cron/telegram-digest`):** Shared-group & Forum Topic safe (`TELEGRAM_CHAT_ID`, optional `TELEGRAM_THREAD_ID`, optional `TELEGRAM_ADMIN_IDS`, `X-Telegram-Bot-Api-Secret-Token`). Supports instant alerts (crew confirmed, proofing update, model release signed, new lead), daily 08:00 CET digest (`vercel.json`), commands (`/today`, `/deadlines`, `/leads`, `/shoot`, `/chatid`), and Quick-Add draft confirmation buttons.
+  - **Telegram Admin Bot (`src/lib/telegram.ts`, `/api/telegram/webhook`, `/api/telegram/register`, `/api/cron/telegram-digest`):** Shared-group & Forum Topic safe (`TELEGRAM_CHAT_ID`, optional `TELEGRAM_THREAD_ID`, optional `TELEGRAM_ADMIN_IDS`, `X-Telegram-Bot-Api-Secret-Token`). Supports instant alerts (crew confirmed, proofing update, model release signed, new lead), configurable daily digest & pre-shoot reminders (in Studio Settings UI + `/digest` & `/remind` commands, triggered every 15m via `.github/workflows/telegram-scheduler.yml` + daily fallback `vercel.json`), commands (`/today`, `/deadlines`, `/leads`, `/shoot`, `/digest`, `/remind`, `/chatid`), and Quick-Add draft confirmation buttons.
 
 ---
 

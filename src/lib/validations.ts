@@ -242,6 +242,17 @@ export const studioSettingsSchema = z.object({
   isKleinunternehmer: z.boolean().default(true),
   nextInvoiceNumber: z.coerce.number().int().min(1).default(1),
   webhookSecret: optionalString,
+  digestEnabled: z.boolean().default(true),
+  digestTime: z
+    .string()
+    .trim()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Час дайджесту має бути у форматі ГГ:ХХ")
+    .default("08:00"),
+  digestTimezone: z
+    .enum(["Europe/Berlin", "Europe/Kyiv", "Europe/Warsaw", "Europe/London", "UTC"])
+    .default("Europe/Berlin"),
+  shootReminderEnabled: z.boolean().default(true),
+  shootReminderHoursBefore: z.coerce.number().int().min(1).max(168).default(24),
 });
 
 export const proofingImageInputSchema = z.object({

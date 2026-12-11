@@ -24,6 +24,16 @@ export async function updateStudioSettingsAction(
       formData.get("isKleinunternehmer") === "true",
     nextInvoiceNumber: formData.get("nextInvoiceNumber")?.toString() ?? "1",
     webhookSecret: formData.get("webhookSecret")?.toString(),
+    digestEnabled:
+      formData.get("digestEnabled") === "on" ||
+      formData.get("digestEnabled") === "true",
+    digestTime: formData.get("digestTime")?.toString() || "08:00",
+    digestTimezone: formData.get("digestTimezone")?.toString() || "Europe/Berlin",
+    shootReminderEnabled:
+      formData.get("shootReminderEnabled") === "on" ||
+      formData.get("shootReminderEnabled") === "true",
+    shootReminderHoursBefore:
+      formData.get("shootReminderHoursBefore")?.toString() ?? "24",
   });
 
   if (!parsed.success) {
@@ -33,10 +43,23 @@ export async function updateStudioSettingsAction(
     };
   }
 
+  const existing = await db.studioSettings.findUnique({
+    where: { id: "default" },
+    select: { digestTime: true, digestTimezone: true },
+  });
+
+  const scheduleChanged =
+    !existing ||
+    existing.digestTime !== parsed.data.digestTime ||
+    existing.digestTimezone !== parsed.data.digestTimezone;
+
   await db.studioSettings.upsert({
     where: { id: "default" },
     create: { id: "default", ...parsed.data },
-    update: parsed.data,
+    update: {
+      ...parsed.data,
+      ...(scheduleChanged ? { lastDigestDate: null } : {}),
+    },
   });
 
   revalidatePath("/finances");

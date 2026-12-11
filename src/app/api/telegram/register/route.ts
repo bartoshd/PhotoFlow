@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { isAuthenticatedAdmin } from "@/lib/server-auth";
 import {
-  buildDailyDigestHtml,
   getTelegramConfig,
   registerTelegramWebhookAndCommands,
+  runTelegramSchedulerTick,
   sendTelegramMessage,
 } from "@/lib/telegram";
 
@@ -69,15 +69,14 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    const html = await buildDailyDigestHtml();
-    const sent = await sendTelegramMessage(html);
-    if (!sent.ok) {
+    const tick = await runTelegramSchedulerTick({ forceDigest: true });
+    if (!tick.ok) {
       return NextResponse.json(
-        { ok: false, error: sent.description || "Не вдалося надіслати дайджест" },
+        { ok: false, error: tick.error || "Не вдалося надіслати дайджест" },
         { status: 502 }
       );
     }
-    return NextResponse.json({ ok: true, message: "Ранковий дайджест надіслано в Telegram." });
+    return NextResponse.json({ ok: true, message: "Дайджест надіслано в Telegram." });
   }
 
   const requestOrigin = new URL(request.url).origin;

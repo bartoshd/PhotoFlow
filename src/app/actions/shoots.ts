@@ -71,9 +71,19 @@ export async function updateShootAction(
     };
   }
 
+  const existing = await db.shoot.findUnique({
+    where: { id },
+    select: { startTime: true },
+  });
+  const startTimeChanged =
+    existing && existing.startTime.getTime() !== parsed.data.startTime.getTime();
+
   await db.shoot.update({
     where: { id },
-    data: parsed.data,
+    data: {
+      ...parsed.data,
+      ...(startTimeChanged ? { reminderSentAt: null } : {}),
+    },
   });
 
   revalidatePath("/shoots");

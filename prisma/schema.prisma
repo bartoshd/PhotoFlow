@@ -104,6 +104,7 @@ model Shoot {
   // Magic Link Token for Client
   clientToken      String      @unique @default(uuid())
   invoiceNumber    String?
+  reminderSentAt   DateTime?
 
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @updatedAt
@@ -214,9 +215,15 @@ model StudioSettings {
   email              String?
   phone              String?
   isKleinunternehmer Boolean  @default(true)
-  nextInvoiceNumber  Int      @default(1)
-  webhookSecret      String?
-  updatedAt          DateTime @updatedAt
+  nextInvoiceNumber        Int      @default(1)
+  webhookSecret            String?
+  digestEnabled            Boolean  @default(true)
+  digestTime               String   @default("08:00")
+  digestTimezone           String   @default("Europe/Berlin")
+  lastDigestDate           String?
+  shootReminderEnabled     Boolean  @default(true)
+  shootReminderHoursBefore Int      @default(24)
+  updatedAt                DateTime @updatedAt
 }
 
 model ModelRelease {

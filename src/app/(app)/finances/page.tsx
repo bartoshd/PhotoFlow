@@ -62,6 +62,11 @@ export default async function FinancesPage() {
         isKleinunternehmer: settings?.isKleinunternehmer ?? true,
         nextInvoiceNumber: settings?.nextInvoiceNumber ?? 1,
         webhookSecret: settings?.webhookSecret ?? null,
+        digestEnabled: settings?.digestEnabled ?? true,
+        digestTime: settings?.digestTime ?? "08:00",
+        digestTimezone: settings?.digestTimezone ?? "Europe/Berlin",
+        shootReminderEnabled: settings?.shootReminderEnabled ?? true,
+        shootReminderHoursBefore: settings?.shootReminderHoursBefore ?? 24,
       }}
     />
   );
