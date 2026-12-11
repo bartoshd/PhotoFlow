@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireAdminSession } from "@/lib/server-auth";
+import { notifyProofingUpdated } from "@/lib/telegram";
 import {
   proofingFeedbackSchema,
   proofingImageInputSchema,
@@ -69,7 +70,8 @@ export async function saveProofingFeedbackAction(input: {
     select: {
       id: true,
       shootId: true,
-      shoot: { select: { clientToken: true } },
+      filename: true,
+      shoot: { select: { clientToken: true, title: true } },
     },
   });
 
@@ -84,6 +86,20 @@ export async function saveProofingFeedbackAction(input: {
       comment: parsed.data.comment,
     },
   });
+
+  if (parsed.data.isFavorite || parsed.data.comment?.trim()) {
+    const totalFavorites = await db.proofingImage.count({
+      where: { shootId: image.shootId, isFavorite: true },
+    });
+    await notifyProofingUpdated({
+      shootId: image.shootId,
+      shootTitle: image.shoot.title,
+      filename: image.filename,
+      isFavorite: parsed.data.isFavorite,
+      comment: parsed.data.comment,
+      totalFavorites,
+    });
+  }
 
   revalidatePath(`/s/client/${parsed.data.clientToken}`);
   revalidatePath(`/shoots/${image.shootId}`);

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireAdminSession } from "@/lib/server-auth";
+import { notifyModelReleaseSigned } from "@/lib/telegram";
 import { modelReleaseInputSchema, type ActionResult } from "@/lib/validations";
 
 export async function signModelReleaseAdminAction(input: {
@@ -71,7 +72,7 @@ export async function signModelReleaseClientAction(input: {
 
   const shoot = await db.shoot.findUnique({
     where: { clientToken: parsed.data.clientToken },
-    select: { id: true },
+    select: { id: true, title: true },
   });
   if (!shoot) {
     return { ok: false, error: "Зйомку не знайдено" };
@@ -91,6 +92,12 @@ export async function signModelReleaseClientAction(input: {
       signatureDataUrl: parsed.data.signatureDataUrl,
       signedAt: new Date(),
     },
+  });
+
+  await notifyModelReleaseSigned({
+    shootId: shoot.id,
+    shootTitle: shoot.title,
+    signerName: parsed.data.signerName,
   });
 
   revalidatePath(`/s/client/${parsed.data.clientToken}`);

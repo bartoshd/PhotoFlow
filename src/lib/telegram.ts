@@ -1,0 +1,923 @@
+import crypto from "crypto";
+import { db } from "@/lib/db";
+import { formatDateTimeUk, formatDateUk, formatMoney } from "@/lib/utils";
+import type { Currency } from "@prisma/client";
+
+const TELEGRAM_API_BASE = "https://api.telegram.org";
+const DEFAULT_TIMEZONE = "Europe/Berlin";
+
+export interface TelegramConfig {
+  botToken: string;
+  chatId: string;
+  threadId?: number;
+  botUsername: string;
+  adminIds: string[];
+  webhookSecret: string;
+  cronSecret: string;
+  appUrl: string;
+  configured: boolean;
+}
+
+export interface TelegramUser {
+  id: number;
+  is_bot?: boolean;
+  first_name?: string;
+  last_name?: string;
+  username?: string;
+}
+
+export interface TelegramChat {
+  id: number;
+  type: "private" | "group" | "supergroup" | "channel";
+  title?: string;
+  username?: string;
+}
+
+export interface TelegramMessage {
+  message_id: number;
+  message_thread_id?: number;
+  from?: TelegramUser;
+  chat: TelegramChat;
+  date: number;
+  text?: string;
+  caption?: string;
+  reply_to_message?: TelegramMessage;
+}
+
+export interface TelegramCallbackQuery {
+  id: string;
+  from: TelegramUser;
+  message?: TelegramMessage;
+  data?: string;
+}
+
+export interface TelegramUpdate {
+  update_id: number;
+  message?: TelegramMessage;
+  callback_query?: TelegramCallbackQuery;
+}
+
+export interface ParsedQuickAddShoot {
+  title: string;
+  clientName: string;
+  locationName: string;
+  startTime: Date;
+  endTime: Date;
+  price: number;
+  currency: Currency;
+  shootType: string;
+}
+
+function deriveWebhookSecret(): string {
+  const explicit = process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
+  if (explicit) return explicit;
+  const base =
+    process.env.SESSION_SECRET?.trim() ||
+    process.env.ADMIN_PASSWORD?.trim() ||
+    "photoflow-telegram-webhook";
+  return crypto
+    .createHmac("sha256", base)
+    .update("photoflow:telegram-webhook-secret")
+    .digest("hex")
+    .slice(0, 48);
+}
+
+function resolveAppUrl(): string {
+  const explicit = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (explicit) return explicit.replace(/\/+$/, "");
+  const vercelProd = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  if (vercelProd) return `https://${vercelProd.replace(/\/+$/, "")}`;
+  const vercelUrl = process.env.VERCEL_URL?.trim();
+  if (vercelUrl) return `https://${vercelUrl.replace(/\/+$/, "")}`;
+  return "https://photoflow-xi.vercel.app";
+}
+
+export function getTelegramConfig(): TelegramConfig {
+  const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim() || "";
+  const chatId = process.env.TELEGRAM_CHAT_ID?.trim() || "";
+  const rawThread = process.env.TELEGRAM_THREAD_ID?.trim();
+  const parsedThread = rawThread ? Number.parseInt(rawThread, 10) : NaN;
+  const threadId = Number.isInteger(parsedThread) && parsedThread > 0 ? parsedThread : undefined;
+  const botUsername = (process.env.TELEGRAM_BOT_USERNAME?.trim() || "")
+    .replace(/^@/, "")
+    .toLowerCase();
+  const adminIds = (process.env.TELEGRAM_ADMIN_IDS || "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
+  const webhookSecret = deriveWebhookSecret();
+  const cronSecret = process.env.CRON_SECRET?.trim() || "";
+  const appUrl = resolveAppUrl();
+
+  return {
+    botToken,
+    chatId,
+    threadId,
+    botUsername,
+    adminIds,
+    webhookSecret,
+    cronSecret,
+    appUrl,
+    configured: Boolean(botToken && chatId),
+  };
+}
+
+export function constantTimeEqual(a: string, b: string): boolean {
+  const hashA = crypto.createHash("sha256").update(a).digest();
+  const hashB = crypto.createHash("sha256").update(b).digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
+export function verifyTelegramWebhookSecret(headerValue: string | null): boolean {
+  if (!headerValue) return false;
+  const { webhookSecret } = getTelegramConfig();
+  return constantTimeEqual(headerValue.trim(), webhookSecret);
+}
+
+export function escapeTelegramHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+async function callTelegramApi<T = unknown>(
+  method: string,
+  payload: Record<string, unknown>,
+  tokenOverride?: string
+): Promise<{ ok: boolean; result?: T; description?: string }> {
+  const token = tokenOverride || getTelegramConfig().botToken;
+  if (!token) {
+    return { ok: false, description: "TELEGRAM_BOT_TOKEN is not configured" };
+  }
+
+  try {
+    const response = await fetch(`${TELEGRAM_API_BASE}/bot${token}/${method}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(8000),
+    });
+
+    const data = (await response.json().catch(() => null)) as {
+      ok?: boolean;
+      result?: T;
+      description?: string;
+    } | null;
+
+    if (!response.ok || !data?.ok) {
+      return {
+        ok: false,
+        description: data?.description || `HTTP ${response.status}`,
+      };
+    }
+
+    return { ok: true, result: data.result };
+  } catch (error) {
+    return {
+      ok: false,
+      description: error instanceof Error ? error.message : "Telegram API error",
+    };
+  }
+}
+
+export interface SendMessageOptions {
+  chatId?: string | number;
+  threadId?: number;
+  replyToMessageId?: number;
+  replyMarkup?: Record<string, unknown>;
+}
+
+export async function sendTelegramMessage(
+  htmlText: string,
+  options: SendMessageOptions = {}
+): Promise<{ ok: boolean; messageId?: number; description?: string }> {
+  const config = getTelegramConfig();
+  const targetChatId = options.chatId ?? config.chatId;
+  if (!config.botToken || !targetChatId) {
+    return { ok: false, description: "Telegram is not configured" };
+  }
+
+  const effectiveThreadId =
+    options.threadId ??
+    (String(targetChatId) === config.chatId ? config.threadId : undefined);
+
+  const payload: Record<string, unknown> = {
+    chat_id: targetChatId,
+    text: htmlText,
+    parse_mode: "HTML",
+    disable_web_page_preview: true,
+  };
+
+  if (effectiveThreadId) {
+    payload.message_thread_id = effectiveThreadId;
+  }
+  if (options.replyToMessageId) {
+    payload.reply_to_message_id = options.replyToMessageId;
+  }
+  if (options.replyMarkup) {
+    payload.reply_markup = options.replyMarkup;
+  }
+
+  const res = await callTelegramApi<{ message_id: number }>("sendMessage", payload);
+  return {
+    ok: res.ok,
+    messageId: res.result?.message_id,
+    description: res.description,
+  };
+}
+
+export async function editTelegramMessage(
+  chatId: string | number,
+  messageId: number,
+  htmlText: string,
+  replyMarkup?: Record<string, unknown>
+): Promise<{ ok: boolean; description?: string }> {
+  const payload: Record<string, unknown> = {
+    chat_id: chatId,
+    message_id: messageId,
+    text: htmlText,
+    parse_mode: "HTML",
+    disable_web_page_preview: true,
+  };
+  if (replyMarkup !== undefined) {
+    payload.reply_markup = replyMarkup;
+  }
+  const res = await callTelegramApi("editMessageText", payload);
+  return { ok: res.ok, description: res.description };
+}
+
+export async function answerTelegramCallbackQuery(
+  callbackQueryId: string,
+  text?: string,
+  showAlert = false
+): Promise<void> {
+  await callTelegramApi("answerCallbackQuery", {
+    callback_query_id: callbackQueryId,
+    ...(text ? { text } : {}),
+    show_alert: showAlert,
+  });
+}
+
+export async function registerTelegramWebhookAndCommands(webhookUrl: string): Promise<{
+  ok: boolean;
+  botUsername?: string;
+  description?: string;
+}> {
+  const config = getTelegramConfig();
+  if (!config.botToken) {
+    return { ok: false, description: "Змінна TELEGRAM_BOT_TOKEN не налаштована на сервері" };
+  }
+
+  const hookRes = await callTelegramApi("setWebhook", {
+    url: webhookUrl,
+    secret_token: config.webhookSecret,
+    allowed_updates: ["message", "callback_query"],
+  });
+
+  if (!hookRes.ok) {
+    return { ok: false, description: hookRes.description || "Помилка setWebhook" };
+  }
+
+  await callTelegramApi("setMyCommands", {
+    commands: [
+      { command: "today", description: "Зйомки на сьогодні" },
+      { command: "deadlines", description: "Дедлайни здачі фото" },
+      { command: "leads", description: "Нові ліди у воронці" },
+      { command: "shoot", description: "Швидко додати зйомку текстом" },
+      { command: "chatid", description: "Показати ID групи / теми" },
+      { command: "help", description: "Довідка команд" },
+    ],
+  });
+
+  const meRes = await callTelegramApi<{ username?: string }>("getMe", {});
+  return {
+    ok: true,
+    botUsername: meRes.result?.username,
+  };
+}
+
+export function isAuthorizedAdminUser(userId?: number): boolean {
+  const { adminIds } = getTelegramConfig();
+  if (adminIds.length === 0) return true;
+  if (!userId) return false;
+  return adminIds.includes(String(userId));
+}
+
+export function isAuthorizedTelegramChat(chatId: number): boolean {
+  const { chatId: configuredChatId } = getTelegramConfig();
+  if (!configuredChatId) return false;
+  return String(chatId) === configuredChatId;
+}
+
+export function extractCommandForBot(
+  message: TelegramMessage,
+  knownBotUsername?: string
+): { command: string; args: string; targetedToOtherBot: boolean } | null {
+  const text = (message.text || message.caption || "").trim();
+  if (!text.startsWith("/")) return null;
+
+  const firstSpace = text.search(/\s/);
+  const head = firstSpace === -1 ? text : text.slice(0, firstSpace);
+  const args = firstSpace === -1 ? "" : text.slice(firstSpace + 1).trim();
+
+  const atIndex = head.indexOf("@");
+  const command = (atIndex === -1 ? head : head.slice(0, atIndex)).toLowerCase();
+  const targetBot = atIndex === -1 ? "" : head.slice(atIndex + 1).toLowerCase();
+
+  const expectedUsername = (knownBotUsername || getTelegramConfig().botUsername || "").toLowerCase();
+  const targetedToOtherBot = Boolean(targetBot && expectedUsername && targetBot !== expectedUsername);
+
+  return { command, args, targetedToOtherBot };
+}
+
+export function isMessageAddressedToBot(
+  message: TelegramMessage,
+  knownBotUsername?: string
+): boolean {
+  if (message.chat.type === "private") return true;
+
+  const cmd = extractCommandForBot(message, knownBotUsername);
+  if (cmd && !cmd.targetedToOtherBot) return true;
+
+  const expectedUsername = (knownBotUsername || getTelegramConfig().botUsername || "").toLowerCase();
+  const text = (message.text || message.caption || "").toLowerCase();
+
+  if (expectedUsername && text.includes(`@${expectedUsername}`)) {
+    return true;
+  }
+
+  if (message.reply_to_message?.from?.is_bot) {
+    if (!expectedUsername) return true;
+    const repliedBot = (message.reply_to_message.from.username || "").toLowerCase();
+    return repliedBot === expectedUsername;
+  }
+
+  return false;
+}
+
+function getTimeZoneOffsetMinutes(date: Date, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).formatToParts(date);
+
+  const values: Record<string, number> = {};
+  for (const part of parts) {
+    if (part.type !== "literal") {
+      values[part.type] = Number.parseInt(part.value, 10);
+    }
+  }
+  const asUtc = Date.UTC(
+    values.year,
+    values.month - 1,
+    values.day,
+    values.hour === 24 ? 0 : values.hour,
+    values.minute,
+    values.second
+  );
+  return Math.round((asUtc - date.getTime()) / 60000);
+}
+
+function makeZonedDate(
+  year: number,
+  month1Based: number,
+  day: number,
+  hour: number,
+  minute: number,
+  timeZone = DEFAULT_TIMEZONE
+): Date {
+  const approxUtc = new Date(Date.UTC(year, month1Based - 1, day, hour, minute, 0));
+  const offsetMinutes = getTimeZoneOffsetMinutes(approxUtc, timeZone);
+  return new Date(approxUtc.getTime() - offsetMinutes * 60000);
+}
+
+function getZonedYmd(date: Date, timeZone = DEFAULT_TIMEZONE): {
+  year: number;
+  month: number;
+  day: number;
+  weekday: number; // 0 = Sun ... 6 = Sat
+} {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    weekday: "short",
+  }).formatToParts(date);
+
+  const map: Record<string, string> = {};
+  for (const p of parts) {
+    if (p.type !== "literal") map[p.type] = p.value;
+  }
+  const weekdayMap: Record<string, number> = {
+    Sun: 0,
+    Mon: 1,
+    Tue: 2,
+    Wed: 3,
+    Thu: 4,
+    Fri: 5,
+    Sat: 6,
+  };
+  return {
+    year: Number.parseInt(map.year, 10),
+    month: Number.parseInt(map.month, 10),
+    day: Number.parseInt(map.day, 10),
+    weekday: weekdayMap[map.weekday] ?? date.getDay(),
+  };
+}
+
+function addDaysToYmd(
+  ymd: { year: number; month: number; day: number },
+  days: number
+): { year: number; month: number; day: number } {
+  const utc = new Date(Date.UTC(ymd.year, ymd.month - 1, ymd.day + days));
+  return {
+    year: utc.getUTCFullYear(),
+    month: utc.getUTCMonth() + 1,
+    day: utc.getUTCDate(),
+  };
+}
+
+const WEEKDAY_PATTERNS: Array<{ regex: RegExp; weekday: number }> = [
+  { regex: /(?:^|\s)(?:у\s+|в\s+|на\s+)?(?:неділ[юяі]|нд|sunday|sun)(?=\s|,|$)/i, weekday: 0 },
+  { regex: /(?:^|\s)(?:у\s+|в\s+|на\s+)?(?:понеділок|пн|monday|mon)(?=\s|,|$)/i, weekday: 1 },
+  { regex: /(?:^|\s)(?:у\s+|в\s+|на\s+)?(?:вівторок|вт|tuesday|tue)(?=\s|,|$)/i, weekday: 2 },
+  { regex: /(?:^|\s)(?:у\s+|в\s+|на\s+)?(?:серед[уа]|ср|wednesday|wed)(?=\s|,|$)/i, weekday: 3 },
+  { regex: /(?:^|\s)(?:у\s+|в\s+|на\s+)?(?:четвер|чт|thursday|thu)(?=\s|,|$)/i, weekday: 4 },
+  { regex: /(?:^|\s)(?:у\s+|в\s+|на\s+)?(?:п['’ʼ]?ятниц[юяі]|пт|friday|fri)(?=\s|,|$)/i, weekday: 5 },
+  { regex: /(?:^|\s)(?:у\s+|в\s+|на\s+)?(?:субот[уа]|сб|saturday|sat)(?=\s|,|$)/i, weekday: 6 },
+];
+
+function deterministicParseQuickAdd(rawInput: string, now = new Date()): ParsedQuickAddShoot {
+  let remaining = rawInput.trim();
+  const baseYmd = getZonedYmd(now);
+  let targetYmd: { year: number; month: number; day: number } = {
+    year: baseYmd.year,
+    month: baseYmd.month,
+    day: baseYmd.day,
+  };
+  let hour = 10;
+  let minute = 0;
+  let price = 0;
+  let currency: Currency = "EUR";
+
+  // 1. Price + currency
+  const priceMatch =
+    remaining.match(/(?:^|\s)(\d+(?:[.,]\d{1,2})?)\s*(€|eur|євро|uah|грн|₴|usd|\$)(?=\s|,|$)/i) ||
+    remaining.match(/(?:^|\s)(€|\$)\s*(\d+(?:[.,]\d{1,2})?)(?=\s|,|$)/i);
+
+  if (priceMatch) {
+    const rawNum = /^\d/.test(priceMatch[1]) ? priceMatch[1] : priceMatch[2];
+    const rawCur = /^\d/.test(priceMatch[1]) ? priceMatch[2] : priceMatch[1];
+    price = Number.parseFloat(rawNum.replace(",", ".")) || 0;
+    const curLower = rawCur.toLowerCase();
+    if (curLower === "uah" || curLower === "грн" || curLower === "₴") {
+      currency = "UAH";
+    } else if (curLower === "usd" || curLower === "$") {
+      currency = "USD";
+    } else {
+      currency = "EUR";
+    }
+    remaining = remaining.replace(priceMatch[0], " ");
+  }
+
+  // 2. Time (e.g. "о 14:00", "14:30", "9.00")
+  const timeMatch = remaining.match(/(?:^|\s)(?:о\s+|в\s+|at\s+)?([01]?\d|2[0-3])[:.]([0-5]\d)(?=\s|,|$)/i);
+  if (timeMatch) {
+    hour = Number.parseInt(timeMatch[1], 10);
+    minute = Number.parseInt(timeMatch[2], 10);
+    remaining = remaining.replace(timeMatch[0], " ");
+  }
+
+  // 3. Date (ISO, DD.MM.YYYY, DD.MM, relative, weekday)
+  const isoDateMatch = remaining.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/);
+  const dotDateMatch = remaining.match(/\b([0-3]?\d)\.([01]?\d)(?:\.(20\d{2}))?\b/);
+
+  if (isoDateMatch) {
+    targetYmd = {
+      year: Number.parseInt(isoDateMatch[1], 10),
+      month: Number.parseInt(isoDateMatch[2], 10),
+      day: Number.parseInt(isoDateMatch[3], 10),
+    };
+    remaining = remaining.replace(isoDateMatch[0], " ");
+  } else if (dotDateMatch) {
+    const day = Number.parseInt(dotDateMatch[1], 10);
+    const month = Number.parseInt(dotDateMatch[2], 10);
+    const year = dotDateMatch[3] ? Number.parseInt(dotDateMatch[3], 10) : baseYmd.year;
+    if (day >= 1 && day <= 31 && month >= 1 && month <= 12) {
+      targetYmd = { year, month, day };
+    }
+    remaining = remaining.replace(dotDateMatch[0], " ");
+  } else if (/(?:^|\s)(?:післязавтра|day after tomorrow)(?=\s|,|$)/i.test(remaining)) {
+    targetYmd = addDaysToYmd(baseYmd, 2);
+    remaining = remaining.replace(/(?:^|\s)(?:післязавтра|day after tomorrow)(?=\s|,|$)/i, " ");
+  } else if (/(?:^|\s)(?:завтра|tomorrow)(?=\s|,|$)/i.test(remaining)) {
+    targetYmd = addDaysToYmd(baseYmd, 1);
+    remaining = remaining.replace(/(?:^|\s)(?:завтра|tomorrow)(?=\s|,|$)/i, " ");
+  } else if (/(?:^|\s)(?:сьогодні|today)(?=\s|,|$)/i.test(remaining)) {
+    targetYmd = baseYmd;
+    remaining = remaining.replace(/(?:^|\s)(?:сьогодні|today)(?=\s|,|$)/i, " ");
+  } else {
+    for (const wp of WEEKDAY_PATTERNS) {
+      const m = remaining.match(wp.regex);
+      if (m) {
+        let delta = (wp.weekday - baseYmd.weekday + 7) % 7;
+        if (delta === 0) delta = 7;
+        targetYmd = addDaysToYmd(baseYmd, delta);
+        remaining = remaining.replace(m[0], " ");
+        break;
+      }
+    }
+  }
+
+  // 4. Client ("з Оленою", "для Катерини")
+  let clientName = "Новий клієнт";
+  const clientMatch = remaining.match(
+    /(?:^|\s)(?:з|зі|для|with|for)\s+([А-ЯІЇЄҐA-Z][А-ЯІЇЄҐа-яіїєґ'’ʼA-Za-z-]+(?:\s+[А-ЯІЇЄҐA-Z][А-ЯІЇЄҐа-яіїєґ'’ʼA-Za-z-]+)?)/
+  );
+  if (clientMatch) {
+    clientName = clientMatch[1].trim();
+    remaining = remaining.replace(clientMatch[0], " ");
+  }
+
+  // 5. Location ("в Кельні", "у студії Lumina", "at ...")
+  let locationName = "";
+  const locationMatch = remaining.match(
+    /(?:^|\s)(?:в|у|на|at|in)\s+([^,;]+?)(?=\s*(?:,|$|\s+(?:з|для|о|в|на|\d)))/i
+  );
+  if (locationMatch) {
+    locationName = locationMatch[1].trim();
+    remaining = remaining.replace(locationMatch[0], " ");
+  }
+
+  const cleanedTitle = remaining
+    .replace(/[,;]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const title =
+    cleanedTitle.length >= 2
+      ? cleanedTitle.charAt(0).toUpperCase() + cleanedTitle.slice(1)
+      : clientName !== "Новий клієнт"
+        ? `Зйомка — ${clientName}`
+        : "Нова зйомка";
+
+  const startTime = makeZonedDate(targetYmd.year, targetYmd.month, targetYmd.day, hour, minute);
+  const endTime = new Date(startTime.getTime() + 2 * 60 * 60 * 1000);
+
+  return {
+    title,
+    clientName,
+    locationName: locationName || "Уточнити локацію",
+    startTime,
+    endTime,
+    price,
+    currency,
+    shootType: "Фотозйомка",
+  };
+}
+
+export async function parseQuickAddShootText(
+  rawInput: string,
+  now = new Date()
+): Promise<ParsedQuickAddShoot> {
+  const fallback = deterministicParseQuickAdd(rawInput, now);
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+
+  if (!geminiKey) {
+    return fallback;
+  }
+
+  try {
+    const prompt = `Extract photoshoot booking fields as strict JSON from this Ukrainian/English message. Today (Europe/Berlin) is ${now.toISOString()}.
+Input: ${JSON.stringify(rawInput)}
+Return JSON object with keys: title (string), clientName (string), locationName (string), startIso (ISO 8601 with timezone offset), price (number), currency ("EUR" | "UAH" | "USD"), shootType (string).`;
+
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: "application/json" },
+        }),
+        signal: AbortSignal.timeout(5000),
+      }
+    );
+
+    if (!res.ok) return fallback;
+    const json = (await res.json()) as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    };
+    const text = json.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!text) return fallback;
+
+    const parsed = JSON.parse(text) as Partial<{
+      title: string;
+      clientName: string;
+      locationName: string;
+      startIso: string;
+      price: number;
+      currency: Currency;
+      shootType: string;
+    }>;
+
+    const parsedStart = parsed.startIso ? new Date(parsed.startIso) : fallback.startTime;
+    const validStart = Number.isNaN(parsedStart.getTime()) ? fallback.startTime : parsedStart;
+
+    return {
+      title: parsed.title?.trim() || fallback.title,
+      clientName: parsed.clientName?.trim() || fallback.clientName,
+      locationName: parsed.locationName?.trim() || fallback.locationName,
+      startTime: validStart,
+      endTime: new Date(validStart.getTime() + 2 * 60 * 60 * 1000),
+      price: typeof parsed.price === "number" && parsed.price >= 0 ? parsed.price : fallback.price,
+      currency:
+        parsed.currency === "UAH" || parsed.currency === "USD" || parsed.currency === "EUR"
+          ? parsed.currency
+          : fallback.currency,
+      shootType: parsed.shootType?.trim() || fallback.shootType,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+function formatZonedIsoMinutes(date: Date, timeZone = DEFAULT_TIMEZONE): string {
+  const ymd = getZonedYmd(date, timeZone);
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(date);
+  const h = parts.find((p) => p.type === "hour")?.value || "10";
+  const m = parts.find((p) => p.type === "minute")?.value || "00";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${ymd.year}-${pad(ymd.month)}-${pad(ymd.day)} ${h}:${m}`;
+}
+
+export function formatQuickAddDraftHtml(draft: ParsedQuickAddShoot): string {
+  const dateLabel = formatZonedIsoMinutes(draft.startTime);
+  return [
+    `🎬 <b>Чернетка нової зйомки</b>`,
+    ``,
+    `📌 <b>Назва:</b> ${escapeTelegramHtml(draft.title)}`,
+    `👤 <b>Клієнт:</b> ${escapeTelegramHtml(draft.clientName)}`,
+    `📅 <b>Дата:</b> ${escapeTelegramHtml(dateLabel)}`,
+    `📍 <b>Локація:</b> ${escapeTelegramHtml(draft.locationName)}`,
+    `💶 <b>Гонорар:</b> ${draft.price} ${draft.currency}`,
+    ``,
+    `Підтвердити створення в PhotoFlow?`,
+  ].join("\n");
+}
+
+export function parseQuickAddDraftFromMessageText(text: string): ParsedQuickAddShoot | null {
+  const lines = text.split(/\r?\n/);
+  const getField = (prefix: string) => {
+    const line = lines.find((l) => l.startsWith(prefix));
+    return line ? line.slice(prefix.length).trim() : "";
+  };
+
+  const title = getField("📌 Назва:");
+  const clientName = getField("👤 Клієнт:") || "Новий клієнт";
+  const dateRaw = getField("📅 Дата:");
+  const locationName = getField("📍 Локація:");
+  const feeRaw = getField("💶 Гонорар:");
+
+  if (!title || !dateRaw) return null;
+
+  const dateMatch = dateRaw.match(/^(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2})$/);
+  if (!dateMatch) return null;
+
+  const startTime = makeZonedDate(
+    Number.parseInt(dateMatch[1], 10),
+    Number.parseInt(dateMatch[2], 10),
+    Number.parseInt(dateMatch[3], 10),
+    Number.parseInt(dateMatch[4], 10),
+    Number.parseInt(dateMatch[5], 10)
+  );
+  const endTime = new Date(startTime.getTime() + 2 * 60 * 60 * 1000);
+
+  const feeMatch = feeRaw.match(/(\d+(?:[.,]\d+)?)\s*(EUR|UAH|USD)/i);
+  const price = feeMatch ? Number.parseFloat(feeMatch[1].replace(",", ".")) : 0;
+  const currency = (feeMatch ? feeMatch[2].toUpperCase() : "EUR") as Currency;
+
+  return {
+    title,
+    clientName,
+    locationName: locationName === "Уточнити локацію" ? "" : locationName,
+    startTime,
+    endTime,
+    price,
+    currency,
+    shootType: "Фотозйомка",
+  };
+}
+
+export async function notifyCrewConfirmed(params: {
+  shootId: string;
+  shootTitle: string;
+  startTime: Date;
+  contractorName: string;
+  role: string;
+}): Promise<void> {
+  try {
+    const { appUrl, configured } = getTelegramConfig();
+    if (!configured) return;
+
+    const msg = [
+      `✅ <b>Підрядник підтвердив участь</b>`,
+      `🎬 ${escapeTelegramHtml(params.shootTitle)}`,
+      `👷 ${escapeTelegramHtml(params.contractorName)} (${escapeTelegramHtml(params.role)})`,
+      `📅 ${escapeTelegramHtml(formatDateTimeUk(params.startTime))}`,
+      `<a href="${appUrl}/shoots/${params.shootId}">Відкрити зйомку →</a>`,
+    ].join("\n");
+
+    await sendTelegramMessage(msg);
+  } catch (error) {
+    console.error("Telegram crew confirmation alert failed:", error);
+  }
+}
+
+export async function notifyProofingUpdated(params: {
+  shootId: string;
+  shootTitle: string;
+  filename: string;
+  isFavorite: boolean;
+  comment?: string | null;
+  totalFavorites: number;
+}): Promise<void> {
+  try {
+    const { appUrl, configured } = getTelegramConfig();
+    if (!configured) return;
+
+    const lines = [
+      `❤️ <b>Відбір кадрів клієнтом</b>`,
+      `🎬 ${escapeTelegramHtml(params.shootTitle)}`,
+      `🖼 Файл: <code>${escapeTelegramHtml(params.filename)}</code> · Обрано всього: <b>${params.totalFavorites}</b>`,
+    ];
+    if (params.comment?.trim()) {
+      lines.push(`💬 Коментар: «${escapeTelegramHtml(params.comment.trim())}»`);
+    }
+    lines.push(`<a href="${appUrl}/shoots/${params.shootId}">Переглянути відбір →</a>`);
+
+    await sendTelegramMessage(lines.join("\n"));
+  } catch (error) {
+    console.error("Telegram proofing alert failed:", error);
+  }
+}
+
+export async function notifyModelReleaseSigned(params: {
+  shootId: string;
+  shootTitle: string;
+  signerName: string;
+}): Promise<void> {
+  try {
+    const { appUrl, configured } = getTelegramConfig();
+    if (!configured) return;
+
+    const msg = [
+      `✍️ <b>Model Release підписано</b>`,
+      `🎬 ${escapeTelegramHtml(params.shootTitle)}`,
+      `👤 Підписант: <b>${escapeTelegramHtml(params.signerName)}</b>`,
+      `<a href="${appUrl}/shoots/${params.shootId}">Перевірити документ →</a>`,
+    ].join("\n");
+
+    await sendTelegramMessage(msg);
+  } catch (error) {
+    console.error("Telegram model release alert failed:", error);
+  }
+}
+
+export async function notifyNewLead(params: {
+  leadId: string;
+  title: string;
+  clientName: string;
+  source?: string | null;
+  estimatedPrice?: number | null;
+  currency: Currency;
+}): Promise<void> {
+  try {
+    const { appUrl, configured } = getTelegramConfig();
+    if (!configured) return;
+
+    const budget =
+      typeof params.estimatedPrice === "number" && params.estimatedPrice > 0
+        ? formatMoney(params.estimatedPrice, params.currency)
+        : "не вказано";
+
+    const msg = [
+      `⚡ <b>Новий лід у CRM</b>`,
+      `📌 ${escapeTelegramHtml(params.title)}`,
+      `👤 Клієнт: ${escapeTelegramHtml(params.clientName)}`,
+      `🌐 Джерело: ${escapeTelegramHtml(params.source || "Вебсайт")} · Бюджет: ${escapeTelegramHtml(budget)}`,
+      `<a href="${appUrl}/leads">Відкрити воронку лідів →</a>`,
+    ].join("\n");
+
+    await sendTelegramMessage(msg);
+  } catch (error) {
+    console.error("Telegram new lead alert failed:", error);
+  }
+}
+
+export async function buildDailyDigestHtml(now = new Date()): Promise<string> {
+  const { appUrl } = getTelegramConfig();
+  const todayYmd = getZonedYmd(now);
+  const startOfToday = makeZonedDate(todayYmd.year, todayYmd.month, todayYmd.day, 0, 0);
+  const tomorrowYmd = addDaysToYmd(todayYmd, 1);
+  const endOfToday = makeZonedDate(tomorrowYmd.year, tomorrowYmd.month, tomorrowYmd.day, 0, 0);
+  const inTwoDaysYmd = addDaysToYmd(todayYmd, 3);
+  const deadlineCutoff = makeZonedDate(inTwoDaysYmd.year, inTwoDaysYmd.month, inTwoDaysYmd.day, 0, 0);
+  const crewCutoffYmd = addDaysToYmd(todayYmd, 4);
+  const crewCutoff = makeZonedDate(crewCutoffYmd.year, crewCutoffYmd.month, crewCutoffYmd.day, 0, 0);
+
+  const [todayShoots, dueShoots, unconfirmedCrew] = await Promise.all([
+    db.shoot.findMany({
+      where: {
+        startTime: { gte: startOfToday, lt: endOfToday },
+        status: { not: "CANCELLED" },
+      },
+      orderBy: { startTime: "asc" },
+      include: { client: { select: { name: true } } },
+    }),
+    db.shoot.findMany({
+      where: {
+        deliveryDeadline: { lte: deadlineCutoff },
+        status: { notIn: ["DELIVERED", "CANCELLED"] },
+      },
+      orderBy: { deliveryDeadline: "asc" },
+      take: 8,
+      include: { client: { select: { name: true } } },
+    }),
+    db.shootContractor.findMany({
+      where: {
+        isConfirmed: false,
+        shoot: {
+          startTime: { gte: startOfToday, lte: crewCutoff },
+          status: { not: "CANCELLED" },
+        },
+      },
+      include: {
+        contractor: { select: { name: true } },
+        shoot: { select: { id: true, title: true, startTime: true } },
+      },
+    }),
+  ]);
+
+  const sections: string[] = [
+    `☀️ <b>Ранковий дайджест PhotoFlow</b> (${escapeTelegramHtml(formatDateUk(now))})`,
+  ];
+
+  if (todayShoots.length > 0) {
+    sections.push(
+      `\n🎬 <b>Зйомки сьогодні (${todayShoots.length}):</b>\n` +
+        todayShoots
+          .map(
+            (s) =>
+              `• <a href="${appUrl}/shoots/${s.id}">${escapeTelegramHtml(s.title)}</a> — ${escapeTelegramHtml(formatDateTimeUk(s.startTime))} (${escapeTelegramHtml(s.client.name)})`
+          )
+          .join("\n")
+    );
+  } else {
+    sections.push(`\n🎬 <b>Зйомки сьогодні:</b> не заплановано.`);
+  }
+
+  if (dueShoots.length > 0) {
+    sections.push(
+      `\n⏰ <b>Дедлайни здачі (до ${escapeTelegramHtml(formatDateUk(deadlineCutoff))}):</b>\n` +
+        dueShoots
+          .map((s) => {
+            const overdue = s.deliveryDeadline && s.deliveryDeadline < startOfToday;
+            const prefix = overdue ? "🔴" : "🟡";
+            return `${prefix} <a href="${appUrl}/shoots/${s.id}">${escapeTelegramHtml(s.title)}</a> — до ${escapeTelegramHtml(formatDateUk(s.deliveryDeadline))}`;
+          })
+          .join("\n")
+    );
+  }
+
+  if (unconfirmedCrew.length > 0) {
+    sections.push(
+      `\n⚠️ <b>Очікують підтвердження команди:</b>\n` +
+        unconfirmedCrew
+          .slice(0, 6)
+          .map(
+            (item) =>
+              `• ${escapeTelegramHtml(item.contractor.name)} (${escapeTelegramHtml(item.role)}) — <a href="${appUrl}/shoots/${item.shoot.id}">${escapeTelegramHtml(item.shoot.title)}</a>`
+          )
+          .join("\n")
+    );
+  }
+
+  sections.push(`\n<a href="${appUrl}/">Відкрити PhotoFlow →</a>`);
+  return sections.join("\n");
+}

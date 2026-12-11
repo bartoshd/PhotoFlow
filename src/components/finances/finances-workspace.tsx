@@ -4,10 +4,12 @@ import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import type { Currency } from "@prisma/client";
 import {
+  Bot,
   Building2,
   CheckCircle2,
   Circle,
   Plus,
+  Send,
   Settings,
   Trash2,
   TrendingDown,
@@ -92,6 +94,55 @@ function StudioSettingsDialog({ settings }: { settings: StudioSettingsValues }) 
   );
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [tgStatus, setTgStatus] = useState<{
+    hasBotToken: boolean;
+    hasChatId: boolean;
+    hasThreadId: boolean;
+    hasCronSecret: boolean;
+    botUsername: string | null;
+  } | null>(null);
+  const [tgNotice, setTgNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [tgBusy, setTgBusy] = useState<string | null>(null);
+
+  async function loadTelegramStatus() {
+    try {
+      const res = await fetch("/api/telegram/register", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        hasBotToken: boolean;
+        hasChatId: boolean;
+        hasThreadId: boolean;
+        hasCronSecret: boolean;
+        botUsername: string | null;
+      };
+      setTgStatus(data);
+    } catch {
+      // ignore
+    }
+  }
+
+  async function runTelegramAction(action: "register" | "test" | "digest") {
+    setTgBusy(action);
+    setTgNotice(null);
+    try {
+      const res = await fetch("/api/telegram/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const data = (await res.json()) as { ok?: boolean; message?: string; error?: string };
+      if (!res.ok || !data.ok) {
+        setTgNotice({ type: "err", text: data.error || "Помилка Telegram API" });
+      } else {
+        setTgNotice({ type: "ok", text: data.message || "Готово" });
+        await loadTelegramStatus();
+      }
+    } catch {
+      setTgNotice({ type: "err", text: "Мережева помилка" });
+    } finally {
+      setTgBusy(null);
+    }
+  }
 
   function handleSubmit(formData: FormData) {
     setError(null);
@@ -114,13 +165,15 @@ function StudioSettingsDialog({ settings }: { settings: StudioSettingsValues }) 
         if (next) {
           setIsKleinunternehmer(settings.isKleinunternehmer);
           setError(null);
+          setTgNotice(null);
+          void loadTelegramStatus();
         }
       }}
     >
       <DialogTrigger asChild>
         <Button variant="outline" size="sm" className="gap-1.5">
           <Settings className="h-4 w-4" />
-          <span>Реквізити та Webhook</span>
+          <span>Реквізити та інтеграції</span>
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
@@ -264,6 +317,78 @@ function StudioSettingsDialog({ settings }: { settings: StudioSettingsValues }) 
             </Button>
           </DialogFooter>
         </form>
+
+        <div className="mt-2 space-y-3 rounded-lg border bg-zinc-50/70 p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-medium">
+              <Bot className="h-4 w-4 text-zinc-700" />
+              <span>Telegram-бот (спільна група)</span>
+            </div>
+            {tgStatus ? (
+              <div className="flex flex-wrap gap-1.5 text-[11px]">
+                <Badge variant={tgStatus.hasBotToken ? "default" : "secondary"}>
+                  {tgStatus.hasBotToken ? "Token ✓" : "Немає Token"}
+                </Badge>
+                <Badge variant={tgStatus.hasChatId ? "default" : "secondary"}>
+                  {tgStatus.hasChatId ? "Chat ID ✓" : "Немає Chat ID"}
+                </Badge>
+                {tgStatus.hasThreadId ? <Badge variant="outline">Topic ✓</Badge> : null}
+              </div>
+            ) : null}
+          </div>
+
+          <p className="text-xs text-muted-foreground">
+            Додайте бота в спільну групу з контент-ботом, вимкніть Group Privacy у{" "}
+            <span className="font-mono">@BotFather</span> (або використовуйте{" "}
+            <span className="font-mono">/today</span>,{" "}
+            <span className="font-mono">/shoot</span>) і виконайте{" "}
+            <span className="font-mono">/chatid</span>, щоб отримати ID.
+          </p>
+
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={tgBusy !== null}
+              onClick={() => void runTelegramAction("register")}
+            >
+              {tgBusy === "register" ? "Підключення..." : "Підключити Webhook"}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={tgBusy !== null}
+              onClick={() => void runTelegramAction("test")}
+              className="gap-1.5"
+            >
+              <Send className="h-3.5 w-3.5" />
+              <span>{tgBusy === "test" ? "Надсилання..." : "Тест у групу"}</span>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={tgBusy !== null}
+              onClick={() => void runTelegramAction("digest")}
+            >
+              {tgBusy === "digest" ? "Надсилання..." : "Тест дайджесту"}
+            </Button>
+          </div>
+
+          {tgNotice ? (
+            <p
+              className={
+                tgNotice.type === "ok"
+                  ? "text-xs text-emerald-700"
+                  : "text-xs text-destructive"
+              }
+            >
+              {tgNotice.text}
+            </p>
+          ) : null}
+        </div>
       </DialogContent>
     </Dialog>
   );

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireAdminSession } from "@/lib/server-auth";
+import { notifyCrewConfirmed } from "@/lib/telegram";
 import {
   contractorInputSchema,
   shootContractorInputSchema,
@@ -164,7 +165,15 @@ export async function confirmCrewAttendanceAction(
 
   const existing = await db.shootContractor.findUnique({
     where: { accessToken: parsed.data },
-    select: { id: true, shootId: true, isConfirmed: true, confirmedAt: true },
+    select: {
+      id: true,
+      shootId: true,
+      role: true,
+      isConfirmed: true,
+      confirmedAt: true,
+      contractor: { select: { name: true } },
+      shoot: { select: { title: true, startTime: true } },
+    },
   });
 
   if (!existing) {
@@ -176,6 +185,14 @@ export async function confirmCrewAttendanceAction(
     await db.shootContractor.update({
       where: { id: existing.id },
       data: { isConfirmed: true, confirmedAt },
+    });
+
+    await notifyCrewConfirmed({
+      shootId: existing.shootId,
+      shootTitle: existing.shoot.title,
+      startTime: existing.shoot.startTime,
+      contractorName: existing.contractor.name,
+      role: existing.role,
     });
   }
 

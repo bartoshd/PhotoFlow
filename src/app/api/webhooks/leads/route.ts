@@ -88,5 +88,15 @@ export async function POST(request: NextRequest) {
     });
   });
 
+  const { notifyNewLead } = await import("@/lib/telegram");
+  await notifyNewLead({
+    leadId: createdLead.id,
+    title: data.title,
+    clientName: data.clientName ?? "Невідомий клієнт",
+    source: data.source ?? "Website",
+    estimatedPrice: data.estimatedPrice,
+    currency: data.currency,
+  });
+
   return NextResponse.json({ ok: true, lead: createdLead }, { status: 201 });
 }

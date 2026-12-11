@@ -1,7 +1,7 @@
 # PhotoFlow — Developer Handoff (`HANDOFF.md`)
 
-**Date:** 2026-12-07  
-**Current Scope:** Phases 1–4 implemented (excluding Telegram Bot). Stack: Next.js 15.5.29 (App Router, TypeScript `strict`), Tailwind CSS v4, shadcn/ui, Zod, Prisma 6.19.3, ExcelJS, `pdf-lib` + `qrcode`, self-hosted Ukrainian `Fixel` + `IBM Plex Mono` typography.
+**Date:** 2026-12-11  
+**Current Scope:** Phases 1–4 fully implemented (including Telegram Admin Bot). Stack: Next.js 15.5.29 (App Router, TypeScript `strict`), Tailwind CSS v4, shadcn/ui, Zod, Prisma 6.19.3, ExcelJS, `pdf-lib` + `qrcode`, self-hosted Ukrainian `Fixel` + `IBM Plex Mono` typography.
 
 ---
 
@@ -27,9 +27,10 @@
 - **PDF Generators (`src/lib/pdf.ts`):**
   - `GET /api/shoots/[id]/invoice` — Invoice (Rechnung) with embedded Fixel TTF, § 19 UStG notice, auto-numbered `INV-YYYY-XXXX`, and **EPC/SEPA QR code**.
   - `GET /api/shoots/[id]/model-release` + Canvas signature pad (`ModelReleasePad` on `/s/client/[token]` & `/shoots/[id]`).
-- **Integrations:**
+- **Integrations & Telegram Admin Bot:**
   - Private `.ics` Google/Apple Calendar feed (`GET /api/calendar/[token].ics`).
   - Public Lead Webhook (`POST /api/webhooks/leads` via `Bearer <WEBHOOK_SECRET>` or `x-webhook-secret`).
+  - **Telegram Admin Bot (`src/lib/telegram.ts`, `/api/telegram/webhook`, `/api/telegram/register`, `/api/cron/telegram-digest`):** Shared-group & Forum Topic safe (`TELEGRAM_CHAT_ID`, optional `TELEGRAM_THREAD_ID`, optional `TELEGRAM_ADMIN_IDS`, `X-Telegram-Bot-Api-Secret-Token`). Supports instant alerts (crew confirmed, proofing update, model release signed, new lead), daily 08:00 CET digest (`vercel.json`), commands (`/today`, `/deadlines`, `/leads`, `/shoot`, `/chatid`), and Quick-Add draft confirmation buttons.
 
 ---
 
@@ -55,6 +56,6 @@ Vercel Build Command: `npx prisma generate && npx prisma migrate deploy && next 
 
 ---
 
-## 3. Pending / Out-of-Scope
-- **Telegram Admin Bot (`grammY`):** Intentionally deferred per user request (Phase 2 alerts, 08:00 digest, voice/text quick-add).
+## 3. Pending / Notes
 - **External Object Storage (Vercel Blob / S3):** Proofing & reference images currently compress client-side to lightweight JPEGs (`data:image/jpeg`) in Postgres when no external URL is pasted; if scaling to large galleries (100+ photos per shoot), add Vercel Blob (`BLOB_READ_WRITE_TOKEN`).
+- **Telegram Voice Transcription:** Text-based Quick-Add (`/shoot <text>` + optional `GEMINI_API_KEY`) is active; voice messages can be transcribed via Telegram/external speech-to-text before forwarding or extended cleanly in `/api/telegram/webhook`.

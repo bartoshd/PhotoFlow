@@ -1,0 +1,413 @@
+import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
+import { db } from "@/lib/db";
+import { formatDateTimeUk, formatDateUk, formatMoney } from "@/lib/utils";
+import {
+  answerTelegramCallbackQuery,
+  editTelegramMessage,
+  escapeTelegramHtml,
+  extractCommandForBot,
+  formatQuickAddDraftHtml,
+  getTelegramConfig,
+  isAuthorizedAdminUser,
+  isAuthorizedTelegramChat,
+  isMessageAddressedToBot,
+  parseQuickAddDraftFromMessageText,
+  parseQuickAddShootText,
+  sendTelegramMessage,
+  verifyTelegramWebhookSecret,
+  type TelegramMessage,
+  type TelegramUpdate,
+} from "@/lib/telegram";
+
+export const runtime = "nodejs";
+
+function getBerlinDayBounds(now = new Date()): { start: Date; end: Date } {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Europe/Berlin",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+
+  const map: Record<string, number> = {};
+  for (const p of parts) {
+    if (p.type !== "literal") map[p.type] = Number.parseInt(p.value, 10);
+  }
+
+  const approxStart = new Date(Date.UTC(map.year, map.month - 1, map.day, 0, 0, 0));
+  const localParts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Europe/Berlin",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(approxStart);
+  const lp: Record<string, number> = {};
+  for (const p of localParts) {
+    if (p.type !== "literal") lp[p.type] = Number.parseInt(p.value, 10);
+  }
+  const asUtc = Date.UTC(
+    lp.year,
+    lp.month - 1,
+    lp.day,
+    lp.hour === 24 ? 0 : lp.hour,
+    lp.minute,
+    0
+  );
+  const offsetMs = asUtc - approxStart.getTime();
+  const start = new Date(approxStart.getTime() - offsetMs);
+  const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+  return { start, end };
+}
+
+function isUserAllowedInChat(message: TelegramMessage): boolean {
+  const config = getTelegramConfig();
+  if (!isAuthorizedAdminUser(message.from?.id)) {
+    return false;
+  }
+  if (isAuthorizedTelegramChat(message.chat.id)) {
+    return true;
+  }
+  if (
+    message.chat.type === "private" &&
+    config.adminIds.length > 0 &&
+    isAuthorizedAdminUser(message.from?.id)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+async function handleQuickAddPreview(
+  message: TelegramMessage,
+  rawText: string
+): Promise<void> {
+  const cleaned = rawText.trim();
+  if (!cleaned) {
+    await sendTelegramMessage(
+      `📝 Вкажіть параметри зйомки після команди.\nПриклад:\n<code>/shoot П’ятниця 14:00 портрет з Оленою в Кельні, 300 EUR</code>`,
+      {
+        chatId: message.chat.id,
+        threadId: message.message_thread_id,
+        replyToMessageId: message.message_id,
+      }
+    );
+    return;
+  }
+
+  const draft = await parseQuickAddShootText(cleaned);
+  await sendTelegramMessage(formatQuickAddDraftHtml(draft), {
+    chatId: message.chat.id,
+    threadId: message.message_thread_id,
+    replyToMessageId: message.message_id,
+    replyMarkup: {
+      inline_keyboard: [
+        [
+          { text: "✅ Створити зйомку", callback_data: "qa:confirm" },
+          { text: "❌ Скасувати", callback_data: "qa:cancel" },
+        ],
+      ],
+    },
+  });
+}
+
+async function handleCallbackQuery(update: TelegramUpdate): Promise<void> {
+  const cb = update.callback_query;
+  if (!cb || !cb.message) return;
+
+  const config = getTelegramConfig();
+  const chatAllowed =
+    (isAuthorizedTelegramChat(cb.message.chat.id) && isAuthorizedAdminUser(cb.from?.id)) ||
+    (cb.message.chat.type === "private" &&
+      config.adminIds.length > 0 &&
+      isAuthorizedAdminUser(cb.from?.id));
+
+  if (!chatAllowed) {
+    await answerTelegramCallbackQuery(cb.id, "Недостатньо прав для цієї дії", true);
+    return;
+  }
+
+  if (cb.data === "qa:cancel") {
+    await editTelegramMessage(
+      cb.message.chat.id,
+      cb.message.message_id,
+      "❌ Створення зйомки скасовано.",
+      { inline_keyboard: [] }
+    );
+    await answerTelegramCallbackQuery(cb.id, "Скасовано");
+    return;
+  }
+
+  if (cb.data === "qa:confirm") {
+    const sourceText = cb.message.text || "";
+    const parsed = parseQuickAddDraftFromMessageText(sourceText);
+    if (!parsed) {
+      await answerTelegramCallbackQuery(
+        cb.id,
+        "Не вдалося розпізнати чернетку з повідомлення",
+        true
+      );
+      return;
+    }
+
+    const created = await db.$transaction(async (tx) => {
+      const existingClient = await tx.client.findFirst({
+        where: { name: { equals: parsed.clientName, mode: "insensitive" } },
+        select: { id: true, name: true },
+      });
+
+      const clientId = existingClient
+        ? existingClient.id
+        : (
+            await tx.client.create({
+              data: {
+                name: parsed.clientName,
+                type: "INDIVIDUAL",
+              },
+              select: { id: true },
+            })
+          ).id;
+
+      return tx.shoot.create({
+        data: {
+          title: parsed.title,
+          shootType: parsed.shootType,
+          status: "PLANNED",
+          clientId,
+          startTime: parsed.startTime,
+          endTime: parsed.endTime,
+          locationName: parsed.locationName || null,
+          price: parsed.price,
+          deposit: 0,
+          currency: parsed.currency,
+        },
+        select: { id: true, title: true, startTime: true },
+      });
+    });
+
+    revalidatePath("/shoots");
+    revalidatePath("/clients");
+    revalidatePath("/");
+
+    await editTelegramMessage(
+      cb.message.chat.id,
+      cb.message.message_id,
+      [
+        `✅ <b>Зйомку створено в PhotoFlow</b>`,
+        `🎬 ${escapeTelegramHtml(created.title)}`,
+        `👤 Клієнт: ${escapeTelegramHtml(parsed.clientName)}`,
+        `📅 ${escapeTelegramHtml(formatDateTimeUk(created.startTime))}`,
+        parsed.price > 0 ? `💶 ${formatMoney(parsed.price, parsed.currency)}` : null,
+        `<a href="${config.appUrl}/shoots/${created.id}">Відкрити зйомку →</a>`,
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      { inline_keyboard: [] }
+    );
+    await answerTelegramCallbackQuery(cb.id, "Зйомку створено!");
+  }
+}
+
+export async function POST(request: Request) {
+  if (!verifyTelegramWebhookSecret(request.headers.get("x-telegram-bot-api-secret-token"))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  let update: TelegramUpdate;
+  try {
+    update = (await request.json()) as TelegramUpdate;
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  }
+
+  if (update.callback_query) {
+    await handleCallbackQuery(update);
+    return NextResponse.json({ ok: true });
+  }
+
+  const message = update.message;
+  if (!message || message.from?.is_bot) {
+    return NextResponse.json({ ok: true });
+  }
+
+  const text = (message.text || message.caption || "").trim();
+  if (!text) {
+    return NextResponse.json({ ok: true });
+  }
+
+  if (!isMessageAddressedToBot(message)) {
+    // Ignore casual group chatter or commands aimed at another bot (e.g. Content Factory)
+    return NextResponse.json({ ok: true, ignored: true });
+  }
+
+  const config = getTelegramConfig();
+  const cmdInfo = extractCommandForBot(message);
+
+  if (cmdInfo?.command === "/chatid") {
+    if (!isAuthorizedAdminUser(message.from?.id)) {
+      return NextResponse.json({ ok: true });
+    }
+    const lines = [
+      `🆔 <b>Дані цього чату для PhotoFlow:</b>`,
+      `<code>TELEGRAM_CHAT_ID=${message.chat.id}</code>`,
+      message.message_thread_id
+        ? `<code>TELEGRAM_THREAD_ID=${message.message_thread_id}</code>`
+        : `<i>Гілка (Topic): немає або загальний чат</i>`,
+      message.from?.id ? `<code>TELEGRAM_ADMIN_IDS=${message.from.id}</code>` : null,
+    ].filter(Boolean);
+
+    await sendTelegramMessage(lines.join("\n"), {
+      chatId: message.chat.id,
+      threadId: message.message_thread_id,
+      replyToMessageId: message.message_id,
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (cmdInfo?.command === "/start" || cmdInfo?.command === "/help") {
+    if (!isAuthorizedAdminUser(message.from?.id)) {
+      return NextResponse.json({ ok: true });
+    }
+    const helpLines = [
+      `📸 <b>PhotoFlow Admin Bot</b>`,
+      ``,
+      `У спільній групі реагую лише на свої команди, <code>@${escapeTelegramHtml(config.botUsername || "photoflow_bot")}</code> або відповіді на мої повідомлення.`,
+      ``,
+      `<b>Команди:</b>`,
+      `/today — зйомки на сьогодні`,
+      `/deadlines — дедлайни здачі фото`,
+      `/leads — активні ліди у воронці`,
+      `/shoot &lt;текст&gt; — швидке додавання зйомки (чернетка + підтвердження)`,
+      `/chatid — показати Chat ID та Topic ID для налаштування`,
+    ];
+    await sendTelegramMessage(helpLines.join("\n"), {
+      chatId: message.chat.id,
+      threadId: message.message_thread_id,
+      replyToMessageId: message.message_id,
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (!isUserAllowedInChat(message)) {
+    if (!config.chatId && isAuthorizedAdminUser(message.from?.id)) {
+      await sendTelegramMessage(
+        `⚠️ Бот ще не прив’язаний до групи. Виконайте <code>/chatid</code> у потрібній групі та додайте <code>TELEGRAM_CHAT_ID</code> у Vercel.`,
+        {
+          chatId: message.chat.id,
+          threadId: message.message_thread_id,
+          replyToMessageId: message.message_id,
+        }
+      );
+    }
+    return NextResponse.json({ ok: true });
+  }
+
+  if (cmdInfo?.command === "/today") {
+    const { start, end } = getBerlinDayBounds();
+    const shoots = await db.shoot.findMany({
+      where: {
+        startTime: { gte: start, lt: end },
+        status: { not: "CANCELLED" },
+      },
+      orderBy: { startTime: "asc" },
+      include: { client: { select: { name: true } } },
+    });
+
+    const msg =
+      shoots.length === 0
+        ? `🎬 <b>Сьогодні (${escapeTelegramHtml(formatDateUk(new Date()))})</b> зйомок немає.`
+        : [
+            `🎬 <b>Зйомки сьогодні (${shoots.length}):</b>`,
+            ...shoots.map(
+              (s) =>
+                `• <a href="${config.appUrl}/shoots/${s.id}">${escapeTelegramHtml(s.title)}</a> — ${escapeTelegramHtml(formatDateTimeUk(s.startTime))} (${escapeTelegramHtml(s.client.name)})`
+            ),
+          ].join("\n");
+
+    await sendTelegramMessage(msg, {
+      chatId: message.chat.id,
+      threadId: message.message_thread_id,
+      replyToMessageId: message.message_id,
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (cmdInfo?.command === "/deadlines") {
+    const { start } = getBerlinDayBounds();
+    const shoots = await db.shoot.findMany({
+      where: {
+        deliveryDeadline: { not: null },
+        status: { notIn: ["DELIVERED", "CANCELLED"] },
+      },
+      orderBy: { deliveryDeadline: "asc" },
+      take: 8,
+      include: { client: { select: { name: true } } },
+    });
+
+    const msg =
+      shoots.length === 0
+        ? `✅ <b>Активних дедлайнів здачі фото немає.</b>`
+        : [
+            `⏰ <b>Найближчі дедлайни здачі:</b>`,
+            ...shoots.map((s) => {
+              const overdue = s.deliveryDeadline && s.deliveryDeadline < start;
+              const badge = overdue ? "🔴" : "🟡";
+              return `${badge} <a href="${config.appUrl}/shoots/${s.id}">${escapeTelegramHtml(s.title)}</a> (${escapeTelegramHtml(s.client.name)}) — до ${escapeTelegramHtml(formatDateUk(s.deliveryDeadline))}`;
+            }),
+          ].join("\n");
+
+    await sendTelegramMessage(msg, {
+      chatId: message.chat.id,
+      threadId: message.message_thread_id,
+      replyToMessageId: message.message_id,
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (cmdInfo?.command === "/leads") {
+    const leads = await db.lead.findMany({
+      where: { status: { in: ["NEW", "PRICE_SENT", "SCHEDULING", "AWAITING_DEPOSIT"] } },
+      orderBy: { createdAt: "desc" },
+      take: 8,
+      include: { client: { select: { name: true } } },
+    });
+
+    const msg =
+      leads.length === 0
+        ? `📭 <b>Активних лідів у воронці зараз немає.</b>`
+        : [
+            `⚡ <b>Активні ліди (${leads.length}):</b>`,
+            ...leads.map((l) => {
+              const priceLabel = l.estimatedPrice
+                ? ` · ${formatMoney(Number(l.estimatedPrice), l.currency)}`
+                : "";
+              const clientLabel = l.client?.name ? ` (${l.client.name})` : "";
+              return `• <b>${escapeTelegramHtml(l.title)}</b>${escapeTelegramHtml(clientLabel)}${escapeTelegramHtml(priceLabel)}`;
+            }),
+            `<a href="${config.appUrl}/leads">Відкрити CRM →</a>`,
+          ].join("\n");
+
+    await sendTelegramMessage(msg, {
+      chatId: message.chat.id,
+      threadId: message.message_thread_id,
+      replyToMessageId: message.message_id,
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (cmdInfo?.command === "/shoot") {
+    await handleQuickAddPreview(message, cmdInfo.args);
+    return NextResponse.json({ ok: true });
+  }
+
+  // Non-command message explicitly addressed to our bot (@mention or direct reply) -> Quick-Add shoot preview
+  const stripped = config.botUsername
+    ? text.replace(new RegExp(`@${config.botUsername}`, "gi"), "").trim()
+    : text;
+
+  await handleQuickAddPreview(message, stripped);
+  return NextResponse.json({ ok: true });
+}

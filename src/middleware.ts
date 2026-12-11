@@ -14,7 +14,9 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/fonts/") ||
     pathname.startsWith("/s/") ||
     pathname.startsWith("/api/calendar/") ||
-    pathname.startsWith("/api/webhooks/")
+    pathname.startsWith("/api/webhooks/") ||
+    pathname === "/api/telegram/webhook" ||
+    pathname.startsWith("/api/cron/")
   ) {
     return NextResponse.next();
   }
