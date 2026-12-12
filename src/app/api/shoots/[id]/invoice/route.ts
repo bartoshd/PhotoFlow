@@ -22,7 +22,7 @@ export async function GET(
     return NextResponse.json({ error: "Shoot not found" }, { status: 404 });
   }
 
-  const { invoiceNumber, issueDate, studio } = await db.$transaction(async (tx) => {
+  const { invoiceNumber, issueDate, paymentDueDate, studio } = await db.$transaction(async (tx) => {
     const settings = await tx.studioSettings.upsert({
       where: { id: "default" },
       create: { id: "default" },
@@ -33,18 +33,20 @@ export async function GET(
     const dueDate = new Date(now.getTime() + 14 * 86_400_000);
 
     if (shoot.invoiceNumber) {
+      const effectiveDue = shoot.paymentDueDate ?? dueDate;
       if (!shoot.invoiceIssuedAt) {
         await tx.shoot.update({
           where: { id: shoot.id },
           data: {
             invoiceIssuedAt: now,
-            paymentDueDate: shoot.paymentDueDate ?? dueDate,
+            paymentDueDate: effectiveDue,
           },
         });
       }
       return {
         invoiceNumber: shoot.invoiceNumber,
         issueDate: shoot.invoiceIssuedAt ?? now,
+        paymentDueDate: effectiveDue,
         studio: settings,
       };
     }
@@ -65,12 +67,18 @@ export async function GET(
       data: { nextInvoiceNumber: { increment: 1 } },
     });
 
-    return { invoiceNumber: generatedNumber, issueDate: now, studio: settings };
+    return {
+      invoiceNumber: generatedNumber,
+      issueDate: now,
+      paymentDueDate: shoot.paymentDueDate ?? dueDate,
+      studio: settings,
+    };
   });
 
   const pdfBytes = await generateInvoicePdf({
     invoiceNumber,
     issueDate,
+    paymentDueDate,
     shoot: {
       title: shoot.title,
       shootType: shoot.shootType,

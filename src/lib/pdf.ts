@@ -4,7 +4,41 @@ import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, rgb } from "pdf-lib";
 import QRCode from "qrcode";
 import type { Currency } from "@prisma/client";
-import { formatDateUk, formatMoney } from "@/lib/utils";
+import { formatDateUk } from "@/lib/utils";
+
+function formatDateDe(date: Date | string | null | undefined): string {
+  if (!date) return "—";
+  const d = typeof date === "string" ? new Date(date) : date;
+  if (Number.isNaN(d.getTime())) return "—";
+  return new Intl.DateTimeFormat("de-DE", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(d);
+}
+
+function formatMoneyDe(
+  amount: number | string,
+  currency: Currency = "EUR"
+): string {
+  const numeric = typeof amount === "string" ? Number(amount) : amount;
+  const safe = Number.isFinite(numeric) ? numeric : 0;
+  return new Intl.NumberFormat("de-DE", {
+    style: "currency",
+    currency,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(safe);
+}
+
+const SHOOT_TYPE_DE: Record<string, string> = {
+  Portrait: "Portraitfotografie",
+  Wedding: "Hochzeitsfotografie",
+  Reportage: "Event- & Reportagefotografie",
+  Business: "Business- & Markenfotografie",
+  Family: "Familienfotografie",
+  Other: "Fotoproduktion",
+};
 
 let cachedRegularFont: Uint8Array | null = null;
 let cachedBoldFont: Uint8Array | null = null;
@@ -65,6 +99,7 @@ function buildEpcQrPayload(params: {
 export interface InvoicePdfInput {
   invoiceNumber: string;
   issueDate: Date;
+  paymentDueDate?: Date | null;
   shoot: {
     title: string;
     shootType: string | null;
@@ -175,31 +210,41 @@ export async function generateInvoicePdf(
   }
 
   // Header
-  page.drawText("RECHNUNG / РАХУНОК", {
+  page.drawText("RECHNUNG", {
     x: 50,
     y,
-    size: 18,
+    size: 20,
     font: fontBold,
     color: dark,
   });
-  page.drawText(`№ ${input.invoiceNumber}`, {
-    x: 410,
-    y: y + 2,
-    size: 13,
+  page.drawText(`Rechnungs-Nr.: ${input.invoiceNumber}`, {
+    x: 375,
+    y: y + 4,
+    size: 11,
     font: fontBold,
     color: dark,
   });
-  y -= 18;
-  page.drawText(`Дата: ${formatDateUk(input.issueDate)}`, {
-    x: 410,
+  y -= 16;
+  page.drawText(`Rechnungsdatum: ${formatDateDe(input.issueDate)}`, {
+    x: 375,
     y,
-    size: 10,
+    size: 9.5,
+    font: fontRegular,
+    color: muted,
+  });
+  const dueDate =
+    input.paymentDueDate ?? new Date(input.issueDate.getTime() + 14 * 86_400_000);
+  y -= 13;
+  page.drawText(`Zahlbar bis: ${formatDateDe(dueDate)}`, {
+    x: 375,
+    y,
+    size: 9.5,
     font: fontRegular,
     color: muted,
   });
 
   // Studio block
-  y -= 28;
+  y -= 16;
   page.drawText(input.studio.businessName, {
     x: 50,
     y,
@@ -210,7 +255,7 @@ export async function generateInvoicePdf(
   const studioLines = [
     input.studio.ownerName,
     input.studio.address,
-    input.studio.taxId ? `Tax ID / ЄДРПОУ: ${input.studio.taxId}` : null,
+    input.studio.taxId ? `Steuernummer: ${input.studio.taxId}` : null,
     input.studio.email,
     input.studio.phone,
   ].filter(Boolean) as string[];
@@ -222,7 +267,7 @@ export async function generateInvoicePdf(
 
   // Client block
   y -= 28;
-  page.drawText("Одержувач / Empfänger:", {
+  page.drawText("Rechnungsempfänger:", {
     x: 50,
     y,
     size: 10,
@@ -231,7 +276,7 @@ export async function generateInvoicePdf(
   });
   const clientLines = [
     input.client.companyName ?? input.client.name,
-    input.client.companyName ? `Контакт: ${input.client.name}` : null,
+    input.client.companyName ? `z. Hd. ${input.client.name}` : null,
     input.client.billingAddress,
     input.client.email,
   ].filter(Boolean) as string[];
@@ -249,14 +294,14 @@ export async function generateInvoicePdf(
     thickness: 1,
     color: line,
   });
-  page.drawText("Послуга / Опис", {
+  page.drawText("Leistung / Beschreibung", {
     x: 50,
     y,
     size: 10,
     font: fontBold,
     color: dark,
   });
-  page.drawText("Сума", {
+  page.drawText("Betrag", {
     x: 465,
     y,
     size: 10,
@@ -280,13 +325,16 @@ export async function generateInvoicePdf(
     color: dark,
   });
   page.drawText(
-    formatMoney(input.shoot.price, input.shoot.currency),
+    formatMoneyDe(input.shoot.price, input.shoot.currency),
     { x: 465, y, size: 11, font: fontBold, color: dark }
   );
   y -= 15;
+  const shootTypeLabel = input.shoot.shootType
+    ? (SHOOT_TYPE_DE[input.shoot.shootType] ?? input.shoot.shootType)
+    : null;
   page.drawText(
-    `Дата зйомки: ${formatDateUk(input.shoot.startTime)}${
-      input.shoot.shootType ? ` • ${input.shoot.shootType}` : ""
+    `Leistungsdatum: ${formatDateDe(input.shoot.startTime)}${
+      shootTypeLabel ? ` • ${shootTypeLabel}` : ""
     }`,
     { x: 50, y, size: 9.5, font: fontRegular, color: muted }
   );
@@ -294,7 +342,7 @@ export async function generateInvoicePdf(
   // Totals
   y -= 34;
   page.drawLine({
-    start: { x: 320, y: y + 12 },
+    start: { x: 300, y: y + 12 },
     end: { x: 545, y: y + 12 },
     thickness: 0.75,
     color: line,
@@ -306,28 +354,28 @@ export async function generateInvoicePdf(
     : Math.max(0, input.shoot.price - paidDeposit);
 
   if (paidDeposit > 0) {
-    page.drawText("Сплачений завдаток:", {
-      x: 320,
+    page.drawText("Bereits geleistete Anzahlung:", {
+      x: 300,
       y,
       size: 10,
       font: fontRegular,
       color: muted,
     });
     page.drawText(
-      `- ${formatMoney(paidDeposit, input.shoot.currency)}`,
+      `- ${formatMoneyDe(paidDeposit, input.shoot.currency)}`,
       { x: 465, y, size: 10, font: fontRegular, color: muted }
     );
     y -= 18;
   }
 
-  page.drawText("До сплати / Gesamtbetrag:", {
-    x: 320,
+  page.drawText("Gesamtbetrag:", {
+    x: 300,
     y,
     size: 12,
     font: fontBold,
     color: dark,
   });
-  page.drawText(formatMoney(amountDue, input.shoot.currency), {
+  page.drawText(formatMoneyDe(amountDue, input.shoot.currency), {
     x: 465,
     y,
     size: 12,
@@ -335,8 +383,19 @@ export async function generateInvoicePdf(
     color: dark,
   });
 
+  if (input.shoot.isFullyPaid) {
+    y -= 18;
+    page.drawText("Bereits vollständig beglichen. Vielen Dank!", {
+      x: 300,
+      y,
+      size: 9.5,
+      font: fontBold,
+      color: accent,
+    });
+  }
+
   if (input.studio.isKleinunternehmer) {
-    y -= 32;
+    y -= 30;
     page.drawText(
       "Gemäß § 19 UStG wird keine Umsatzsteuer berechnet (Kleinunternehmerregelung).",
       { x: 50, y, size: 9, font: fontRegular, color: muted }
@@ -345,8 +404,8 @@ export async function generateInvoicePdf(
 
   // Bank & SEPA QR
   if (input.studio.iban) {
-    y -= 38;
-    page.drawText("Банківські реквізити:", {
+    y -= 36;
+    page.drawText("Bankverbindung:", {
       x: 50,
       y,
       size: 10,
@@ -354,6 +413,11 @@ export async function generateInvoicePdf(
       color: dark,
     });
     y -= 15;
+    page.drawText(
+      `Kontoinhaber: ${input.studio.ownerName || input.studio.businessName}`,
+      { x: 50, y, size: 9.5, font: fontRegular, color: dark }
+    );
+    y -= 14;
     page.drawText(`IBAN: ${input.studio.iban}`, {
       x: 50,
       y,
@@ -372,7 +436,7 @@ export async function generateInvoicePdf(
       });
     }
     y -= 14;
-    page.drawText(`Призначення платежу: ${input.invoiceNumber}`, {
+    page.drawText(`Verwendungszweck: ${input.invoiceNumber}`, {
       x: 50,
       y,
       size: 9.5,
@@ -400,15 +464,21 @@ export async function generateInvoicePdf(
         width: 110,
         height: 110,
       });
-      page.drawText("SEPA-QR оплата", {
-        x: 438,
-        y: y - 52,
+      page.drawText("GiroCode (SEPA-QR)", {
+        x: 432,
+        y: y - 53,
         size: 8.5,
         font: fontRegular,
         color: muted,
       });
     }
   }
+
+  y -= 68;
+  page.drawText(
+    "Vielen Dank für Ihr Vertrauen und die angenehme Zusammenarbeit!",
+    { x: 50, y: Math.max(50, y), size: 9.5, font: fontRegular, color: muted }
+  );
 
   return pdfDoc.save();
 }
