@@ -335,6 +335,52 @@ export const webhookLeadSchema = z.object({
   notes: optionalString,
 });
 
+export const packageAddonSchema = z.object({
+  id: z.string().trim().min(1),
+  label: z.string().trim().min(1),
+  price: z.coerce.number().min(0).default(0),
+});
+
+export const servicePackageInputSchema = z.object({
+  name: z.string().trim().min(1, "Назва пакета обов’язкова"),
+  shootType: optionalString,
+  description: optionalString,
+  durationHours: optionalDecimal,
+  deliverables: optionalString,
+  price: z.coerce.number().min(0, "Ціна не може бути від’ємною").default(0),
+  currency: currencySchema.default("EUR"),
+  depositPercent: z.coerce.number().int().min(0).max(100).default(30),
+  addons: z.array(packageAddonSchema).default([]),
+  isActive: z.boolean().default(true),
+});
+
+export const quoteItemSchema = z.object({
+  id: z.string().trim().min(1),
+  title: z.string().trim().min(1, "Назва позиції обов’язкова"),
+  description: z.string().trim().optional(),
+  price: z.coerce.number().min(0).default(0),
+  isOptional: z.boolean().default(false),
+  isSelected: z.boolean().default(true),
+});
+
+export const quoteInputSchema = z.object({
+  title: z.string().trim().min(1, "Назва пропозиції обов’язкова"),
+  clientId: optionalString,
+  leadId: optionalString,
+  clientName: z.string().trim().min(1, "Ім’я клієнта обов’язкове"),
+  currency: currencySchema.default("EUR"),
+  depositPercent: z.coerce.number().int().min(0).max(100).default(30),
+  validUntil: optionalDate,
+  notes: optionalString,
+  items: z.array(quoteItemSchema).min(1, "Додайте хоча б одну позицію"),
+});
+
+export const quoteClientResponseSchema = z.object({
+  action: z.enum(["ACCEPT", "DECLINE"]),
+  selectedItemIds: z.array(z.string()).default([]),
+  clientComment: optionalString,
+});
+
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
   | { ok: false; error: string };

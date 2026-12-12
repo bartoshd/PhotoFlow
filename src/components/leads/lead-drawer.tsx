@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CalendarPlus, Clock, Globe, Pencil } from "lucide-react";
+import { CalendarPlus, Clock, FileCheck2, Globe, Pencil } from "lucide-react";
 import { ConvertToShootDialog } from "@/components/leads/convert-to-shoot-dialog";
 import {
   LeadFormDialog,
@@ -61,7 +61,13 @@ export function LeadDrawer({
             ) : null}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" asChild>
+              <Link href={`/offers?leadId=${lead.id}`}>
+                <FileCheck2 className="h-3.5 w-3.5" />
+                <span>Пропозиція</span>
+              </Link>
+            </Button>
             <LeadFormDialog
               lead={lead}
               clients={clients}

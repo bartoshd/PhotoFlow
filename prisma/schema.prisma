@@ -37,6 +37,15 @@ enum Currency {
   USD
 }
 
+enum QuoteStatus {
+  DRAFT
+  SENT
+  VIEWED
+  ACCEPTED
+  DECLINED
+  EXPIRED
+}
+
 model Client {
   id             String     @id @default(cuid())
   type           ClientType @default(INDIVIDUAL)
@@ -60,6 +69,7 @@ model Client {
   leads          Lead[]
   shoots         Shoot[]
   activities     ClientActivity[]
+  quotes         Quote[]
 }
 
 model Lead {
@@ -81,6 +91,7 @@ model Lead {
 
   shoot          Shoot?
   activities     ClientActivity[]
+  quotes         Quote[]
 }
 
 model ClientActivity {
@@ -126,6 +137,8 @@ model Shoot {
   // Magic Link Token for Client
   clientToken      String      @unique @default(uuid())
   invoiceNumber    String?
+  invoiceIssuedAt  DateTime?
+  paymentDueDate   DateTime?
   reminderSentAt   DateTime?
 
   createdAt        DateTime    @default(now())
@@ -262,4 +275,43 @@ model ModelRelease {
   signerDocument   String?
   signatureDataUrl String   @db.Text
   signedAt         DateTime @default(now())
+}
+
+model ServicePackage {
+  id             String   @id @default(cuid())
+  name           String
+  shootType      String?
+  description    String?  @db.Text
+  durationHours  Decimal? @db.Decimal(4, 1)
+  deliverables   String?  @db.Text
+  price          Decimal  @db.Decimal(10, 2)
+  currency       Currency @default(EUR)
+  depositPercent Int      @default(30)
+  addons         Json?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model Quote {
+  id             String      @id @default(cuid())
+  token          String      @unique @default(uuid())
+  title          String
+  leadId         String?
+  lead           Lead?       @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  clientId       String?
+  client         Client?     @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  clientName     String
+  status         QuoteStatus @default(SENT)
+  currency       Currency    @default(EUR)
+  items          Json
+  notes          String?     @db.Text
+  validUntil     DateTime?
+  depositPercent Int         @default(30)
+  totalAmount    Decimal     @default(0) @db.Decimal(10, 2)
+  viewedAt       DateTime?
+  acceptedAt     DateTime?
+  clientComment  String?     @db.Text
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
 }

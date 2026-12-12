@@ -198,6 +198,36 @@ export async function deleteExpenseAction(
     revalidatePath(`/shoots/${shootId}`);
   }
   revalidatePath("/shoots");
+  revalidatePath("/finances");
+  revalidatePath("/");
+  return { ok: true };
+}
+
+export async function updateShootPaymentStatusAction(
+  shootId: string,
+  payload: { isDepositPaid?: boolean; isFullyPaid?: boolean }
+): Promise<ActionResult> {
+  await requireAdminSession();
+
+  const data: { isDepositPaid?: boolean; isFullyPaid?: boolean } = {};
+  if (typeof payload.isDepositPaid === "boolean") {
+    data.isDepositPaid = payload.isDepositPaid;
+  }
+  if (typeof payload.isFullyPaid === "boolean") {
+    data.isFullyPaid = payload.isFullyPaid;
+    if (payload.isFullyPaid) {
+      data.isDepositPaid = true;
+    }
+  }
+
+  await db.shoot.update({
+    where: { id: shootId },
+    data,
+  });
+
+  revalidatePath("/finances");
+  revalidatePath("/shoots");
+  revalidatePath(`/shoots/${shootId}`);
   revalidatePath("/");
   return { ok: true };
 }

@@ -4,12 +4,18 @@ import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import type { Currency } from "@prisma/client";
 import {
+  AlertTriangle,
   BarChart3,
   Bot,
   Building2,
+  Check,
   CheckCircle2,
   Circle,
+  Copy,
+  FileSpreadsheet,
+  FileText,
   Plus,
+  Receipt,
   Send,
   Settings,
   Trash2,
@@ -22,6 +28,7 @@ import {
   createExpenseAction,
   deleteExpenseAction,
   toggleExpensePaidAction,
+  updateShootPaymentStatusAction,
 } from "@/app/actions/shoots";
 import { updateStudioSettingsAction } from "@/app/actions/studio";
 import { ExportCsvButton } from "@/components/shared/export-csv-button";
@@ -45,15 +52,23 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { uk } from "@/lib/i18n/uk";
 import { cn, formatDateUk, formatMoney, toDateInputValue } from "@/lib/utils";
 
 export interface FinanceShootRow {
   id: string;
   title: string;
+  clientName: string;
   startTime: string;
   price: number;
+  deposit: number;
+  isDepositPaid: boolean;
+  isFullyPaid: boolean;
   currency: Currency;
+  invoiceNumber: string | null;
+  invoiceIssuedAt: string | null;
+  paymentDueDate: string | null;
   crewFees: { fee: number; currency: Currency; isPaid: boolean }[];
 }
 
@@ -505,8 +520,92 @@ export function FinancesWorkspace({
   const [onlyGeneral, setOnlyGeneral] = useState(false);
   const [expCurrency, setExpCurrency] = useState<Currency>("EUR");
   const [chartCurrency, setChartCurrency] = useState<Currency>("EUR");
+  const [eurYear, setEurYear] = useState<string>(String(new Date().getFullYear()));
+  const [invoiceFilter, setInvoiceFilter] = useState<
+    "ALL" | "UNPAID" | "OVERDUE" | "PAID"
+  >("UNPAID");
+  const [reminderLang, setReminderLang] = useState<"UK" | "DE" | "EN">("UK");
+  const [copiedReminderId, setCopiedReminderId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  const availableYears = useMemo(() => {
+    const set = new Set<number>([new Date().getFullYear()]);
+    for (const s of shoots) set.add(new Date(s.startTime).getFullYear());
+    for (const e of expenses) set.add(new Date(e.date).getFullYear());
+    return Array.from(set).sort((a, b) => b - a);
+  }, [shoots, expenses]);
+
+  const receivables = useMemo(() => {
+    const nowMs = Date.now();
+    const outstandingByCur: Record<Currency, number> = { EUR: 0, UAH: 0, USD: 0 };
+    let unpaidCount = 0;
+    let overdueCount = 0;
+
+    for (const s of shoots) {
+      const paid = s.isFullyPaid ? s.price : s.isDepositPaid ? s.deposit : 0;
+      const due = Math.max(0, s.price - paid);
+      if (!s.isFullyPaid && due > 0) {
+        outstandingByCur[s.currency] += due;
+        unpaidCount += 1;
+        if (s.paymentDueDate && new Date(s.paymentDueDate).getTime() < nowMs) {
+          overdueCount += 1;
+        }
+      }
+    }
+    const activeCurs = CURRENCIES.filter((c) => outstandingByCur[c] > 0);
+    return {
+      outstandingByCur,
+      currencies: activeCurs.length > 0 ? activeCurs : (["EUR"] as Currency[]),
+      unpaidCount,
+      overdueCount,
+    };
+  }, [shoots]);
+
+  const filteredInvoiceShoots = useMemo(() => {
+    const nowMs = Date.now();
+    return shoots.filter((s) => {
+      const paid = s.isFullyPaid ? s.price : s.isDepositPaid ? s.deposit : 0;
+      const due = Math.max(0, s.price - paid);
+      const isOverdue =
+        !s.isFullyPaid &&
+        due > 0 &&
+        Boolean(s.paymentDueDate) &&
+        new Date(s.paymentDueDate!).getTime() < nowMs;
+
+      if (invoiceFilter === "UNPAID") return !s.isFullyPaid && s.price > 0;
+      if (invoiceFilter === "OVERDUE") return isOverdue;
+      if (invoiceFilter === "PAID") return s.isFullyPaid;
+      return true;
+    });
+  }, [shoots, invoiceFilter]);
+
+  async function handleCopyPaymentReminder(s: FinanceShootRow) {
+    const paid = s.isFullyPaid ? s.price : s.isDepositPaid ? s.deposit : 0;
+    const balance = Math.max(0, s.price - paid);
+    const amountStr = formatMoney(balance, s.currency);
+    const invPart = s.invoiceNumber ? ` (${s.invoiceNumber})` : "";
+    const ibanLine = studioSettings.iban
+      ? `\nIBAN: ${studioSettings.iban}${studioSettings.bic ? ` | BIC: ${studioSettings.bic}` : ""}`
+      : "";
+
+    let text = "";
+    if (reminderLang === "DE") {
+      text = `Hallo ${s.clientName}, vielen Dank für das Shooting "${s.title}"! Hier ist eine kurze Erinnerung zur offenen Zahlung${invPart} in Höhe von ${amountStr}.${ibanLine}\nVielen Dank und liebe Grüße, ${studioSettings.businessName}`;
+    } else if (reminderLang === "EN") {
+      text = `Hi ${s.clientName}, thank you for the "${s.title}" shoot! Just a friendly reminder about the remaining payment${invPart} of ${amountStr}.${ibanLine}\nBest regards, ${studioSettings.businessName}`;
+    } else {
+      text = `Привіт, ${s.clientName}! Нагадування щодо оплати за зйомку «${s.title}»${invPart}: до сплати ${amountStr}.${ibanLine}\nДякую! ${studioSettings.businessName}`;
+    }
+
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedReminderId(s.id);
+      setTimeout(() => setCopiedReminderId(null), 2000);
+    } catch {
+      // ignore
+    }
+  }
 
   const monthlySeries = useMemo(() => {
     const now = new Date();
@@ -637,10 +736,50 @@ export function FinancesWorkspace({
             </SelectContent>
           </Select>
 
+          <div className="flex items-center gap-1.5 rounded-lg border bg-card px-2 py-1">
+            <select
+              value={eurYear}
+              onChange={(e) => setEurYear(e.target.value)}
+              aria-label="Рік для EÜR експорту"
+              className="bg-transparent text-xs font-medium focus:outline-none"
+            >
+              {availableYears.map((y) => (
+                <option key={y} value={String(y)} className="bg-background text-foreground">
+                  {y}
+                </option>
+              ))}
+            </select>
+            <Button asChild size="sm" variant="ghost" className="h-7 gap-1.5 px-2 text-xs">
+              <a href={`/api/export/eur?year=${eurYear}`} download>
+                <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
+                <span>EÜR (.xlsx)</span>
+              </a>
+            </Button>
+          </div>
+
           <StudioSettingsDialog settings={studioSettings} />
           <ExportCsvButton scope="combined" label={uk.dashboard.exportCsv} />
         </div>
       </div>
+
+      <Tabs defaultValue="overview" className="space-y-6">
+        <TabsList>
+          <TabsTrigger value="overview" className="gap-1.5">
+            <BarChart3 className="h-4 w-4" />
+            <span>Огляд і витрати</span>
+          </TabsTrigger>
+          <TabsTrigger value="invoices" className="gap-1.5">
+            <Receipt className="h-4 w-4" />
+            <span>Оплати та інвойси</span>
+            {receivables.unpaidCount > 0 ? (
+              <Badge variant="secondary" className="ml-0.5 h-5 px-1.5 text-[10px]">
+                {receivables.unpaidCount}
+              </Badge>
+            ) : null}
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="overview" className="space-y-6">
 
       {/* KPIs */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -1004,6 +1143,246 @@ export function FinancesWorkspace({
           )}
         </CardContent>
       </Card>
+        </TabsContent>
+
+        <TabsContent value="invoices" className="space-y-6">
+          {/* Receivables Summary */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <Card>
+              <CardContent className="p-4">
+                <p className="text-xs text-muted-foreground">Очікується до оплати</p>
+                <div className="mt-1 flex flex-wrap gap-2 font-mono text-xl font-bold">
+                  {receivables.currencies.map((cur) => (
+                    <span key={cur}>
+                      {formatMoney(receivables.outstandingByCur[cur], cur)}
+                    </span>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="p-4">
+                <p className="text-xs text-muted-foreground">Зйомок з неповною оплатою</p>
+                <p className="mt-1 text-2xl font-bold">{receivables.unpaidCount}</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="p-4">
+                <p className="text-xs text-muted-foreground">Прострочених інвойсів</p>
+                <p
+                  className={cn(
+                    "mt-1 text-2xl font-bold",
+                    receivables.overdueCount > 0 && "text-rose-600 dark:text-rose-400"
+                  )}
+                >
+                  {receivables.overdueCount}
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card>
+            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    ["UNPAID", "Очікують оплати"],
+                    ["OVERDUE", "Прострочені"],
+                    ["PAID", "Оплачені"],
+                    ["ALL", "Усі"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <Button
+                    key={key}
+                    type="button"
+                    size="sm"
+                    variant={invoiceFilter === key ? "default" : "outline"}
+                    onClick={() => setInvoiceFilter(key)}
+                    className="h-8 text-xs"
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2 text-xs">
+                <span className="text-muted-foreground">Мова нагадування:</span>
+                <div className="flex rounded-md border bg-muted/40 p-0.5">
+                  {(["UK", "DE", "EN"] as const).map((lang) => (
+                    <button
+                      key={lang}
+                      type="button"
+                      onClick={() => setReminderLang(lang)}
+                      className={cn(
+                        "rounded px-2 py-0.5 text-[11px] font-medium",
+                        reminderLang === lang
+                          ? "bg-background text-foreground shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      {lang}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </CardHeader>
+
+            <CardContent className="space-y-2.5">
+              {filteredInvoiceShoots.length === 0 ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">
+                  Немає зйомок у цій категорії.
+                </p>
+              ) : (
+                filteredInvoiceShoots.map((s) => {
+                  const paid = s.isFullyPaid
+                    ? s.price
+                    : s.isDepositPaid
+                      ? s.deposit
+                      : 0;
+                  const balance = Math.max(0, s.price - paid);
+                  const isOverdue =
+                    !s.isFullyPaid &&
+                    balance > 0 &&
+                    Boolean(s.paymentDueDate) &&
+                    new Date(s.paymentDueDate!).getTime() < Date.now();
+
+                  return (
+                    <div
+                      key={s.id}
+                      className={cn(
+                        "flex flex-col gap-3 rounded-lg border p-3.5 sm:flex-row sm:items-center sm:justify-between",
+                        isOverdue && "border-rose-300 dark:border-rose-800/70"
+                      )}
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Link
+                            href={`/shoots/${s.id}`}
+                            className="font-semibold hover:underline"
+                          >
+                            {s.title}
+                          </Link>
+                          {s.invoiceNumber ? (
+                            <Badge variant="outline" className="font-mono text-[10px]">
+                              {s.invoiceNumber}
+                            </Badge>
+                          ) : null}
+                          {isOverdue ? (
+                            <Badge
+                              variant="outline"
+                              className="gap-1 border-rose-300 bg-rose-50 text-[10px] text-rose-700 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
+                            >
+                              <AlertTriangle className="h-2.5 w-2.5" />
+                              Прострочено до {formatDateUk(s.paymentDueDate)}
+                            </Badge>
+                          ) : null}
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          {s.clientName} • {formatDateUk(s.startTime)} • Ціна:{" "}
+                          <strong className="text-foreground">
+                            {formatMoney(s.price, s.currency)}
+                          </strong>{" "}
+                          {s.deposit > 0
+                            ? `(завдаток ${formatMoney(s.deposit, s.currency)})`
+                            : ""}
+                          {balance > 0 ? (
+                            <>
+                              {" "}
+                              • Залишок:{" "}
+                              <strong className="text-amber-700 dark:text-amber-300">
+                                {formatMoney(balance, s.currency)}
+                              </strong>
+                            </>
+                          ) : null}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={s.isDepositPaid ? "secondary" : "outline"}
+                          disabled={isPending}
+                          onClick={() =>
+                            startTransition(async () => {
+                              await updateShootPaymentStatusAction(s.id, {
+                                isDepositPaid: !s.isDepositPaid,
+                              });
+                            })
+                          }
+                          className={cn(
+                            "h-8 gap-1 text-xs",
+                            s.isDepositPaid &&
+                              "text-emerald-700 dark:text-emerald-400"
+                          )}
+                        >
+                          {s.isDepositPaid ? (
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                          ) : (
+                            <Circle className="h-3.5 w-3.5" />
+                          )}
+                          <span>Завдаток</span>
+                        </Button>
+
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={s.isFullyPaid ? "default" : "outline"}
+                          disabled={isPending}
+                          onClick={() =>
+                            startTransition(async () => {
+                              await updateShootPaymentStatusAction(s.id, {
+                                isFullyPaid: !s.isFullyPaid,
+                              });
+                            })
+                          }
+                          className="h-8 gap-1 text-xs"
+                        >
+                          {s.isFullyPaid ? (
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                          ) : (
+                            <Circle className="h-3.5 w-3.5" />
+                          )}
+                          <span>Повна оплата</span>
+                        </Button>
+
+                        {!s.isFullyPaid && balance > 0 ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void handleCopyPaymentReminder(s)}
+                            className="h-8 gap-1 text-xs"
+                          >
+                            {copiedReminderId === s.id ? (
+                              <>
+                                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                                <span>Скопійовано</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3.5 w-3.5" />
+                                <span>Нагадати</span>
+                              </>
+                            )}
+                          </Button>
+                        ) : null}
+
+                        <Button asChild size="sm" variant="outline" className="h-8 gap-1 text-xs">
+                          <a href={`/api/shoots/${s.id}/invoice`} download>
+                            <FileText className="h-3.5 w-3.5" />
+                            <span>PDF</span>
+                          </a>
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

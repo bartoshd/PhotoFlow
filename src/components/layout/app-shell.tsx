@@ -7,6 +7,7 @@ import {
   Briefcase,
   CalendarDays,
   Camera,
+  FileCheck2,
   KanbanSquare,
   LayoutDashboard,
   LogOut,
@@ -31,6 +32,7 @@ const DESKTOP_NAV_ITEMS = [
   { href: "/leads", label: uk.nav.leads, icon: KanbanSquare },
   { href: "/clients", label: uk.nav.clients, icon: Users },
   { href: "/shoots", label: uk.nav.shoots, icon: CalendarDays },
+  { href: "/offers", label: "Пропозиції", icon: FileCheck2 },
   { href: "/finances", label: uk.nav.finances, icon: Wallet },
   { href: "/contractors", label: uk.nav.contractors, icon: Briefcase },
   { href: "/gear", label: uk.nav.gear, icon: Package },
@@ -44,6 +46,7 @@ const MOBILE_PRIMARY_ITEMS = [
 ] as const;
 
 const MOBILE_MORE_ITEMS = [
+  { href: "/offers", label: "Пропозиції", icon: FileCheck2 },
   { href: "/finances", label: uk.nav.finances, icon: Wallet },
   { href: "/contractors", label: uk.nav.contractors, icon: Briefcase },
   { href: "/gear", label: uk.nav.gear, icon: Package },
@@ -308,7 +311,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <X className="h-4 w-4" />
               </Button>
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               {MOBILE_MORE_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const active = isActive(item.href);

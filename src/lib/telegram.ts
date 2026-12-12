@@ -950,6 +950,39 @@ export async function notifyNewLead(params: {
   }
 }
 
+export async function notifyQuoteAccepted(params: {
+  quoteTitle: string;
+  clientName: string;
+  totalAmount: number;
+  currency: Currency;
+  accepted: boolean;
+  comment?: string | null;
+}): Promise<void> {
+  try {
+    const { appUrl, configured } = getTelegramConfig();
+    if (!configured) return;
+
+    const header = params.accepted
+      ? "✅ <b>Клієнт підтвердив пропозицію!</b>"
+      : "❌ <b>Клієнт відхилив пропозицію</b>";
+
+    const lines = [
+      header,
+      `📄 ${escapeTelegramHtml(params.quoteTitle)}`,
+      `👤 Клієнт: <b>${escapeTelegramHtml(params.clientName)}</b>`,
+      `💶 Сума: <b>${escapeTelegramHtml(formatMoney(params.totalAmount, params.currency))}</b>`,
+    ];
+    if (params.comment?.trim()) {
+      lines.push(`💬 Коментар: ${escapeTelegramHtml(params.comment.trim())}`);
+    }
+    lines.push(`<a href="${appUrl}/offers">Відкрити пропозиції →</a>`);
+
+    await sendTelegramMessage(lines.join("\n"));
+  } catch (error) {
+    console.error("Telegram quote alert failed:", error);
+  }
+}
+
 function formatZonedDateUk(date: Date, timeZone = DEFAULT_TIMEZONE): string {
   return new Intl.DateTimeFormat("uk-UA", {
     timeZone,

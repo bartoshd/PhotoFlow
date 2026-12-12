@@ -22,35 +22,55 @@ export async function GET(
     return NextResponse.json({ error: "Shoot not found" }, { status: 404 });
   }
 
-  const { invoiceNumber, studio } = await db.$transaction(async (tx) => {
+  const { invoiceNumber, issueDate, studio } = await db.$transaction(async (tx) => {
     const settings = await tx.studioSettings.upsert({
       where: { id: "default" },
       create: { id: "default" },
       update: {},
     });
 
+    const now = new Date();
+    const dueDate = new Date(now.getTime() + 14 * 86_400_000);
+
     if (shoot.invoiceNumber) {
-      return { invoiceNumber: shoot.invoiceNumber, studio: settings };
+      if (!shoot.invoiceIssuedAt) {
+        await tx.shoot.update({
+          where: { id: shoot.id },
+          data: {
+            invoiceIssuedAt: now,
+            paymentDueDate: shoot.paymentDueDate ?? dueDate,
+          },
+        });
+      }
+      return {
+        invoiceNumber: shoot.invoiceNumber,
+        issueDate: shoot.invoiceIssuedAt ?? now,
+        studio: settings,
+      };
     }
 
-    const year = new Date().getFullYear();
+    const year = now.getFullYear();
     const generatedNumber = `INV-${year}-${String(settings.nextInvoiceNumber).padStart(4, "0")}`;
 
     await tx.shoot.update({
       where: { id: shoot.id },
-      data: { invoiceNumber: generatedNumber },
+      data: {
+        invoiceNumber: generatedNumber,
+        invoiceIssuedAt: now,
+        paymentDueDate: shoot.paymentDueDate ?? dueDate,
+      },
     });
     await tx.studioSettings.update({
       where: { id: "default" },
       data: { nextInvoiceNumber: { increment: 1 } },
     });
 
-    return { invoiceNumber: generatedNumber, studio: settings };
+    return { invoiceNumber: generatedNumber, issueDate: now, studio: settings };
   });
 
   const pdfBytes = await generateInvoicePdf({
     invoiceNumber,
-    issueDate: new Date(),
+    issueDate,
     shoot: {
       title: shoot.title,
       shootType: shoot.shootType,
