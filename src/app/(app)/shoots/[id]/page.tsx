@@ -16,6 +16,7 @@ import { formatDateTimeUk, formatDateUk } from "@/lib/utils";
 import { CopyLinkButton } from "@/components/shared/copy-link-button";
 import { ShootStatusBadge } from "@/components/shared/status-badge";
 import { ShootCrewPanel } from "@/components/shoots/shoot-crew-panel";
+import { ShootDetailTabs } from "@/components/shoots/shoot-detail-tabs";
 import { ShootDocumentsPanel } from "@/components/shoots/shoot-documents-panel";
 import { ShootFinancesPanel } from "@/components/shoots/shoot-finances-panel";
 import { ShootFormDialog } from "@/components/shoots/shoot-form-dialog";
@@ -69,6 +70,35 @@ export default async function ShootDetailPage({
 
   if (!shoot) {
     notFound();
+  }
+
+  const dayStart = new Date(shoot.startTime);
+  dayStart.setHours(0, 0, 0, 0);
+  const dayEnd = new Date(shoot.startTime);
+  dayEnd.setHours(23, 59, 59, 999);
+
+  const sameDayShoots = await db.shoot.findMany({
+    where: {
+      id: { not: shoot.id },
+      status: { not: "CANCELLED" },
+      startTime: { gte: dayStart, lte: dayEnd },
+    },
+    select: {
+      title: true,
+      gearItems: { select: { name: true } },
+    },
+  });
+
+  const conflictsByName: Record<string, string[]> = {};
+  for (const other of sameDayShoots) {
+    for (const g of other.gearItems) {
+      const key = g.name.trim().toLowerCase();
+      if (!key) continue;
+      if (!conflictsByName[key]) conflictsByName[key] = [];
+      if (!conflictsByName[key].includes(other.title)) {
+        conflictsByName[key].push(other.title);
+      }
+    }
   }
 
   const shootTypeLabel =
@@ -174,174 +204,184 @@ export default async function ShootDetailPage({
         </CardContent>
       </Card>
 
-      {/* Schedule, Location & Notes */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Дата, час та локація</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm">
-            <div className="flex items-center gap-2">
-              <Calendar className="h-4 w-4 shrink-0 text-muted-foreground" />
-              <span>
-                Початок: <strong>{formatDateTimeUk(shoot.startTime)}</strong>
-                {shoot.endTime ? ` — ${formatDateTimeUk(shoot.endTime)}` : ""}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Clock className="h-4 w-4 shrink-0 text-muted-foreground" />
-              <span>
-                {uk.shoots.fields.deliveryDeadline}:{" "}
-                <strong>{formatDateUk(shoot.deliveryDeadline)}</strong>
-              </span>
-            </div>
-
-            <div className="flex items-start gap-2">
-              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-              <div className="space-y-1">
-                <p>{shoot.locationName ?? "Локація не вказана"}</p>
-                {shoot.locationAddress ? (
-                  <p className="text-xs text-muted-foreground">
-                    {shoot.locationAddress}
-                  </p>
-                ) : null}
-                {shoot.locationMapsUrl ? (
-                  <a
-                    href={shoot.locationMapsUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-xs font-medium text-sky-700 hover:underline"
-                  >
-                    <span>Відкрити на карті</span>
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-                ) : null}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Нотатки</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm">
-            <div>
-              <p className="mb-1 text-xs font-medium text-muted-foreground">
-                {uk.shoots.fields.clientNotes}
-              </p>
-              <p className="whitespace-pre-wrap rounded-md border bg-zinc-50/70 p-2.5">
-                {shoot.clientNotes || "—"}
-              </p>
-            </div>
-            <div>
-              <p className="mb-1 text-xs font-medium text-muted-foreground">
-                {uk.shoots.fields.crewNotes}
-              </p>
-              <p className="whitespace-pre-wrap rounded-md border bg-zinc-50/70 p-2.5">
-                {shoot.crewNotes || "—"}
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Crew & Production */}
-      <ShootCrewPanel
-        shootId={shoot.id}
-        defaultStartTime={shoot.startTime.toISOString()}
-        defaultCurrency={shoot.currency}
-        contractors={contractors}
-        crew={shoot.crew.map((m) => ({
-          id: m.id,
-          contractorId: m.contractorId,
-          contractorName: m.contractor.name,
-          contractorAvatarUrl: m.contractor.avatarUrl,
-          role: m.role,
-          callTime: m.callTime ? m.callTime.toISOString() : null,
-          fee: Number(m.fee),
-          currency: m.currency,
-          isPaid: m.isPaid,
-          isConfirmed: m.isConfirmed,
-          confirmedAt: m.confirmedAt ? m.confirmedAt.toISOString() : null,
-          accessToken: m.accessToken,
-        }))}
-      />
-
-      {/* Gear Checklist */}
-      <ShootGearPanel
-        shootId={shoot.id}
-        presets={gearPresets.map((p) => ({
-          id: p.id,
-          name: p.name,
-          items: p.items,
-        }))}
-        items={shoot.gearItems.map((g) => ({
-          id: g.id,
-          name: g.name,
-          isChecked: g.isChecked,
-        }))}
-      />
-
-      {/* References / Shot List */}
-      <ShootReferencesPanel
-        shootId={shoot.id}
-        references={shoot.references.map((r) => ({
-          id: r.id,
-          imageUrl: r.imageUrl,
-          category: r.category,
-          isShot: r.isShot,
-        }))}
-      />
-
-      {/* Smart Proofing */}
-      <ShootProofingPanel
-        shootId={shoot.id}
-        images={shoot.proofingImages.map((img) => ({
-          id: img.id,
-          filename: img.filename,
-          previewUrl: img.previewUrl,
-          isFavorite: img.isFavorite,
-          comment: img.comment,
-        }))}
-      />
-
-      {/* PDF Documents */}
-      <ShootDocumentsPanel
-        shootId={shoot.id}
-        clientName={shoot.client.name}
-        invoiceNumber={shoot.invoiceNumber}
-        modelRelease={
-          shoot.modelRelease
-            ? {
-                signerName: shoot.modelRelease.signerName,
-                signedAt: shoot.modelRelease.signedAt.toISOString(),
-              }
-            : null
+      {/* Tabbed Sections */}
+      <ShootDetailTabs
+        productionCount={
+          shoot.crew.length + shoot.gearItems.length + shoot.references.length
         }
-      />
+        proofingCount={shoot.proofingImages.length}
+        overview={
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Дата, час та локація</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3 text-sm">
+                <div className="flex items-center gap-2">
+                  <Calendar className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  <span>
+                    Початок: <strong>{formatDateTimeUk(shoot.startTime)}</strong>
+                    {shoot.endTime ? ` — ${formatDateTimeUk(shoot.endTime)}` : ""}
+                  </span>
+                </div>
 
-      {/* Finances & Project Expenses */}
-      <ShootFinancesPanel
-        shootId={shoot.id}
-        price={Number(shoot.price)}
-        deposit={Number(shoot.deposit)}
-        isDepositPaid={shoot.isDepositPaid}
-        isFullyPaid={shoot.isFullyPaid}
-        currency={shoot.currency}
-        crewFees={shoot.crew.map((c) => ({
-          fee: Number(c.fee),
-          currency: c.currency,
-        }))}
-        expenses={shoot.expenses.map((e) => ({
-          id: e.id,
-          title: e.title,
-          amount: Number(e.amount),
-          currency: e.currency,
-          isPaid: e.isPaid,
-          date: e.date.toISOString(),
-        }))}
+                <div className="flex items-center gap-2">
+                  <Clock className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  <span>
+                    {uk.shoots.fields.deliveryDeadline}:{" "}
+                    <strong>{formatDateUk(shoot.deliveryDeadline)}</strong>
+                  </span>
+                </div>
+
+                <div className="flex items-start gap-2">
+                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                  <div className="space-y-1">
+                    <p>{shoot.locationName ?? "Локація не вказана"}</p>
+                    {shoot.locationAddress ? (
+                      <p className="text-xs text-muted-foreground">
+                        {shoot.locationAddress}
+                      </p>
+                    ) : null}
+                    {shoot.locationMapsUrl ? (
+                      <a
+                        href={shoot.locationMapsUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-sky-700 hover:underline dark:text-sky-400"
+                      >
+                        <span>Відкрити на карті</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    ) : null}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Нотатки</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3 text-sm">
+                <div>
+                  <p className="mb-1 text-xs font-medium text-muted-foreground">
+                    {uk.shoots.fields.clientNotes}
+                  </p>
+                  <p className="whitespace-pre-wrap rounded-md border bg-muted/40 p-2.5">
+                    {shoot.clientNotes || "—"}
+                  </p>
+                </div>
+                <div>
+                  <p className="mb-1 text-xs font-medium text-muted-foreground">
+                    {uk.shoots.fields.crewNotes}
+                  </p>
+                  <p className="whitespace-pre-wrap rounded-md border bg-muted/40 p-2.5">
+                    {shoot.crewNotes || "—"}
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        }
+        production={
+          <>
+            <ShootGearPanel
+              shootId={shoot.id}
+              conflictsByName={conflictsByName}
+              presets={gearPresets.map((p) => ({
+                id: p.id,
+                name: p.name,
+                items: p.items,
+              }))}
+              items={shoot.gearItems.map((g) => ({
+                id: g.id,
+                name: g.name,
+                isChecked: g.isChecked,
+              }))}
+            />
+
+            <ShootCrewPanel
+              shootId={shoot.id}
+              defaultStartTime={shoot.startTime.toISOString()}
+              defaultCurrency={shoot.currency}
+              contractors={contractors}
+              crew={shoot.crew.map((m) => ({
+                id: m.id,
+                contractorId: m.contractorId,
+                contractorName: m.contractor.name,
+                contractorAvatarUrl: m.contractor.avatarUrl,
+                role: m.role,
+                callTime: m.callTime ? m.callTime.toISOString() : null,
+                fee: Number(m.fee),
+                currency: m.currency,
+                isPaid: m.isPaid,
+                isConfirmed: m.isConfirmed,
+                confirmedAt: m.confirmedAt ? m.confirmedAt.toISOString() : null,
+                accessToken: m.accessToken,
+              }))}
+            />
+
+            <ShootReferencesPanel
+              shootId={shoot.id}
+              references={shoot.references.map((r) => ({
+                id: r.id,
+                imageUrl: r.imageUrl,
+                category: r.category,
+                isShot: r.isShot,
+              }))}
+            />
+          </>
+        }
+        finances={
+          <ShootFinancesPanel
+            shootId={shoot.id}
+            price={Number(shoot.price)}
+            deposit={Number(shoot.deposit)}
+            isDepositPaid={shoot.isDepositPaid}
+            isFullyPaid={shoot.isFullyPaid}
+            currency={shoot.currency}
+            crewFees={shoot.crew.map((c) => ({
+              fee: Number(c.fee),
+              currency: c.currency,
+            }))}
+            expenses={shoot.expenses.map((e) => ({
+              id: e.id,
+              title: e.title,
+              amount: Number(e.amount),
+              currency: e.currency,
+              isPaid: e.isPaid,
+              date: e.date.toISOString(),
+            }))}
+          />
+        }
+        documentsAndProofing={
+          <>
+            <ShootDocumentsPanel
+              shootId={shoot.id}
+              clientName={shoot.client.name}
+              invoiceNumber={shoot.invoiceNumber}
+              modelRelease={
+                shoot.modelRelease
+                  ? {
+                      signerName: shoot.modelRelease.signerName,
+                      signedAt: shoot.modelRelease.signedAt.toISOString(),
+                    }
+                  : null
+              }
+            />
+
+            <ShootProofingPanel
+              shootId={shoot.id}
+              images={shoot.proofingImages.map((img) => ({
+                id: img.id,
+                filename: img.filename,
+                previewUrl: img.previewUrl,
+                isFavorite: img.isFavorite,
+                comment: img.comment,
+              }))}
+            />
+          </>
+        }
       />
     </div>
   );

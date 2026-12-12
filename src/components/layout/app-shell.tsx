@@ -13,6 +13,7 @@ import {
   Menu,
   Moon,
   Package,
+  Plus,
   Search,
   Sun,
   Users,
@@ -51,6 +52,7 @@ const MOBILE_MORE_ITEMS = [
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [isDark, setIsDark] = useState(false);
 
@@ -170,6 +172,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             type="button"
             variant="ghost"
             size="icon"
+            onClick={() => {
+              setMoreOpen(false);
+              setQuickOpen((v) => !v);
+            }}
+            aria-label="Швидке створення"
+            title="Швидка дія"
+          >
+            <Plus className="h-4 w-4 text-muted-foreground" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
             onClick={() => setCommandOpen(true)}
             aria-label="Пошук"
           >
@@ -208,6 +223,67 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {children}
         </div>
       </main>
+
+      {/* Mobile Quick Create Sheet */}
+      {quickOpen ? (
+        <div className="fixed inset-0 z-40 md:hidden">
+          <div
+            className="absolute inset-0 bg-black/40"
+            onClick={() => setQuickOpen(false)}
+          />
+          <div
+            className="absolute inset-x-0 bottom-0 rounded-t-2xl border-t bg-card p-4 shadow-xl"
+            style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 1rem)" }}
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <p className="text-sm font-semibold">Швидка дія</p>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8"
+                onClick={() => setQuickOpen(false)}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <Link
+                href="/leads?new=1"
+                onClick={() => setQuickOpen(false)}
+                className="flex items-center gap-2.5 rounded-xl border bg-background p-3 text-xs font-medium hover:bg-muted"
+              >
+                <KanbanSquare className="h-4 w-4 text-sky-600" />
+                <span>Новий лід</span>
+              </Link>
+              <Link
+                href="/shoots?new=1"
+                onClick={() => setQuickOpen(false)}
+                className="flex items-center gap-2.5 rounded-xl border bg-background p-3 text-xs font-medium hover:bg-muted"
+              >
+                <CalendarDays className="h-4 w-4 text-emerald-600" />
+                <span>Нова зйомка</span>
+              </Link>
+              <Link
+                href="/clients"
+                onClick={() => setQuickOpen(false)}
+                className="flex items-center gap-2.5 rounded-xl border bg-background p-3 text-xs font-medium hover:bg-muted"
+              >
+                <Users className="h-4 w-4 text-indigo-600" />
+                <span>Клієнти</span>
+              </Link>
+              <Link
+                href="/finances"
+                onClick={() => setQuickOpen(false)}
+                className="flex items-center gap-2.5 rounded-xl border bg-background p-3 text-xs font-medium hover:bg-muted"
+              >
+                <Wallet className="h-4 w-4 text-amber-600" />
+                <span>Додати витрату</span>
+              </Link>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {/* Mobile More Menu Drawer */}
       {moreOpen ? (

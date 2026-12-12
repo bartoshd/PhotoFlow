@@ -152,14 +152,16 @@ export function ShootFinancesPanel({
             ) : null}
           </div>
 
-          <div className="col-span-2 rounded-lg border bg-zinc-50/80 p-3 sm:col-span-1">
+          <div className="col-span-2 rounded-lg border bg-muted/40 p-3 sm:col-span-1">
             <p className="text-xs text-muted-foreground">
               {uk.shoots.finances.netProfit}
             </p>
             <p
               className={cn(
                 "mt-1 text-lg font-bold",
-                netProfit >= 0 ? "text-emerald-700" : "text-rose-600"
+                netProfit >= 0
+                  ? "text-emerald-700 dark:text-emerald-400"
+                  : "text-rose-600 dark:text-rose-400"
               )}
             >
               {formatMoney(netProfit, currency)}
@@ -252,7 +254,7 @@ export function ShootFinancesPanel({
           <form
             id="add-expense-form"
             action={handleAddExpense}
-            className="grid grid-cols-1 gap-3 rounded-lg border bg-zinc-50/70 p-3 sm:grid-cols-12 sm:items-end"
+            className="grid grid-cols-1 gap-3 rounded-lg border bg-muted/40 p-3 sm:grid-cols-12 sm:items-end"
           >
             <div className="space-y-1 sm:col-span-5">
               <Label htmlFor="exp-title" className="text-xs">

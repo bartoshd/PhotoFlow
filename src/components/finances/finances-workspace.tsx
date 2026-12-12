@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import type { Currency } from "@prisma/client";
 import {
+  BarChart3,
   Bot,
   Building2,
   CheckCircle2,
@@ -264,7 +265,7 @@ function StudioSettingsDialog({ settings }: { settings: StudioSettingsValues }) 
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 rounded-lg border bg-zinc-50/70 p-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 rounded-lg border bg-muted/40 p-3 sm:grid-cols-3">
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="st-iban">IBAN (для SEPA QR в інвойсі)</Label>
               <Input
@@ -322,7 +323,7 @@ function StudioSettingsDialog({ settings }: { settings: StudioSettingsValues }) 
             <span>Kleinunternehmerregelung (§ 19 UStG — без ПДВ)</span>
           </label>
 
-          <div className="space-y-3 rounded-lg border bg-zinc-50/70 p-3.5">
+          <div className="space-y-3 rounded-lg border bg-muted/40 p-3.5">
             <p className="text-sm font-medium">Розклад дайджесту та нагадувань</p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="flex cursor-pointer items-center gap-2 text-sm sm:col-span-2">
@@ -414,10 +415,10 @@ function StudioSettingsDialog({ settings }: { settings: StudioSettingsValues }) 
           </DialogFooter>
         </form>
 
-        <div className="mt-2 space-y-3 rounded-lg border bg-zinc-50/70 p-3.5">
+        <div className="mt-2 space-y-3 rounded-lg border bg-muted/40 p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-sm font-medium">
-              <Bot className="h-4 w-4 text-zinc-700" />
+              <Bot className="h-4 w-4 text-muted-foreground" />
               <span>Telegram-бот (спільна група)</span>
             </div>
             {tgStatus ? (
@@ -473,11 +474,11 @@ function StudioSettingsDialog({ settings }: { settings: StudioSettingsValues }) 
             </Button>
           </div>
 
-          {tgNotice ? (
+            {tgNotice ? (
             <p
               className={
                 tgNotice.type === "ok"
-                  ? "text-xs text-emerald-700"
+                  ? "text-xs text-emerald-700 dark:text-emerald-400"
                   : "text-xs text-destructive"
               }
             >
@@ -503,8 +504,41 @@ export function FinancesWorkspace({
   const [period, setPeriod] = useState<string>(currentMonth);
   const [onlyGeneral, setOnlyGeneral] = useState(false);
   const [expCurrency, setExpCurrency] = useState<Currency>("EUR");
+  const [chartCurrency, setChartCurrency] = useState<Currency>("EUR");
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  const monthlySeries = useMemo(() => {
+    const now = new Date();
+    const months: { key: string; label: string; revenue: number; costs: number }[] = [];
+    for (let offset = 5; offset >= 0; offset--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - offset, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      const label = new Intl.DateTimeFormat("uk-UA", { month: "short" }).format(d);
+      months.push({ key, label, revenue: 0, costs: 0 });
+    }
+    const byKey = new Map(months.map((m) => [m.key, m]));
+
+    for (const s of shoots) {
+      const bucket = byKey.get(monthKey(s.startTime));
+      if (!bucket) continue;
+      if (s.currency === chartCurrency) bucket.revenue += s.price;
+      for (const c of s.crewFees) {
+        if (c.currency === chartCurrency) bucket.costs += c.fee;
+      }
+    }
+    for (const e of expenses) {
+      const bucket = byKey.get(monthKey(e.date));
+      if (!bucket) continue;
+      if (e.currency === chartCurrency) bucket.costs += e.amount;
+    }
+
+    const maxVal = Math.max(
+      1,
+      ...months.map((m) => Math.max(m.revenue, m.costs))
+    );
+    return { months, maxVal };
+  }, [shoots, expenses, chartCurrency]);
 
   const availableMonths = useMemo(() => {
     const set = new Set<string>([currentMonth]);
@@ -663,7 +697,7 @@ export function FinancesWorkspace({
             <CardTitle className="text-sm font-medium text-muted-foreground">
               {uk.shoots.finances.netProfit}
             </CardTitle>
-            <Wallet className="h-4 w-4 text-zinc-700" />
+            <Wallet className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent className="space-y-1">
             {totals.currencies.map((cur) => {
@@ -674,9 +708,9 @@ export function FinancesWorkspace({
                   className={cn(
                     "font-mono text-2xl font-bold",
                     net > 0
-                      ? "text-emerald-600"
+                      ? "text-emerald-600 dark:text-emerald-400"
                       : net < 0
-                        ? "text-rose-600"
+                        ? "text-rose-600 dark:text-rose-400"
                         : "text-foreground"
                   )}
                 >
@@ -687,6 +721,88 @@ export function FinancesWorkspace({
           </CardContent>
         </Card>
       </div>
+
+      {/* 6-Month Cashflow Chart */}
+      <Card>
+        <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2">
+            <BarChart3 className="h-4 w-4 text-muted-foreground" />
+            <CardTitle className="text-base">
+              Динаміка за 6 місяців ({chartCurrency})
+            </CardTitle>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-xs bg-emerald-500" />
+                Дохід
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-xs bg-rose-500" />
+                Витрати + команда
+              </span>
+            </div>
+            <div className="flex rounded-md border bg-muted/40 p-0.5">
+              {CURRENCIES.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setChartCurrency(c)}
+                  className={cn(
+                    "rounded px-2 py-0.5 text-[11px] font-medium transition-colors",
+                    chartCurrency === c
+                      ? "bg-background text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-6 gap-2 sm:gap-4">
+            {monthlySeries.months.map((m) => {
+              const revPct = Math.round((m.revenue / monthlySeries.maxVal) * 100);
+              const costPct = Math.round((m.costs / monthlySeries.maxVal) * 100);
+              const net = m.revenue - m.costs;
+              return (
+                <div key={m.key} className="flex flex-col items-center gap-2">
+                  <div className="flex h-36 w-full items-end justify-center gap-1.5 rounded-lg bg-muted/30 px-2 pt-3 pb-1">
+                    <div
+                      className="w-3 sm:w-5 rounded-t bg-emerald-500/90 transition-all"
+                      style={{ height: `${m.revenue > 0 ? Math.max(6, revPct) : 2}%` }}
+                      title={`Дохід: ${formatMoney(m.revenue, chartCurrency)}`}
+                    />
+                    <div
+                      className="w-3 sm:w-5 rounded-t bg-rose-500/85 transition-all"
+                      style={{ height: `${m.costs > 0 ? Math.max(6, costPct) : 2}%` }}
+                      title={`Витрати: ${formatMoney(m.costs, chartCurrency)}`}
+                    />
+                  </div>
+                  <div className="text-center">
+                    <p className="text-xs font-medium capitalize">{m.label}</p>
+                    <p
+                      className={cn(
+                        "font-mono text-[10px] sm:text-[11px]",
+                        net > 0
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : net < 0
+                            ? "text-rose-600 dark:text-rose-400"
+                            : "text-muted-foreground"
+                      )}
+                    >
+                      {net > 0 ? "+" : ""}
+                      {Math.round(net)} {chartCurrency === "EUR" ? "€" : chartCurrency === "USD" ? "$" : "₴"}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Add General Studio Expense */}
       <Card>
@@ -846,7 +962,7 @@ export function FinancesWorkspace({
                         {exp.shootId && exp.shootTitle ? (
                           <Link
                             href={`/shoots/${exp.shootId}`}
-                            className="text-xs text-sky-700 hover:underline"
+                            className="text-xs text-sky-700 hover:underline dark:text-sky-400"
                           >
                             {exp.shootTitle}
                           </Link>

@@ -4,10 +4,13 @@ import { useMemo, useState, useTransition } from "react";
 import type { Currency } from "@prisma/client";
 import {
   Check,
+  LayoutGrid,
+  List,
   ListChecks,
   Package,
   Pencil,
   Plus,
+  Save,
   Search,
   Trash2,
 } from "lucide-react";
@@ -39,10 +42,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { uk } from "@/lib/i18n/uk";
-import { formatDateUk, formatMoney } from "@/lib/utils";
+import { cn, formatDateUk, formatMoney } from "@/lib/utils";
 
 export interface InventoryGearItem {
   id: string;
@@ -230,6 +241,99 @@ function GearItemFormDialog({
   );
 }
 
+function QuickGearTableRow({ item }: { item: InventoryGearItem }) {
+  const [serialNumber, setSerialNumber] = useState(item.serialNumber ?? "");
+  const [purchasePrice, setPurchasePrice] = useState(
+    item.purchasePrice !== null ? String(item.purchasePrice) : ""
+  );
+  const [currency, setCurrency] = useState<Currency>(item.currency);
+  const [saved, setSaved] = useState(false);
+  const [isPending, startTransition] = useTransition();
+
+  function handleSaveRow() {
+    const fd = new FormData();
+    fd.set("name", item.name);
+    fd.set("category", item.category);
+    fd.set("notes", item.notes ?? "");
+    fd.set("serialNumber", serialNumber);
+    fd.set("purchasePrice", purchasePrice);
+    fd.set("currency", currency);
+
+    startTransition(async () => {
+      const res = await updateGearItemAction(item.id, fd);
+      if (res.ok) {
+        setSaved(true);
+        setTimeout(() => setSaved(false), 1800);
+      }
+    });
+  }
+
+  return (
+    <TableRow>
+      <TableCell className="min-w-[180px]">
+        <div className="font-medium">{item.name}</div>
+        <div className="text-[11px] text-muted-foreground">{item.category}</div>
+      </TableCell>
+      <TableCell className="min-w-[150px]">
+        <Input
+          value={serialNumber}
+          onChange={(e) => setSerialNumber(e.target.value)}
+          placeholder="S/N..."
+          className="h-8 font-mono text-xs"
+        />
+      </TableCell>
+      <TableCell className="w-[120px]">
+        <Input
+          type="number"
+          step="0.01"
+          min="0"
+          value={purchasePrice}
+          onChange={(e) => setPurchasePrice(e.target.value)}
+          placeholder="0"
+          className="h-8 font-mono text-xs"
+        />
+      </TableCell>
+      <TableCell className="w-[95px]">
+        <Select
+          value={currency}
+          onValueChange={(v) => setCurrency(v as Currency)}
+        >
+          <SelectTrigger className="h-8 text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="EUR">EUR</SelectItem>
+            <SelectItem value="UAH">UAH</SelectItem>
+            <SelectItem value="USD">USD</SelectItem>
+          </SelectContent>
+        </Select>
+      </TableCell>
+      <TableCell className="text-right">
+        <Button
+          type="button"
+          size="sm"
+          variant={saved ? "secondary" : "outline"}
+          className="h-8 gap-1 text-xs"
+          disabled={isPending}
+          onClick={handleSaveRow}
+        >
+          {saved ? (
+            <>
+              <Check className="h-3.5 w-3.5 text-emerald-600" />
+              <span>Збережено</span>
+            </>
+          ) : (
+            <>
+              <Save className="h-3.5 w-3.5" />
+              <span>Зберегти</span>
+            </>
+          )}
+        </Button>
+      </TableCell>
+    </TableRow>
+  );
+}
+
 export function GearWorkspace({
   items,
   presets,
@@ -241,6 +345,7 @@ export function GearWorkspace({
 }) {
   const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
+  const [inventoryView, setInventoryView] = useState<"cards" | "table">("cards");
   const [presetItemsText, setPresetItemsText] = useState("");
   const [targetShootId, setTargetShootId] = useState(
     upcomingShoots[0]?.id ?? ""
@@ -401,6 +506,34 @@ export function GearWorkspace({
                 ))}
               </SelectContent>
             </Select>
+            <div className="flex shrink-0 rounded-lg border bg-muted/50 p-0.5 self-start sm:self-auto">
+              <button
+                type="button"
+                onClick={() => setInventoryView("cards")}
+                className={cn(
+                  "flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
+                  inventoryView === "cards"
+                    ? "bg-background text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+                <span>Картки</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setInventoryView("table")}
+                className={cn(
+                  "flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
+                  inventoryView === "table"
+                    ? "bg-background text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <List className="h-3.5 w-3.5" />
+                <span>Таблиця цін і S/N</span>
+              </button>
+            </div>
           </div>
 
           {filteredItems.length === 0 ? (
@@ -408,6 +541,25 @@ export function GearWorkspace({
               <CardContent className="py-12 text-center text-sm text-muted-foreground">
                 {uk.gear.noItems}
               </CardContent>
+            </Card>
+          ) : inventoryView === "table" ? (
+            <Card>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Назва / Категорія</TableHead>
+                    <TableHead>Серійний номер</TableHead>
+                    <TableHead>Вартість</TableHead>
+                    <TableHead>Валюта</TableHead>
+                    <TableHead className="text-right">Дія</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredItems.map((item) => (
+                    <QuickGearTableRow key={item.id} item={item} />
+                  ))}
+                </TableBody>
+              </Table>
             </Card>
           ) : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -579,13 +731,13 @@ export function GearWorkspace({
                     <p className="text-xs text-muted-foreground">
                       Натисніть на техніку з вашого парку, щоб додати у пресет:
                     </p>
-                    <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto rounded-lg border bg-zinc-50/70 p-2">
+                    <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto rounded-lg border bg-muted/40 p-2">
                       {items.map((i) => (
                         <button
                           key={i.id}
                           type="button"
                           onClick={() => appendToPresetDraft(i.name)}
-                          className="rounded-full border bg-white px-2.5 py-0.5 text-xs hover:bg-zinc-100"
+                          className="rounded-full border bg-background px-2.5 py-0.5 text-xs hover:bg-muted"
                         >
                           + {i.name}
                         </button>

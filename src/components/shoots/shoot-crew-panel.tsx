@@ -224,7 +224,7 @@ export function ShootCrewPanel({
           <form
             id="assign-crew-form"
             action={handleAssign}
-            className="grid grid-cols-1 gap-3 rounded-lg border bg-zinc-50/70 p-3 sm:grid-cols-12 sm:items-end"
+            className="grid grid-cols-1 gap-3 rounded-lg border bg-muted/40 p-3 sm:grid-cols-12 sm:items-end"
           >
             <div className="space-y-1 sm:col-span-3">
               <Label className="text-xs">Підрядник</Label>

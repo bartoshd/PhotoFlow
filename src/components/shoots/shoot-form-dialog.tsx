@@ -288,7 +288,7 @@ export function ShootFormDialog({
             </div>
 
             {/* Finances */}
-            <div className="space-y-3 rounded-lg border bg-zinc-50/70 p-3">
+            <div className="space-y-3 rounded-lg border bg-muted/40 p-3">
               <div className="grid grid-cols-3 gap-3">
                 <div className="space-y-1.5">
                   <Label htmlFor="shoot-price">{uk.shoots.finances.price}</Label>

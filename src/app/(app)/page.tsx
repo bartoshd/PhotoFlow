@@ -14,9 +14,9 @@ import {
 import { db } from "@/lib/db";
 import { uk } from "@/lib/i18n/uk";
 import { cn, formatDateTimeUk, formatDateUk, formatMoney } from "@/lib/utils";
-import { ShootStatusBadge } from "@/components/shared/status-badge";
+import { ShootStatusBadge, LeadStatusBadge } from "@/components/shared/status-badge";
 import { ExportCsvButton } from "@/components/shared/export-csv-button";
-import { Button } from "@/components/ui/button";
+import { DashboardQuickActions } from "@/components/dashboard/dashboard-quick-actions";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export const dynamic = "force-dynamic";
@@ -29,49 +29,69 @@ export default async function DashboardPage() {
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
 
-  const [monthShoots, monthExpenses, upcomingShoots, activeDeadlines, activeLeadsCount] =
-    await Promise.all([
-      db.shoot.findMany({
-        where: {
-          startTime: { gte: monthStart, lte: monthEnd },
-          status: { not: "CANCELLED" },
-        },
-        select: {
-          price: true,
-          currency: true,
-          crew: { select: { fee: true, currency: true } },
-        },
-      }),
-      db.expense.findMany({
-        where: {
-          date: { gte: monthStart, lte: monthEnd },
-        },
-        select: { amount: true, currency: true },
-      }),
-      db.shoot.findMany({
-        where: {
-          startTime: { gte: todayStart },
-          status: { not: "CANCELLED" },
-        },
-        include: { client: { select: { name: true, companyName: true } } },
-        orderBy: { startTime: "asc" },
-        take: 6,
-      }),
-      db.shoot.findMany({
-        where: {
-          deliveryDeadline: { not: null },
-          status: { in: ["PLANNED", "SHOT", "SELECTING", "EDITING"] },
-        },
-        include: { client: { select: { name: true } } },
-        orderBy: { deliveryDeadline: "asc" },
-        take: 8,
-      }),
-      db.lead.count({
-        where: {
-          status: { notIn: ["COMPLETED", "LOST"] },
-        },
-      }),
-    ]);
+  const [
+    monthShoots,
+    monthExpenses,
+    upcomingShoots,
+    activeDeadlines,
+    activeLeadsCount,
+    clients,
+    leadFollowUps,
+  ] = await Promise.all([
+    db.shoot.findMany({
+      where: {
+        startTime: { gte: monthStart, lte: monthEnd },
+        status: { not: "CANCELLED" },
+      },
+      select: {
+        price: true,
+        currency: true,
+        crew: { select: { fee: true, currency: true } },
+      },
+    }),
+    db.expense.findMany({
+      where: {
+        date: { gte: monthStart, lte: monthEnd },
+      },
+      select: { amount: true, currency: true },
+    }),
+    db.shoot.findMany({
+      where: {
+        startTime: { gte: todayStart },
+        status: { not: "CANCELLED" },
+      },
+      include: { client: { select: { name: true, companyName: true } } },
+      orderBy: { startTime: "asc" },
+      take: 6,
+    }),
+    db.shoot.findMany({
+      where: {
+        deliveryDeadline: { not: null },
+        status: { in: ["PLANNED", "SHOT", "SELECTING", "EDITING"] },
+      },
+      include: { client: { select: { name: true } } },
+      orderBy: { deliveryDeadline: "asc" },
+      take: 8,
+    }),
+    db.lead.count({
+      where: {
+        status: { notIn: ["COMPLETED", "LOST"] },
+      },
+    }),
+    db.client.findMany({
+      select: { id: true, name: true, companyName: true },
+      orderBy: { name: "asc" },
+    }),
+    db.lead.findMany({
+      where: {
+        nextActionAt: { not: null },
+        status: { notIn: ["COMPLETED", "LOST"] },
+      },
+      include: { client: { select: { name: true } } },
+      orderBy: { nextActionAt: "asc" },
+      take: 6,
+    }),
+  ]);
 
   const revenueByCurrency: Record<Currency, number> = { EUR: 0, UAH: 0, USD: 0 };
   const expensesByCurrency: Record<Currency, number> = { EUR: 0, UAH: 0, USD: 0 };
@@ -111,12 +131,7 @@ export default async function DashboardPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <ExportCsvButton scope="combined" label={uk.dashboard.exportCsv} />
-          <Button asChild size="sm" variant="outline">
-            <Link href="/leads">{uk.dashboard.newLead}</Link>
-          </Button>
-          <Button asChild size="sm">
-            <Link href="/shoots">{uk.dashboard.newShoot}</Link>
-          </Button>
+          <DashboardQuickActions clients={clients} />
         </div>
       </div>
 
@@ -165,7 +180,7 @@ export default async function DashboardPage() {
             <CardTitle className="text-sm font-medium text-muted-foreground">
               {uk.dashboard.netProfit}
             </CardTitle>
-            <Wallet className="h-4 w-4 text-zinc-700" />
+            <Wallet className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent className="space-y-1">
             {displayCurrencies.map((cur) => {
@@ -240,7 +255,7 @@ export default async function DashboardPage() {
                   <Link
                     key={shoot.id}
                     href={`/shoots/${shoot.id}`}
-                    className="flex flex-col gap-2 rounded-lg border p-3 transition-colors hover:bg-zinc-50 sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-col gap-2 rounded-lg border p-3 transition-colors hover:bg-muted/50 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -299,7 +314,7 @@ export default async function DashboardPage() {
                     <Link
                       key={shoot.id}
                       href={`/shoots/${shoot.id}`}
-                      className="flex items-center justify-between gap-3 rounded-lg border p-3 transition-colors hover:bg-zinc-50"
+                      className="flex items-center justify-between gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/50"
                     >
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
@@ -314,10 +329,10 @@ export default async function DashboardPage() {
                         className={cn(
                           "inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium",
                           isOverdue
-                            ? "bg-rose-100 text-rose-800"
+                            ? "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-200"
                             : isUrgent
-                              ? "bg-amber-100 text-amber-800"
-                              : "bg-zinc-100 text-zinc-700"
+                              ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
+                              : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
                         )}
                       >
                         {isOverdue ? (
@@ -337,6 +352,69 @@ export default async function DashboardPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Lead Next Actions / Follow-ups */}
+      {leadFollowUps.length > 0 ? (
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <CardTitle className="flex items-center gap-2 text-base font-semibold">
+              <KanbanSquare className="h-4 w-4 text-muted-foreground" />
+              <span>Фокус по лідах (Наступні кроки)</span>
+            </CardTitle>
+            <Link
+              href="/leads"
+              className="text-xs font-medium text-muted-foreground hover:text-foreground"
+            >
+              {uk.dashboard.viewAll}
+            </Link>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {leadFollowUps.map((lead) => {
+                const actionDate = lead.nextActionAt!;
+                const diffDays = Math.ceil(
+                  (new Date(actionDate).setHours(0, 0, 0, 0) - todayStart.getTime()) /
+                    (1000 * 60 * 60 * 24)
+                );
+                const isDueOrOverdue = diffDays <= 0;
+
+                return (
+                  <Link
+                    key={lead.id}
+                    href="/leads"
+                    className="flex items-center justify-between gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/50"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate font-medium">{lead.title}</span>
+                        <LeadStatusBadge status={lead.status} />
+                      </div>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {lead.client?.name ? `${lead.client.name} • ` : ""}
+                        {lead.nextActionNote ?? "Запланований контакт"}
+                      </p>
+                    </div>
+                    <span
+                      className={cn(
+                        "inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-medium",
+                        isDueOrOverdue
+                          ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
+                          : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                      )}
+                    >
+                      {diffDays < 0
+                        ? `Прострочено (${formatDateUk(actionDate)})`
+                        : diffDays === 0
+                          ? "Сьогодні"
+                          : formatDateUk(actionDate)}
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
     </div>
   );
 }

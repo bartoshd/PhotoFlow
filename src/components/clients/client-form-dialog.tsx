@@ -147,7 +147,7 @@ export function ClientFormDialog({
           </div>
 
           {type === "COMPANY" ? (
-            <div className="grid grid-cols-1 gap-4 rounded-lg border bg-zinc-50/70 p-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 rounded-lg border bg-muted/40 p-3 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="client-company">
                   {uk.clients.fields.companyName}

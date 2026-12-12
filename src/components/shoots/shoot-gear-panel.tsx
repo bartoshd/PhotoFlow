@@ -1,7 +1,15 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { CheckSquare, ListChecks, Plus, Settings2, Square, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckSquare,
+  ListChecks,
+  Plus,
+  Settings2,
+  Square,
+  Trash2,
+} from "lucide-react";
 import {
   addGearItemAction,
   applyGearPresetAction,
@@ -49,10 +57,12 @@ export function ShootGearPanel({
   shootId,
   items,
   presets,
+  conflictsByName = {},
 }: {
   shootId: string;
   items: ShootGearRow[];
   presets: GearPresetItem[];
+  conflictsByName?: Record<string, string[]>;
 }) {
   const [selectedPresetId, setSelectedPresetId] = useState<string>(
     presets[0]?.id ?? ""
@@ -200,7 +210,7 @@ export function ShootGearPanel({
                 <form
                   id="create-preset-form"
                   action={handleCreatePreset}
-                  className="space-y-3 rounded-lg border bg-zinc-50/70 p-3"
+                  className="space-y-3 rounded-lg border bg-muted/40 p-3"
                 >
                   <div className="space-y-1.5">
                     <Label htmlFor="preset-name" className="text-xs">
@@ -244,59 +254,78 @@ export function ShootGearPanel({
           <p className="text-sm text-muted-foreground">{uk.production.noGear}</p>
         ) : (
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {items.map((item) => (
-              <div
-                key={item.id}
-                className={cn(
-                  "flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm transition-colors",
-                  item.isChecked && "bg-zinc-50/80 text-muted-foreground"
-                )}
-              >
-                <button
-                  type="button"
-                  disabled={isPending}
-                  onClick={() =>
-                    startTransition(async () => {
-                      await toggleGearItemAction(
-                        item.id,
-                        !item.isChecked,
-                        shootId
-                      );
-                    })
-                  }
-                  className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-                >
-                  {item.isChecked ? (
-                    <CheckSquare className="h-4 w-4 shrink-0 text-emerald-600" />
-                  ) : (
-                    <Square className="h-4 w-4 shrink-0 text-zinc-400" />
+            {items.map((item) => {
+              const conflicts =
+                conflictsByName[item.name.trim().toLowerCase()] ?? [];
+              return (
+                <div
+                  key={item.id}
+                  className={cn(
+                    "flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm transition-colors",
+                    item.isChecked && "bg-muted/50 text-muted-foreground",
+                    conflicts.length > 0 &&
+                      "border-amber-300/80 dark:border-amber-700/70"
                   )}
-                  <span
-                    className={cn(
-                      "truncate",
-                      item.isChecked && "line-through"
-                    )}
-                  >
-                    {item.name}
-                  </span>
-                </button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive"
-                  disabled={isPending}
-                  onClick={() =>
-                    startTransition(async () => {
-                      await deleteGearItemAction(item.id, shootId);
-                    })
-                  }
-                  aria-label={uk.common.delete}
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            ))}
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={() =>
+                      startTransition(async () => {
+                        await toggleGearItemAction(
+                          item.id,
+                          !item.isChecked,
+                          shootId
+                        );
+                      })
+                    }
+                    className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                  >
+                    {item.isChecked ? (
+                      <CheckSquare className="h-4 w-4 shrink-0 text-emerald-600" />
+                    ) : (
+                      <Square className="h-4 w-4 shrink-0 text-zinc-400" />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <span
+                        className={cn(
+                          "block truncate",
+                          item.isChecked && "line-through"
+                        )}
+                      >
+                        {item.name}
+                      </span>
+                      {conflicts.length > 0 ? (
+                        <span
+                          className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-medium text-amber-700 dark:text-amber-300"
+                          title={`Також у зйомці: ${conflicts.join(", ")}`}
+                        >
+                          <AlertTriangle className="h-2.5 w-2.5 shrink-0" />
+                          <span className="truncate">
+                            Перетин: {conflicts.join(", ")}
+                          </span>
+                        </span>
+                      ) : null}
+                    </div>
+                  </button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive"
+                    disabled={isPending}
+                    onClick={() =>
+                      startTransition(async () => {
+                        await deleteGearItemAction(item.id, shootId);
+                      })
+                    }
+                    aria-label={uk.common.delete}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              );
+            })}
           </div>
         )}
 

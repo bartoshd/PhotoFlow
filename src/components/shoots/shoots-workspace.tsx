@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { Currency, ShootStatus } from "@prisma/client";
 import {
@@ -91,6 +91,17 @@ export function ShootsWorkspace({
   const [statusFilter, setStatusFilter] = useState<"ALL" | ShootStatus>("ALL");
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddStart, setQuickAddStart] = useState<string | undefined>();
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("new") === "1") {
+      setQuickAddOpen(true);
+      params.delete("new");
+      const next = params.toString();
+      window.history.replaceState(null, "", next ? `?${next}` : window.location.pathname);
+    }
+  }, []);
 
   const filteredShoots = useMemo(() => {
     if (statusFilter === "ALL") return shoots;
@@ -235,7 +246,7 @@ export function ShootsWorkspace({
 
           {/* Desktop Monthly Grid */}
           <div className="hidden overflow-hidden rounded-xl border bg-card md:block">
-            <div className="grid grid-cols-7 border-b bg-zinc-50/80">
+            <div className="grid grid-cols-7 border-b bg-muted/40">
               {WEEKDAYS_UK.map((day) => (
                 <div
                   key={day}
@@ -257,7 +268,7 @@ export function ShootsWorkspace({
                     key={key}
                     className={cn(
                       "group min-h-28 border-b border-r p-1.5 last:border-r-0",
-                      !inMonth && "bg-zinc-50/60 text-muted-foreground"
+                      !inMonth && "bg-muted/25 text-muted-foreground"
                     )}
                   >
                     <div className="mb-1 flex items-center justify-between">
@@ -268,14 +279,14 @@ export function ShootsWorkspace({
                           setQuickAddOpen(true);
                         }}
                         title="Додати зйомку на цей день"
-                        className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-zinc-200 hover:text-foreground group-hover:opacity-100"
+                        className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground group-hover:opacity-100"
                       >
                         <Plus className="h-3.5 w-3.5" />
                       </button>
                       <span
                         className={cn(
                           "flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium",
-                          isToday && "bg-zinc-900 text-white"
+                          isToday && "bg-primary text-primary-foreground"
                         )}
                       >
                         {date.getDate()}
@@ -287,20 +298,39 @@ export function ShootsWorkspace({
                           key={s.id}
                           href={`/shoots/${s.id}`}
                           className={cn(
-                            "block truncate rounded px-1.5 py-0.5 text-[11px] font-medium transition-opacity hover:opacity-80",
+                            "flex items-center gap-1 truncate rounded px-1.5 py-0.5 text-[11px] font-medium transition-opacity hover:opacity-80",
                             s.status === "CANCELLED"
-                              ? "bg-rose-100 text-rose-800 line-through"
+                              ? "bg-rose-100 text-rose-800 line-through dark:bg-rose-950/60 dark:text-rose-200"
                               : s.status === "DELIVERED"
-                                ? "bg-emerald-100 text-emerald-800"
-                                : "bg-sky-100 text-sky-900"
+                                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200"
+                                : "bg-sky-100 text-sky-900 dark:bg-sky-950/60 dark:text-sky-200"
                           )}
                           title={`${s.title} — ${s.clientName}`}
                         >
-                          {new Date(s.startTime).toLocaleTimeString("uk-UA", {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}{" "}
-                          {s.title}
+                          <span
+                            className={cn(
+                              "h-1.5 w-1.5 shrink-0 rounded-full",
+                              s.isFullyPaid
+                                ? "bg-emerald-500"
+                                : s.isDepositPaid
+                                  ? "bg-amber-500"
+                                  : "bg-zinc-400"
+                            )}
+                            title={
+                              s.isFullyPaid
+                                ? "Оплачено повністю"
+                                : s.isDepositPaid
+                                  ? "Внесено завдаток"
+                                  : "Без оплати"
+                            }
+                          />
+                          <span className="truncate">
+                            {new Date(s.startTime).toLocaleTimeString("uk-UA", {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}{" "}
+                            {s.title}
+                          </span>
                         </Link>
                       ))}
                     </div>
@@ -321,7 +351,7 @@ export function ShootsWorkspace({
             ) : (
               monthShoots.map((shoot) => (
                 <Link key={shoot.id} href={`/shoots/${shoot.id}`}>
-                  <Card className="transition-colors hover:bg-zinc-50">
+                  <Card className="transition-colors hover:bg-muted/50">
                     <CardContent className="space-y-2 p-4">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
@@ -360,7 +390,7 @@ export function ShootsWorkspace({
                 const netProfit = shoot.price - shoot.sameCurrencyExpenses;
                 return (
                   <Link key={shoot.id} href={`/shoots/${shoot.id}`}>
-                    <Card className="transition-colors hover:bg-zinc-50">
+                    <Card className="transition-colors hover:bg-muted/50">
                       <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                         <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
@@ -405,7 +435,9 @@ export function ShootsWorkspace({
                             <p
                               className={cn(
                                 "font-semibold",
-                                netProfit >= 0 ? "text-emerald-700" : "text-rose-600"
+                                netProfit >= 0
+                                  ? "text-emerald-700 dark:text-emerald-400"
+                                  : "text-rose-600 dark:text-rose-400"
                               )}
                             >
                               {formatMoney(netProfit, shoot.currency)}

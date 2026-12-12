@@ -155,7 +155,7 @@ export function ContractorFormDialog({
                   key={suggestion}
                   type="button"
                   onClick={() => setRoleValue(suggestion)}
-                  className="rounded-full border bg-zinc-50 px-2.5 py-0.5 text-xs text-zinc-700 hover:bg-zinc-100"
+                  className="rounded-full border bg-muted/50 px-2.5 py-0.5 text-xs text-foreground hover:bg-muted"
                 >
                   {suggestion}
                 </button>

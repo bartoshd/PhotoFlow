@@ -79,13 +79,19 @@ export function LeadFormDialog({
   clients,
   defaultStatus = "NEW",
   trigger,
+  controlledOpen,
+  onControlledOpenChange,
 }: {
   lead?: LeadItem;
   clients: SimpleClientOption[];
   defaultStatus?: LeadStatus;
-  trigger: React.ReactNode;
+  trigger?: React.ReactNode;
+  controlledOpen?: boolean;
+  onControlledOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = onControlledOpenChange ?? setInternalOpen;
   const [status, setStatus] = useState<LeadStatus>(lead?.status ?? defaultStatus);
   const [clientId, setClientId] = useState<string>(lead?.clientId ?? "__none__");
   const [currency, setCurrency] = useState<Currency>(lead?.currency ?? "EUR");
@@ -141,7 +147,7 @@ export function LeadFormDialog({
         }
       }}
     >
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      {trigger ? <DialogTrigger asChild>{trigger}</DialogTrigger> : null}
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>

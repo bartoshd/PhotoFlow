@@ -277,7 +277,7 @@ export default async function ClientDetailPage({
                 <Link
                   key={shoot.id}
                   href={`/shoots/${shoot.id}`}
-                  className="flex flex-col gap-2 rounded-lg border p-3 transition-colors hover:bg-zinc-50 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-2 rounded-lg border p-3 transition-colors hover:bg-muted/50 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">

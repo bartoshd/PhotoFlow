@@ -139,7 +139,7 @@ export function ShootReferencesPanel({
                 {ref.category ? (
                   <Badge
                     variant="secondary"
-                    className="absolute left-2 top-2 bg-white/90 text-[10px] shadow-xs"
+                    className="absolute left-2 top-2 bg-background/90 text-[10px] shadow-xs"
                   >
                     {ref.category}
                   </Badge>
@@ -197,7 +197,7 @@ export function ShootReferencesPanel({
         {/* Add Reference Form */}
         <form
           action={handleSubmit}
-          className="grid grid-cols-1 gap-3 rounded-lg border bg-zinc-50/70 p-3 sm:grid-cols-12 sm:items-end"
+          className="grid grid-cols-1 gap-3 rounded-lg border bg-muted/40 p-3 sm:grid-cols-12 sm:items-end"
         >
           <div className="space-y-1 sm:col-span-6">
             <Label htmlFor="ref-url" className="text-xs">

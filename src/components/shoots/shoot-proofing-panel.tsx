@@ -251,7 +251,7 @@ export function ShootProofingPanel({
 
         <form
           onSubmit={handleAddSingleUrl}
-          className="grid grid-cols-1 gap-2 rounded-lg border bg-zinc-50/70 p-3 sm:grid-cols-12 sm:items-end"
+          className="grid grid-cols-1 gap-2 rounded-lg border bg-muted/40 p-3 sm:grid-cols-12 sm:items-end"
         >
           <div className="space-y-1 sm:col-span-3">
             <Label htmlFor="proof-fname" className="text-xs">

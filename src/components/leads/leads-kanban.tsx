@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import type { Currency, LeadStatus } from "@prisma/client";
 import {
@@ -99,7 +99,48 @@ export function LeadsKanban({
   const [dragOverCol, setDragOverCol] = useState<LeadStatus | null>(null);
   const [mobileStage, setMobileStage] = useState<LeadStatus>("NEW");
   const [drawerLeadId, setDrawerLeadId] = useState<string | null>(null);
+  const [quickNewOpen, setQuickNewOpen] = useState(false);
   const [, startTransition] = useTransition();
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("new") === "1") {
+      setQuickNewOpen(true);
+      params.delete("new");
+      const next = params.toString();
+      window.history.replaceState(null, "", next ? `?${next}` : window.location.pathname);
+    }
+  }, []);
+
+  const pipelineMetrics = useMemo(() => {
+    const activeLeads = leads.filter((l) => ACTIVE_STAGES.has(l.status));
+    const wonLeads = leads.filter(
+      (l) => l.status === "BOOKED" || l.status === "COMPLETED"
+    );
+    const decidedOrActive = leads.length;
+    const conversionPct =
+      decidedOrActive > 0
+        ? Math.round((wonLeads.length / decidedOrActive) * 100)
+        : 0;
+
+    const sourceCounts = new Map<string, number>();
+    for (const l of leads) {
+      const key = l.source?.trim() || "Без джерела";
+      sourceCounts.set(key, (sourceCounts.get(key) ?? 0) + 1);
+    }
+    const topSources = Array.from(sourceCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4);
+
+    return {
+      activeCount: activeLeads.length,
+      wonCount: wonLeads.length,
+      conversionPct,
+      activeValue: summarizeCurrencyTotals(activeLeads),
+      topSources,
+    };
+  }, [leads]);
 
   const [prevInitial, setPrevInitial] = useState(initialLeads);
   if (initialLeads !== prevInitial) {
@@ -394,8 +435,68 @@ export function LeadsKanban({
               </Button>
             }
           />
+          <LeadFormDialog
+            clients={clients}
+            controlledOpen={quickNewOpen}
+            onControlledOpenChange={setQuickNewOpen}
+          />
         </div>
       </div>
+
+      {/* Pipeline Conversion & Sources Summary */}
+      {leads.length > 0 ? (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <Card>
+            <CardContent className="flex items-center justify-between p-3.5">
+              <div>
+                <p className="text-xs text-muted-foreground">В роботі / Конверсія</p>
+                <p className="mt-0.5 text-lg font-bold">
+                  {pipelineMetrics.activeCount}{" "}
+                  <span className="text-xs font-normal text-muted-foreground">
+                    активних · {pipelineMetrics.conversionPct}% у бронь
+                  </span>
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-3.5">
+              <p className="text-xs text-muted-foreground">Потенціал активної воронки</p>
+              <p className="mt-0.5 truncate font-mono text-lg font-bold">
+                {pipelineMetrics.activeValue || "0 €"}
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-3.5">
+              <p className="mb-1.5 text-xs text-muted-foreground">Топ джерела лідів</p>
+              <div className="flex flex-wrap gap-1.5">
+                {pipelineMetrics.topSources.map(([src, count]) => (
+                  <button
+                    key={src}
+                    type="button"
+                    onClick={() =>
+                      setSourceFilter((prev) =>
+                        prev === src || src === "Без джерела" ? "ALL" : src
+                      )
+                    }
+                    className={cn(
+                      "rounded-full border px-2 py-0.5 text-[11px] transition-colors",
+                      sourceFilter === src
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "bg-muted/40 hover:bg-muted"
+                    )}
+                  >
+                    {src}: {count}
+                  </button>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      ) : null}
 
       {/* Filters Bar */}
       <div className="flex flex-col gap-2.5 sm:flex-row">
