@@ -1491,3 +1491,40 @@ export async function runTelegramSchedulerTick(options?: {
     digestTimezone: timeZone,
   };
 }
+
+export async function notifyAlbumStudentConfirmed(params: {
+  projectId: string;
+  projectTitle: string;
+  studentName: string;
+  bookCaption: string;
+  coverFilename?: string | null;
+  individualPickedCount: number;
+  commonLikedCount: number;
+  parentName?: string | null;
+  parentComment?: string | null;
+}): Promise<void> {
+  const { configured, appUrl } = getTelegramConfig();
+  if (!configured) return;
+
+  const lines = [
+    `🎓 <b>Батьки підтвердили вибір для випускного альбому</b>`,
+    `🏫 <b>Клас:</b> ${escapeTelegramHtml(params.projectTitle)}`,
+    `🧒 <b>Учень:</b> ${escapeTelegramHtml(params.studentName)}`,
+    `📖 <b>Підпис у книгу:</b> ${escapeTelegramHtml(params.bookCaption)}`,
+    `🖼 <b>Обрано портретів:</b> ${params.individualPickedCount}${
+      params.coverFilename
+        ? ` (у віньєтку: <code>${escapeTelegramHtml(params.coverFilename)}</code>)`
+        : ""
+    }`,
+    `❤️ <b>Лайків спільних фото:</b> ${params.commonLikedCount}`,
+  ];
+  if (params.parentName) {
+    lines.push(`👤 <b>Батьки:</b> ${escapeTelegramHtml(params.parentName)}`);
+  }
+  if (params.parentComment) {
+    lines.push(`💬 <b>Коментар:</b> ${escapeTelegramHtml(params.parentComment)}`);
+  }
+  lines.push(`<a href="${appUrl}/albums/${params.projectId}">Відкрити проєкт альбому →</a>`);
+
+  await sendTelegramMessage(lines.join("\n"));
+}

@@ -46,6 +46,17 @@ enum QuoteStatus {
   EXPIRED
 }
 
+enum AlbumStudentStatus {
+  PENDING
+  IN_PROGRESS
+  CONFIRMED
+}
+
+enum AlbumPhotoKind {
+  INDIVIDUAL
+  COMMON
+}
+
 model Client {
   id             String     @id @default(cuid())
   type           ClientType @default(INDIVIDUAL)
@@ -71,6 +82,7 @@ model Client {
   activities     ClientActivity[]
   quotes         Quote[]
   briefs         ShootBrief[]
+  albumProjects  AlbumProject[]
 }
 
 model Lead {
@@ -156,6 +168,7 @@ model Shoot {
   references       ShootReference[]
   proofingImages   ProofingImage[]
   modelRelease     ModelRelease?
+  albumProjects    AlbumProject[]
 }
 
 model Contractor {
@@ -350,4 +363,83 @@ model Quote {
   clientComment  String?     @db.Text
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
+}
+
+model AlbumProject {
+  id                   String         @id @default(cuid())
+  classToken           String         @unique @default(uuid())
+  title                String
+  schoolName           String?
+  className            String?
+  shootId              String?
+  shoot                Shoot?         @relation(fields: [shootId], references: [id], onDelete: SetNull)
+  clientId             String?
+  client               Client?        @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  maxPortraitsPerChild Int            @default(4)
+  maxCommonLikes       Int            @default(15)
+  allowDownload        Boolean        @default(true)
+  commonDriveUrl       String?
+  deadline             DateTime?
+  notes                String?        @db.Text
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  students             AlbumStudent[]
+  photos               AlbumPhoto[]
+}
+
+model AlbumStudent {
+  id            String                 @id @default(cuid())
+  projectId     String
+  project       AlbumProject           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name          String
+  bookCaption   String?
+  pinCode       String
+  accessToken   String                 @unique @default(uuid())
+  parentName    String?
+  parentContact String?
+  parentComment String?                @db.Text
+  status        AlbumStudentStatus     @default(PENDING)
+  confirmedAt   DateTime?
+  sortOrder     Int                    @default(0)
+  createdAt     DateTime               @default(now())
+
+  photos        AlbumPhoto[]
+  choices       AlbumStudentChoice[]
+
+  @@index([projectId, sortOrder])
+}
+
+model AlbumPhoto {
+  id          String                 @id @default(cuid())
+  projectId   String
+  project     AlbumProject           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  studentId   String?
+  student     AlbumStudent?          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  kind        AlbumPhotoKind         @default(COMMON)
+  filename    String
+  previewUrl  String
+  downloadUrl String?
+  storageKey  String?
+  sortOrder   Int                    @default(0)
+  createdAt   DateTime               @default(now())
+
+  choices     AlbumStudentChoice[]
+
+  @@index([projectId, kind, sortOrder])
+  @@index([studentId, sortOrder])
+}
+
+model AlbumStudentChoice {
+  id        String       @id @default(cuid())
+  studentId String
+  student   AlbumStudent @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  photoId   String
+  photo     AlbumPhoto   @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  isLiked   Boolean      @default(false)
+  tags      String[]     @default([])
+  comment   String?
+  updatedAt DateTime     @updatedAt
+
+  @@unique([studentId, photoId])
 }

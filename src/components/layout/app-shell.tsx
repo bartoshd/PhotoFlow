@@ -7,6 +7,7 @@ import {
   Briefcase,
   CalendarDays,
   FileCheck2,
+  GraduationCap,
   KanbanSquare,
   LayoutDashboard,
   LogOut,
@@ -31,6 +32,7 @@ const DESKTOP_NAV_ITEMS = [
   { href: "/leads", label: uk.nav.leads, icon: KanbanSquare },
   { href: "/clients", label: uk.nav.clients, icon: Users },
   { href: "/shoots", label: uk.nav.shoots, icon: CalendarDays },
+  { href: "/albums", label: uk.nav.albums, icon: GraduationCap },
   { href: "/offers", label: "Пропозиції", icon: FileCheck2 },
   { href: "/finances", label: uk.nav.finances, icon: Wallet },
   { href: "/contractors", label: uk.nav.contractors, icon: Briefcase },
@@ -45,6 +47,7 @@ const MOBILE_PRIMARY_ITEMS = [
 ] as const;
 
 const MOBILE_MORE_ITEMS = [
+  { href: "/albums", label: uk.nav.albums, icon: GraduationCap },
   { href: "/offers", label: "Пропозиції", icon: FileCheck2 },
   { href: "/finances", label: uk.nav.finances, icon: Wallet },
   { href: "/contractors", label: uk.nav.contractors, icon: Briefcase },

@@ -430,6 +430,67 @@ export const publicBriefSchema = z.object({
   referencesText: optionalString,
 });
 
+export const albumTagSchema = z.enum(["COVER", "SPREAD", "RETOUCH", "PRINT"]);
+
+export const albumProjectInputSchema = z.object({
+  title: z.string().trim().min(1, "Назва проєкту / класу обов’язкова"),
+  schoolName: optionalString,
+  className: optionalString,
+  shootId: optionalString,
+  clientId: optionalString,
+  maxPortraitsPerChild: z.coerce.number().int().min(1).max(30).default(4),
+  maxCommonLikes: z.coerce.number().int().min(1).max(100).default(15),
+  allowDownload: z.boolean().default(true),
+  commonDriveUrl: optionalUrl,
+  deadline: optionalDate,
+  notes: optionalString,
+});
+
+export const albumStudentInputSchema = z.object({
+  projectId: z.string().trim().min(1),
+  name: z.string().trim().min(1, "Ім’я дитини обов’язкове"),
+  bookCaption: optionalString,
+  parentName: optionalString,
+  parentContact: optionalString,
+});
+
+export const albumPhotoInputSchema = z.object({
+  projectId: z.string().trim().min(1),
+  studentId: optionalString,
+  kind: z.enum(["INDIVIDUAL", "COMMON"]).default("COMMON"),
+  filename: z.string().trim().min(1, "Назва файлу обов’язкова"),
+  previewUrl: z
+    .string()
+    .trim()
+    .min(1)
+    .refine(
+      (v) =>
+        v.startsWith("http://") ||
+        v.startsWith("https://") ||
+        (v.startsWith("data:image/") && v.length <= 700_000),
+      { message: "Некоректне прев’ю зображення" }
+    ),
+  downloadUrl: optionalUrl,
+  storageKey: optionalString,
+  sortOrder: z.coerce.number().int().default(0),
+});
+
+export const albumChoiceInputSchema = z.object({
+  studentToken: z.string().uuid(),
+  photoId: z.string().trim().min(1),
+  isLiked: z.boolean().optional(),
+  tags: z.array(albumTagSchema).optional(),
+  comment: optionalString,
+});
+
+export const albumStudentConfirmSchema = z.object({
+  studentToken: z.string().uuid(),
+  bookCaption: z.string().trim().min(1, "Перевірте або вкажіть ПІБ дитини для книги"),
+  parentName: optionalString,
+  parentContact: optionalString,
+  parentComment: optionalString,
+});
+
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
   | { ok: false; error: string };

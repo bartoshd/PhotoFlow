@@ -8,6 +8,7 @@ export const uk = {
     leads: "Ліди",
     clients: "Клієнти",
     shoots: "Зйомки",
+    albums: "Випускні",
     finances: "Фінанси",
     contractors: "Команда",
     gear: "Техніка",
@@ -127,6 +128,7 @@ export const uk = {
       Reportage: "Репортаж",
       Business: "Бізнес / бренд",
       Family: "Сімейна",
+      Graduation: "Випускні альбоми",
       Other: "Інше",
     },
     finances: {

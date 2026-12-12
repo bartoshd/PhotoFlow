@@ -4,18 +4,24 @@ import { z } from "zod";
 import { createR2PresignedUpload, isR2Configured } from "@/lib/r2";
 import { isAuthenticatedAdmin } from "@/lib/server-auth";
 
-const reqSchema = z.object({
-  shootId: z.string().trim().min(1),
-  files: z
-    .array(
-      z.object({
-        filename: z.string().trim().min(1),
-        contentType: z.string().trim().default("image/jpeg"),
-      })
-    )
-    .min(1)
-    .max(60),
-});
+const reqSchema = z
+  .object({
+    shootId: z.string().trim().min(1).optional(),
+    targetId: z.string().trim().min(1).optional(),
+    folderPrefix: z.enum(["shoots", "albums"]).default("shoots"),
+    files: z
+      .array(
+        z.object({
+          filename: z.string().trim().min(1),
+          contentType: z.string().trim().default("image/jpeg"),
+        })
+      )
+      .min(1)
+      .max(60),
+  })
+  .refine((v) => Boolean(v.shootId || v.targetId), {
+    message: "shootId or targetId is required",
+  });
 
 export async function GET() {
   const isAuth = await isAuthenticatedAdmin();
@@ -47,11 +53,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
   }
 
+  const entityId = parsed.data.targetId || parsed.data.shootId || "misc";
+  const safeEntityId = entityId.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64);
+
   const uploads = await Promise.all(
     parsed.data.files.map(async (f) => {
       const safeName = f.filename.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80);
       const id = crypto.randomBytes(6).toString("hex");
-      const key = `shoots/${parsed.data.shootId}/${id}-${safeName}`;
+      const key = `${parsed.data.folderPrefix}/${safeEntityId}/${id}-${safeName}`;
       const signed = await createR2PresignedUpload({
         key,
         contentType: f.contentType,

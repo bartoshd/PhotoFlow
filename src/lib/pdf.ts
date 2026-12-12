@@ -37,6 +37,7 @@ const SHOOT_TYPE_DE: Record<string, string> = {
   Reportage: "Event- & Reportagefotografie",
   Business: "Business- & Markenfotografie",
   Family: "Familienfotografie",
+  Graduation: "Abschlussalbum / Schulfotografie",
   Other: "Fotoproduktion",
 };
 

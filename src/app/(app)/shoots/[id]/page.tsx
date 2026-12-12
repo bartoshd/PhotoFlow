@@ -23,6 +23,7 @@ import { ShootFormDialog } from "@/components/shoots/shoot-form-dialog";
 import { ShootGearPanel } from "@/components/shoots/shoot-gear-panel";
 import { ShootProofingPanel } from "@/components/shoots/shoot-proofing-panel";
 import { ShootReferencesPanel } from "@/components/shoots/shoot-references-panel";
+import { ShootAlbumCard } from "@/components/shoots/shoot-album-card";
 import { ShootStatusStepper } from "@/components/shoots/shoot-status-stepper";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -53,6 +54,12 @@ export default async function ShootDetailPage({
         references: { orderBy: { id: "asc" } },
         proofingImages: { orderBy: [{ sortOrder: "asc" }, { id: "asc" }] },
         modelRelease: true,
+        albumProjects: {
+          orderBy: { createdAt: "desc" },
+          include: {
+            students: { select: { status: true } },
+          },
+        },
       },
     }),
     db.client.findMany({
@@ -203,6 +210,24 @@ export default async function ShootDetailPage({
           </div>
         </CardContent>
       </Card>
+
+      {/* Graduation Album Engine Link */}
+      {shoot.shootType === "Graduation" || shoot.albumProjects.length > 0 ? (
+        <ShootAlbumCard
+          shootId={shoot.id}
+          shootTitle={shoot.title}
+          clientId={shoot.clientId}
+          clientName={shoot.client.companyName || shoot.client.name}
+          albums={shoot.albumProjects.map((a) => ({
+            id: a.id,
+            title: a.title,
+            classToken: a.classToken,
+            studentsTotal: a.students.length,
+            studentsConfirmed: a.students.filter((s) => s.status === "CONFIRMED")
+              .length,
+          }))}
+        />
+      ) : null}
 
       {/* Tabbed Sections */}
       <ShootDetailTabs
