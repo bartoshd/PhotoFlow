@@ -3,7 +3,6 @@
 import { useState } from "react";
 import {
   Calendar,
-  Camera,
   CheckCircle2,
   Globe,
   MapPin,
@@ -41,6 +40,7 @@ const BRIEF_COPY: Record<
     emailLabel: string;
     phoneLabel: string;
     instagramLabel: string;
+    facebookLabel: string;
     telegramLabel: string;
     shootTypeLabel: string;
     desiredDateLabel: string;
@@ -74,6 +74,7 @@ const BRIEF_COPY: Record<
     emailLabel: "Email",
     phoneLabel: "Телефон / WhatsApp",
     instagramLabel: "Instagram",
+    facebookLabel: "Facebook",
     telegramLabel: "Telegram",
     shootTypeLabel: "Формат зйомки",
     desiredDateLabel: "Бажана дата",
@@ -93,7 +94,7 @@ const BRIEF_COPY: Record<
       "Ваша заявка вже передана фотографу. Я перегляну деталі та зв’яжуся з вами найближчим часом.",
     submitAnother: "Заповнити ще один бріф",
     contactRequiredError:
-      "Вкажіть хоча б один контакт (Email, телефон, Instagram або Telegram).",
+      "Вкажіть хоча б один контакт (Email, телефон, Instagram, Facebook або Telegram).",
     shootTypes: [
       { value: "Portrait", label: "Портрет / Особистий бренд" },
       { value: "Wedding", label: "Весілля / Love Story" },
@@ -116,6 +117,7 @@ const BRIEF_COPY: Record<
     emailLabel: "E-Mail",
     phoneLabel: "Telefon / WhatsApp",
     instagramLabel: "Instagram",
+    facebookLabel: "Facebook",
     telegramLabel: "Telegram",
     shootTypeLabel: "Art des Shootings",
     desiredDateLabel: "Wunschdatum",
@@ -135,7 +137,7 @@ const BRIEF_COPY: Record<
       "Ihre Anfrage ist eingegangen. Ich schaue mir alle Details an und melde mich in Kürze bei Ihnen.",
     submitAnother: "Weiteres Briefing ausfüllen",
     contactRequiredError:
-      "Bitte geben Sie mindestens eine Kontaktmöglichkeit an (E-Mail, Telefon, Instagram oder Telegram).",
+      "Bitte geben Sie mindestens eine Kontaktmöglichkeit an (E-Mail, Telefon, Instagram, Facebook oder Telegram).",
     shootTypes: [
       { value: "Portrait", label: "Portrait / Personal Branding" },
       { value: "Wedding", label: "Hochzeit / Couple" },
@@ -158,6 +160,7 @@ const BRIEF_COPY: Record<
     emailLabel: "Email",
     phoneLabel: "Phone / WhatsApp",
     instagramLabel: "Instagram",
+    facebookLabel: "Facebook",
     telegramLabel: "Telegram",
     shootTypeLabel: "Shoot Type",
     desiredDateLabel: "Preferred Date",
@@ -177,7 +180,7 @@ const BRIEF_COPY: Record<
       "Your inquiry is now in my workflow. I’ll review your vision and get back to you shortly.",
     submitAnother: "Submit another brief",
     contactRequiredError:
-      "Please share at least one contact method (Email, Phone, Instagram, or Telegram).",
+      "Please share at least one contact method (Email, Phone, Instagram, Facebook, or Telegram).",
     shootTypes: [
       { value: "Portrait", label: "Portrait / Personal Brand" },
       { value: "Wedding", label: "Wedding / Couple" },
@@ -205,6 +208,7 @@ export function PublicBriefForm({
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [instagram, setInstagram] = useState("");
+  const [facebook, setFacebook] = useState("");
   const [telegram, setTelegram] = useState("");
   const [shootType, setShootType] = useState("Portrait");
   const [desiredDate, setDesiredDate] = useState("");
@@ -226,6 +230,7 @@ export function PublicBriefForm({
       !email.trim() &&
       !phone.trim() &&
       !instagram.trim() &&
+      !facebook.trim() &&
       !telegram.trim()
     ) {
       setError(t.contactRequiredError);
@@ -243,6 +248,7 @@ export function PublicBriefForm({
           email,
           phone,
           instagram,
+          facebook,
           telegram,
           shootType,
           desiredDate,
@@ -271,6 +277,7 @@ export function PublicBriefForm({
     setEmail("");
     setPhone("");
     setInstagram("");
+    setFacebook("");
     setTelegram("");
     setDesiredDate("");
     setLocation("");
@@ -280,32 +287,45 @@ export function PublicBriefForm({
     setError(null);
   }
 
+  const effectiveBrandColor =
+    studio.brandColor && studio.brandColor !== "#18181b"
+      ? studio.brandColor
+      : "#FF6600";
+
   return (
     <div className="mx-auto max-w-2xl space-y-6 px-4 py-8">
       {/* Studio Brand + Language Switcher */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-3">
           {studio.logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
             <img
               src={studio.logoUrl}
               alt={studio.businessName}
-              className="h-9 max-w-[140px] rounded-lg object-contain"
+              className="h-9 max-w-[160px] object-contain"
             />
           ) : (
-            <div
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-white"
-              style={{ backgroundColor: studio.brandColor || "#18181b" }}
-            >
-              <Camera className="h-5 w-5" />
+            <div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/brand/bartosh-logo_light-bg.svg"
+                alt="BARTOSH photography"
+                className="h-8 w-auto dark:hidden"
+              />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/brand/bartosh-logo_dark-bg.svg"
+                alt="BARTOSH photography"
+                className="hidden h-8 w-auto dark:block"
+              />
+              <p className="mt-0.5 text-[9px] font-medium uppercase tracking-[0.28em] text-muted-foreground">
+                {t.badge}
+              </p>
             </div>
           )}
-          <div>
-            <p className="text-sm font-semibold">{studio.businessName}</p>
-            <p className="text-xs text-muted-foreground">{t.badge}</p>
-          </div>
         </div>
 
-        <div className="flex items-center gap-1 self-start rounded-lg border bg-card p-1 sm:self-auto">
+        <div className="flex items-center gap-1 self-start border bg-card p-1 sm:self-auto">
           <Globe className="ml-1.5 h-3.5 w-3.5 text-muted-foreground" />
           {(
             [
@@ -319,14 +339,14 @@ export function PublicBriefForm({
               type="button"
               onClick={() => setLang(code)}
               className={cn(
-                "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                "px-2.5 py-1 text-xs font-medium transition-colors",
                 lang === code
-                  ? "text-white shadow-xs"
+                  ? "text-[#1F1A17]"
                   : "text-muted-foreground hover:text-foreground"
               )}
               style={
                 lang === code
-                  ? { backgroundColor: studio.brandColor || "#18181b" }
+                  ? { backgroundColor: effectiveBrandColor }
                   : undefined
               }
             >
@@ -411,6 +431,15 @@ export function PublicBriefForm({
                     />
                   </div>
                   <div className="space-y-1.5">
+                    <Label htmlFor="brief-fb">{t.facebookLabel}</Label>
+                    <Input
+                      id="brief-fb"
+                      value={facebook}
+                      onChange={(e) => setFacebook(e.target.value)}
+                      placeholder="https://facebook.com/username"
+                    />
+                  </div>
+                  <div className="space-y-1.5 sm:col-span-2">
                     <Label htmlFor="brief-tg">{t.telegramLabel}</Label>
                     <Input
                       id="brief-tg"
@@ -518,8 +547,8 @@ export function PublicBriefForm({
               <Button
                 type="submit"
                 size="lg"
-                className="w-full gap-2 text-white"
-                style={{ backgroundColor: studio.brandColor || "#18181b" }}
+                className="w-full gap-2 font-medium text-[#1F1A17]"
+                style={{ backgroundColor: effectiveBrandColor }}
                 disabled={submitting}
               >
                 <Send className="h-4 w-4" />

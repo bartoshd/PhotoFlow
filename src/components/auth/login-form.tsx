@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { Camera, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import { loginAction, type LoginActionState } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,13 +15,27 @@ export function LoginForm({ nextPath }: { nextPath?: string }) {
   const [state, formAction, isPending] = useActionState(loginAction, initialState);
 
   return (
-    <Card className="w-full max-w-md shadow-lg border-zinc-200/80">
-      <CardHeader className="space-y-3 text-center">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-zinc-900 text-white shadow-sm">
-          <Camera className="h-6 w-6" />
+    <Card className="w-full max-w-md border shadow-none">
+      <CardHeader className="space-y-4 text-center">
+        <div className="mx-auto flex flex-col items-center gap-1.5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/brand/bartosh-logo_light-bg.svg"
+            alt="BARTOSH photography"
+            className="h-10 w-auto dark:hidden"
+          />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/brand/bartosh-logo_dark-bg.svg"
+            alt="BARTOSH photography"
+            className="hidden h-10 w-auto dark:block"
+          />
+          <span className="text-[10px] font-medium uppercase tracking-[0.32em] text-muted-foreground">
+            Die Kunst echter Momente
+          </span>
         </div>
         <div className="space-y-1">
-          <CardTitle className="text-2xl font-semibold tracking-tight">
+          <CardTitle className="text-xl font-light tracking-tight">
             {uk.auth.title}
           </CardTitle>
           <CardDescription>{uk.auth.subtitle}</CardDescription>

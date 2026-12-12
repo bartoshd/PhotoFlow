@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import {
   Briefcase,
   CalendarDays,
-  Camera,
   FileCheck2,
   KanbanSquare,
   LayoutDashboard,
@@ -85,18 +84,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen bg-background text-foreground">
       {/* Desktop Sidebar */}
       <aside className="hidden md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-64 md:flex-col md:border-r md:bg-card">
-        <div className="flex h-16 items-center gap-3 border-b px-5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <Camera className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <p className="truncate text-base font-semibold tracking-tight">
-              {uk.app.name}
+        <div className="flex h-16 items-center border-b px-5">
+          <Link href="/" className="min-w-0 space-y-0.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/brand/bartosh-logo_light-bg.svg"
+              alt="BARTOSH photography"
+              className="h-7 w-auto dark:hidden"
+            />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/brand/bartosh-logo_dark-bg.svg"
+              alt="BARTOSH photography"
+              className="hidden h-7 w-auto dark:block"
+            />
+            <p className="truncate text-[9px] font-medium uppercase tracking-[0.28em] text-muted-foreground">
+              Bonn · Köln · CRM
             </p>
-            <p className="truncate text-xs text-muted-foreground">
-              {uk.app.tagline}
-            </p>
-          </div>
+          </Link>
         </div>
 
         <div className="px-3 pt-3">
@@ -162,13 +167,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Mobile Top Header */}
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b bg-card/95 px-4 backdrop-blur md:hidden">
-        <Link href="/" className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <Camera className="h-4 w-4" />
-          </div>
-          <span className="text-base font-semibold tracking-tight">
-            {uk.app.name}
-          </span>
+        <Link href="/" className="flex items-center">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/brand/bartosh-compact_light-bg.svg"
+            alt="BARTOSH"
+            className="h-6 w-auto dark:hidden"
+          />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/brand/bartosh-compact_dark-bg.svg"
+            alt="BARTOSH"
+            className="hidden h-6 w-auto dark:block"
+          />
         </Link>
         <div className="flex items-center gap-1">
           <Button

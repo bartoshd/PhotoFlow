@@ -151,6 +151,11 @@ export function LeadDrawer({
                 {lead.brief.moodNotes}
               </p>
             ) : null}
+            {lead.brief.facebook ? (
+              <p className="text-muted-foreground">
+                Facebook: {lead.brief.facebook}
+              </p>
+            ) : null}
             {lead.brief.referencesText ? (
               <p className="whitespace-pre-wrap break-all text-sky-700 dark:text-sky-300">
                 Референси: {lead.brief.referencesText}

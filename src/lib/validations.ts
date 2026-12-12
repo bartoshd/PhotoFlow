@@ -302,7 +302,7 @@ export const studioSettingsSchema = z.object({
     .string()
     .trim()
     .regex(/^#[0-9a-fA-F]{6}$/, "Колір бренду має бути у форматі #RRGGBB")
-    .default("#18181b"),
+    .default("#FF6600"),
   monthlyGoal: optionalDecimal,
   monthlyGoalCurrency: currencySchema.default("EUR"),
 });
@@ -407,6 +407,7 @@ export const publicBriefSchema = z.object({
   email: optionalEmail,
   phone: optionalString,
   instagram: optionalString,
+  facebook: optionalString,
   telegram: optionalString,
   shootType: optionalString,
   desiredDate: optionalDate,

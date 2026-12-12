@@ -267,7 +267,7 @@ model StudioSettings {
   googleSheetsSyncSecret   String?
   googleSheetsLastSyncAt   DateTime?
   logoUrl                  String?  @db.Text
-  brandColor               String   @default("#18181b")
+  brandColor               String   @default("#FF6600")
   monthlyGoal              Decimal? @db.Decimal(10, 2)
   monthlyGoalCurrency      Currency @default(EUR)
   updatedAt                DateTime @updatedAt
@@ -280,6 +280,7 @@ model ShootBrief {
   email          String?
   phone          String?
   instagram      String?
+  facebook       String?
   telegram       String?
   shootType      String?
   desiredDate    DateTime?

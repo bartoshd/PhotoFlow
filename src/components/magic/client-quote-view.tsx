@@ -119,16 +119,37 @@ export function ClientQuoteView({
     <div className="mx-auto max-w-2xl space-y-5 px-4 py-8">
       <div className="text-center space-y-2">
         {studio.logoUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={studio.logoUrl}
             alt={studio.businessName}
             className="mx-auto mb-2 h-12 max-w-[180px] object-contain"
           />
-        ) : null}
+        ) : (
+          <div className="mb-2 flex justify-center">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/brand/bartosh-logo_light-bg.svg"
+              alt="BARTOSH photography"
+              className="h-9 w-auto dark:hidden"
+            />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/brand/bartosh-logo_dark-bg.svg"
+              alt="BARTOSH photography"
+              className="hidden h-9 w-auto dark:block"
+            />
+          </div>
+        )}
         <Badge
           variant="secondary"
-          className="gap-1.5 px-3 py-1 text-xs text-white"
-          style={{ backgroundColor: studio.brandColor || "#18181b" }}
+          className="gap-1.5 px-3 py-1 text-xs font-medium text-[#1F1A17]"
+          style={{
+            backgroundColor:
+              studio.brandColor && studio.brandColor !== "#18181b"
+                ? studio.brandColor
+                : "#FF6600",
+          }}
         >
           <Sparkles className="h-3.5 w-3.5" />
           <span>{studio.businessName}</span>

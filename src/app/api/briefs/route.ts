@@ -48,15 +48,20 @@ export async function POST(request: NextRequest) {
   const normalizedIg = d.instagram
     ? d.instagram.replace(/^@/, "").trim()
     : null;
+  const normalizedFb = d.facebook?.trim() || null;
   const normalizedTg = d.telegram
     ? d.telegram.startsWith("@")
       ? d.telegram.trim()
       : `@${d.telegram.trim()}`
     : null;
 
-  const avatarUrl = normalizedIg
-    ? await resolveClientAvatarUrl({ instagram: normalizedIg })
-    : null;
+  const avatarUrl =
+    normalizedIg || normalizedFb
+      ? await resolveClientAvatarUrl({
+          instagram: normalizedIg,
+          facebook: normalizedFb,
+        })
+      : null;
 
   const langCode = d.language.toUpperCase();
   const budgetParsed = extractEstimatedBudget(d.budget);
@@ -66,6 +71,7 @@ export async function POST(request: NextRequest) {
     d.shootType ? `Тип зйомки: ${d.shootType}` : null,
     d.location ? `Локація: ${d.location}` : null,
     d.budget ? `Бюджет: ${d.budget}` : null,
+    normalizedFb ? `Facebook: ${normalizedFb}` : null,
     d.moodNotes ? `Ідея та побажання:\n${d.moodNotes}` : null,
     d.referencesText ? `Референси:\n${d.referencesText}` : null,
   ].filter(Boolean);
@@ -82,6 +88,9 @@ export async function POST(request: NextRequest) {
           ...(d.phone ? [{ phone: d.phone }] : []),
           ...(normalizedIg
             ? [{ instagram: { equals: normalizedIg, mode: "insensitive" as const } }]
+            : []),
+          ...(normalizedFb
+            ? [{ facebook: { equals: normalizedFb, mode: "insensitive" as const } }]
             : []),
           ...(normalizedTg
             ? [{ telegram: { equals: normalizedTg, mode: "insensitive" as const } }]
@@ -101,6 +110,7 @@ export async function POST(request: NextRequest) {
           ...(d.email ? { email: d.email } : {}),
           ...(d.phone ? { phone: d.phone, whatsapp: d.phone } : {}),
           ...(normalizedIg ? { instagram: normalizedIg } : {}),
+          ...(normalizedFb ? { facebook: normalizedFb } : {}),
           ...(normalizedTg ? { telegram: normalizedTg } : {}),
           ...(!existingClient.language ? { language: langCode } : {}),
           ...(!existingClient.avatarUrl && avatarUrl ? { avatarUrl } : {}),
@@ -115,6 +125,7 @@ export async function POST(request: NextRequest) {
           phone: d.phone,
           whatsapp: d.phone,
           instagram: normalizedIg,
+          facebook: normalizedFb,
           telegram: normalizedTg,
           language: langCode,
           avatarUrl,
@@ -145,6 +156,7 @@ export async function POST(request: NextRequest) {
         email: d.email,
         phone: d.phone,
         instagram: normalizedIg,
+        facebook: normalizedFb,
         telegram: normalizedTg,
         shootType: d.shootType,
         desiredDate: d.desiredDate,
@@ -177,6 +189,7 @@ export async function POST(request: NextRequest) {
     desiredDate: d.desiredDate,
     location: d.location,
     budget: d.budget,
+    facebook: normalizedFb,
   });
 
   revalidatePath("/leads");

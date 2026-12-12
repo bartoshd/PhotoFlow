@@ -25,9 +25,9 @@ export default async function PublicBriefPage({
       <PublicBriefForm
         initialLang={normalized}
         studio={{
-          businessName: settings?.businessName ?? "PhotoFlow Studio",
+          businessName: settings?.businessName ?? "BARTOSH Photography",
           logoUrl: settings?.logoUrl ?? null,
-          brandColor: settings?.brandColor ?? "#18181b",
+          brandColor: settings?.brandColor ?? "#FF6600",
         }}
       />
     </main>

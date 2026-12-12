@@ -2,12 +2,12 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "PhotoFlow — CRM та планувальник фотографа",
+  title: "BARTOSH Photography — PhotoFlow CRM",
   description:
-    "Персональна CRM-система, календар зйомок та фінансовий облік для фотографа",
+    "Персональна CRM-система, календар зйомок та фінансовий облік для BARTOSH Photography",
   appleWebApp: {
     capable: true,
-    title: "PhotoFlow",
+    title: "BARTOSH CRM",
     statusBarStyle: "default",
   },
 };
@@ -17,7 +17,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   viewportFit: "cover",
-  themeColor: "#18181b",
+  themeColor: "#FAF8F5",
 };
 
 export default function RootLayout({

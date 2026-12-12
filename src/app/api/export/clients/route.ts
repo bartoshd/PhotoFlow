@@ -27,6 +27,7 @@ export async function GET(request: NextRequest) {
         phone: "+380671234567",
         telegram: "@olena_k",
         instagram: "@olena.photo",
+        facebook: "https://facebook.com/olena.photo",
         notes: "Портретна зйомка у вихідні",
       },
       {
@@ -38,6 +39,7 @@ export async function GET(request: NextRequest) {
         phone: "+491701234567",
         telegram: "@mbondar",
         instagram: "@studiobrand",
+        facebook: null,
         notes: "B2B клієнт, потрібен рахунок-фактура",
       },
     ];
@@ -91,6 +93,9 @@ export async function GET(request: NextRequest) {
       phone: c.phone,
       telegram: c.telegram,
       instagram: c.instagram,
+      facebook: c.facebook,
+      language: c.language,
+      tags: c.tags,
       notes: c.notes,
       shootsCount: c.shoots.length,
       ltvSummary,

@@ -2,7 +2,6 @@ import { notFound } from "next/navigation";
 import {
   AtSign,
   Calendar,
-  Camera,
   Clock,
   ExternalLink,
   MapPin,
@@ -82,32 +81,39 @@ export default async function CrewMagicLinkPage({
     (m) => m.id !== assignment.id
   );
   const personalCallTime = assignment.callTime ?? assignment.shoot.startTime;
-  const brandColor = settings?.brandColor || "#18181b";
-  const brandName = settings?.businessName || uk.app.name;
+  const brandName = settings?.businessName || "BARTOSH Photography";
 
   return (
     <main className="min-h-screen bg-background px-4 py-8 text-foreground">
       <div className="mx-auto max-w-2xl space-y-5">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-3">
             {settings?.logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={settings.logoUrl}
                 alt={brandName}
-                className="h-9 max-w-[120px] rounded-lg object-contain"
+                className="h-9 max-w-[140px] object-contain"
               />
             ) : (
-              <div
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-white"
-                style={{ backgroundColor: brandColor }}
-              >
-                <Camera className="h-5 w-5" />
+              <div>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/brand/bartosh-logo_light-bg.svg"
+                  alt="BARTOSH photography"
+                  className="h-7 w-auto dark:hidden"
+                />
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/brand/bartosh-logo_dark-bg.svg"
+                  alt="BARTOSH photography"
+                  className="hidden h-7 w-auto dark:block"
+                />
               </div>
             )}
-            <div>
-              <p className="text-sm font-semibold">{brandName} — Call Sheet</p>
-              <p className="text-xs text-muted-foreground">
-                Картка учасника команди
+            <div className="border-l pl-3">
+              <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
+                Call Sheet
               </p>
             </div>
           </div>
@@ -263,6 +269,21 @@ export default async function CrewMagicLinkPage({
                             <AtSign className="h-3 w-3" />
                             {member.contractor.instagram}
                           </span>
+                        ) : null}
+                        {member.contractor.facebook ? (
+                          <a
+                            href={
+                              member.contractor.facebook.startsWith("http")
+                                ? member.contractor.facebook
+                                : `https://www.facebook.com/${member.contractor.facebook.replace(/^@/, "")}`
+                            }
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 hover:text-foreground hover:underline"
+                          >
+                            <ExternalLink className="h-3 w-3" />
+                            Facebook
+                          </a>
                         ) : null}
                       </div>
                     </div>

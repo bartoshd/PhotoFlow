@@ -97,8 +97,9 @@ export interface InvoicePdfInput {
 }
 
 function hexToPdfRgb(hex?: string | null) {
-  if (!hex || !/^#[0-9a-fA-F]{6}$/.test(hex)) {
-    return rgb(0.09, 0.09, 0.11);
+  if (!hex || hex === "#18181b" || !/^#[0-9a-fA-F]{6}$/.test(hex)) {
+    // BrandBook art-orange (#FF6600)
+    return rgb(1, 0.4, 0);
   }
   const r = parseInt(hex.slice(1, 3), 16) / 255;
   const g = parseInt(hex.slice(3, 5), 16) / 255;
@@ -117,52 +118,69 @@ export async function generateInvoicePdf(
 
   const page = pdfDoc.addPage([595.28, 841.89]); // A4
   const { height } = page.getSize();
-  const dark = rgb(0.09, 0.09, 0.11);
+  // BrandBook ink (#1F1A17), ink-muted (#6B625B), line (#E6E0D9)
+  const dark = rgb(0.122, 0.102, 0.09);
   const accent = hexToPdfRgb(input.studio.brandColor);
-  const muted = rgb(0.42, 0.44, 0.49);
-  const line = rgb(0.86, 0.87, 0.89);
+  const muted = rgb(0.42, 0.384, 0.357);
+  const line = rgb(0.902, 0.878, 0.851);
 
   // Top brand accent strip
   page.drawRectangle({
     x: 0,
-    y: height - 8,
+    y: height - 6,
     width: 595.28,
-    height: 8,
+    height: 6,
     color: accent,
   });
 
-  let y = height - 56;
+  let y = height - 52;
 
-  // Optional embedded logo (PNG/JPEG data URL)
-  if (input.studio.logoUrl?.startsWith("data:image/")) {
-    try {
+  // Embedded logo (custom DataURL or default BARTOSH Photography PNG)
+  try {
+    let logoBytes: Buffer | null = null;
+    let isPng = true;
+
+    if (input.studio.logoUrl?.startsWith("data:image/")) {
       const [meta, b64] = input.studio.logoUrl.split(",");
       if (b64) {
-        const bytes = Buffer.from(b64, "base64");
-        const img = meta.includes("png")
-          ? await pdfDoc.embedPng(bytes)
-          : await pdfDoc.embedJpg(bytes);
-        const scaled = img.scaleToFit(90, 42);
-        page.drawImage(img, {
-          x: 50,
-          y: y - scaled.height + 16,
-          width: scaled.width,
-          height: scaled.height,
-        });
-        y -= Math.max(24, scaled.height + 4);
+        logoBytes = Buffer.from(b64, "base64");
+        isPng = meta.includes("png");
       }
-    } catch {
-      // ignore invalid or unsupported image format
+    } else {
+      const fallbackPath = path.join(
+        process.cwd(),
+        "public",
+        "brand",
+        "bartosh-logo_light-bg.png"
+      );
+      logoBytes = Buffer.from(await readFile(fallbackPath));
+      isPng = true;
     }
+
+    if (logoBytes) {
+      const img = isPng
+        ? await pdfDoc.embedPng(logoBytes)
+        : await pdfDoc.embedJpg(logoBytes);
+      const scaled = img.scaleToFit(140, 38);
+      page.drawImage(img, {
+        x: 50,
+        y: y - scaled.height + 16,
+        width: scaled.width,
+        height: scaled.height,
+      });
+      y -= Math.max(26, scaled.height + 8);
+    }
+  } catch {
+    // ignore invalid or missing logo
   }
 
   // Header
   page.drawText("RECHNUNG / РАХУНОК", {
     x: 50,
     y,
-    size: 20,
+    size: 18,
     font: fontBold,
-    color: accent,
+    color: dark,
   });
   page.drawText(`№ ${input.invoiceNumber}`, {
     x: 410,

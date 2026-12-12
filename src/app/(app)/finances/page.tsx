@@ -82,7 +82,10 @@ export default async function FinancesPage() {
         shootReminderEnabled: settings?.shootReminderEnabled ?? true,
         shootReminderHoursBefore: settings?.shootReminderHoursBefore ?? 24,
         logoUrl: settings?.logoUrl ?? null,
-        brandColor: settings?.brandColor ?? "#18181b",
+        brandColor:
+          settings?.brandColor && settings.brandColor !== "#18181b"
+            ? settings.brandColor
+            : "#FF6600",
         monthlyGoal:
           settings?.monthlyGoal !== null && settings?.monthlyGoal !== undefined
             ? Number(settings.monthlyGoal)

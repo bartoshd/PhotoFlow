@@ -1077,6 +1077,7 @@ export async function notifyBriefSubmitted(params: {
   desiredDate?: Date | null;
   location?: string | null;
   budget?: string | null;
+  facebook?: string | null;
 }): Promise<void> {
   try {
     const { appUrl, configured } = getTelegramConfig();
@@ -1091,6 +1092,7 @@ export async function notifyBriefSubmitted(params: {
         : null,
       params.location ? `📍 Локація: ${escapeTelegramHtml(params.location)}` : null,
       params.budget ? `💶 Бюджет: ${escapeTelegramHtml(params.budget)}` : null,
+      params.facebook ? `📘 Facebook: ${escapeTelegramHtml(params.facebook)}` : null,
       `<a href="${appUrl}/leads">Відкрити новий лід у CRM →</a>`,
     ].filter(Boolean);
 

@@ -63,6 +63,7 @@ export interface LeadItem {
   shootId: string | null;
   brief?: {
     language: string;
+    facebook?: string | null;
     shootType: string | null;
     location: string | null;
     budget: string | null;

@@ -26,6 +26,7 @@ export default async function LeadsPage() {
         brief: {
           select: {
             language: true,
+            facebook: true,
             shootType: true,
             location: true,
             budget: true,
@@ -76,6 +77,7 @@ export default async function LeadsPage() {
     brief: l.brief
       ? {
           language: l.brief.language,
+          facebook: l.brief.facebook,
           shootType: l.brief.shootType,
           location: l.brief.location,
           budget: l.brief.budget,
