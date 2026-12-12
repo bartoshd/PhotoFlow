@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import type { Currency, ShootStatus } from "@prisma/client";
 import type { SimpleClientOption } from "@/components/leads/lead-form-dialog";
 import { createShootAction, updateShootAction } from "@/app/actions/shoots";
@@ -56,6 +57,8 @@ const SHOOT_STATUSES: ShootStatus[] = [
   "CANCELLED",
 ];
 
+const CREATE_NEW_CLIENT_VALUE = "__create_new_client__";
+
 export function ShootFormDialog({
   shoot,
   clients,
@@ -71,6 +74,7 @@ export function ShootFormDialog({
   controlledOpen?: boolean;
   onControlledOpenChange?: (open: boolean) => void;
 }) {
+  const router = useRouter();
   const [internalOpen, setInternalOpen] = useState(false);
   const open = controlledOpen ?? internalOpen;
   const setOpen = onControlledOpenChange ?? setInternalOpen;
@@ -90,6 +94,11 @@ export function ShootFormDialog({
   const [isPending, startTransition] = useTransition();
 
   const isEdit = Boolean(shoot?.id);
+
+  function goToNewClient() {
+    setOpen(false);
+    router.push("/clients?new=1");
+  }
 
   function handleSubmit(formData: FormData) {
     setError(null);
@@ -139,9 +148,14 @@ export function ShootFormDialog({
         </DialogHeader>
 
         {clients.length === 0 ? (
-          <p className="py-4 text-sm text-muted-foreground">
-            Спочатку додайте хоча б одного клієнта у розділі «Клієнти».
-          </p>
+          <div className="space-y-3 py-4">
+            <p className="text-sm text-muted-foreground">
+              Спочатку додайте хоча б одного клієнта у розділі «Клієнти».
+            </p>
+            <Button type="button" onClick={goToNewClient}>
+              + Додати нового клієнта
+            </Button>
+          </div>
         ) : (
           <form action={handleSubmit} className="space-y-4">
             <div className="space-y-2">
@@ -158,7 +172,16 @@ export function ShootFormDialog({
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div className="space-y-2">
                 <Label>{uk.shoots.fields.client} *</Label>
-                <Select value={clientId} onValueChange={setClientId}>
+                <Select
+                  value={clientId}
+                  onValueChange={(value) => {
+                    if (value === CREATE_NEW_CLIENT_VALUE) {
+                      goToNewClient();
+                      return;
+                    }
+                    setClientId(value);
+                  }}
+                >
                   <SelectTrigger>
                     <SelectValue placeholder="Оберіть клієнта" />
                   </SelectTrigger>
@@ -168,6 +191,12 @@ export function ShootFormDialog({
                         {c.companyName ? `${c.name} (${c.companyName})` : c.name}
                       </SelectItem>
                     ))}
+                    <SelectItem
+                      value={CREATE_NEW_CLIENT_VALUE}
+                      className="mt-1 border-t font-medium text-primary focus:text-primary"
+                    >
+                      + Додати нового клієнта
+                    </SelectItem>
                   </SelectContent>
                 </Select>
               </div>

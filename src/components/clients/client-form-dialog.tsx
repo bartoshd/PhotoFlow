@@ -47,11 +47,13 @@ export interface ClientFormValues {
 export function ClientFormDialog({
   client,
   trigger,
+  defaultOpen = false,
 }: {
   client?: ClientFormValues;
   trigger: React.ReactNode;
+  defaultOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [type, setType] = useState<ClientType>(client?.type ?? "INDIVIDUAL");
   const [tagsInput, setTagsInput] = useState<string>(
     (client?.tags ?? []).join(", ")
@@ -89,6 +91,9 @@ export function ClientFormDialog({
         return;
       }
       setOpen(false);
+      if (defaultOpen && typeof window !== "undefined") {
+        window.history.replaceState(null, "", "/clients");
+      }
     });
   }
 
@@ -97,6 +102,9 @@ export function ClientFormDialog({
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
+        if (!next && defaultOpen && typeof window !== "undefined") {
+          window.history.replaceState(null, "", "/clients");
+        }
         if (next) {
           setType(client?.type ?? "INDIVIDUAL");
           setTagsInput((client?.tags ?? []).join(", "));

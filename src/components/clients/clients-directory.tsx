@@ -79,7 +79,13 @@ function totalLtvScore(ltvByCurrency: Partial<Record<Currency, number>>): number
   return (ltvByCurrency.EUR ?? 0) + (ltvByCurrency.USD ?? 0) * 0.92 + (ltvByCurrency.UAH ?? 0) / 45;
 }
 
-export function ClientsDirectory({ clients }: { clients: ClientListItem[] }) {
+export function ClientsDirectory({
+  clients,
+  openNewDialog = false,
+}: {
+  clients: ClientListItem[];
+  openNewDialog?: boolean;
+}) {
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<"ALL" | ClientType>("ALL");
   const [tagFilter, setTagFilter] = useState<string>("ALL");
@@ -176,6 +182,7 @@ export function ClientsDirectory({ clients }: { clients: ClientListItem[] }) {
             }
           />
           <ClientFormDialog
+            defaultOpen={openNewDialog}
             trigger={
               <Button size="sm" className="gap-1.5">
                 <Plus className="h-4 w-4" />

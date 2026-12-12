@@ -7,8 +7,14 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export default async function ClientsPage() {
-  const clients = await db.client.findMany({
+export default async function ClientsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ new?: string }>;
+}) {
+  const [{ new: openNew }, clients] = await Promise.all([
+    searchParams,
+    db.client.findMany({
     include: {
       shoots: {
         where: { status: { not: "CANCELLED" } },
@@ -20,8 +26,9 @@ export default async function ClientsPage() {
         take: 15,
       },
     },
-    orderBy: { createdAt: "desc" },
-  });
+      orderBy: { createdAt: "desc" },
+    }),
+  ]);
 
   const items: ClientListItem[] = clients.map((c) => {
     const ltvByCurrency: Partial<Record<Currency, number>> = {};
@@ -58,5 +65,5 @@ export default async function ClientsPage() {
     };
   });
 
-  return <ClientsDirectory clients={items} />;
+  return <ClientsDirectory clients={items} openNewDialog={openNew === "1"} />;
 }
