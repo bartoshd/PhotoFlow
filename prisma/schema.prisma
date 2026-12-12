@@ -137,11 +137,15 @@ model Shoot {
   currency         Currency    @default(EUR)
 
   // Magic Link Token for Client
-  clientToken      String      @unique @default(uuid())
-  invoiceNumber    String?
-  invoiceIssuedAt  DateTime?
-  paymentDueDate   DateTime?
-  reminderSentAt   DateTime?
+  clientToken                 String    @unique @default(uuid())
+  invoiceNumber               String?
+  invoiceIssuedAt             DateTime?
+  paymentDueDate              DateTime?
+  reminderSentAt              DateTime?
+  galleryDriveUrl             String?
+  galleryArchiveUrl           String?
+  allowGalleryDownload        Boolean   @default(true)
+  gallerySelectionSubmittedAt DateTime?
 
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @updatedAt
@@ -223,13 +227,17 @@ model ShootReference {
 }
 
 model ProofingImage {
-  id         String  @id @default(cuid())
-  shootId    String
-  shoot      Shoot   @relation(fields: [shootId], references: [id], onDelete: Cascade)
-  filename   String  // Original filename e.g., IMG_4120
-  previewUrl String  // Path to lightweight JPEG
-  isFavorite Boolean @default(false)
-  comment    String?
+  id          String   @id @default(cuid())
+  shootId     String
+  shoot       Shoot    @relation(fields: [shootId], references: [id], onDelete: Cascade)
+  filename    String   // Original filename e.g., IMG_4120
+  previewUrl  String   // Path or URL to lightweight JPEG
+  downloadUrl String?  // Full-resolution download URL (Google Drive / R2)
+  storageKey  String?  // Cloudflare R2 object key
+  tags        String[] @default([]) // RETOUCH, PRINT, PHOTOBOOK
+  isFavorite  Boolean  @default(false)
+  comment     String?
+  sortOrder   Int      @default(0)
 }
 
 model GearItem {

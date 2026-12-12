@@ -906,6 +906,37 @@ export async function notifyProofingUpdated(params: {
   }
 }
 
+export async function notifyProofingSubmitted(params: {
+  shootId: string;
+  shootTitle: string;
+  clientName: string;
+  totalImages: number;
+  favoritesCount: number;
+  retouchCount: number;
+  printCount: number;
+  photobookCount: number;
+}): Promise<void> {
+  try {
+    const { appUrl, configured } = getTelegramConfig();
+    if (!configured) return;
+
+    const lines = [
+      `🎉 <b>Клієнт завершив відбір фото!</b>`,
+      `🎬 ${escapeTelegramHtml(params.shootTitle)} (${escapeTelegramHtml(params.clientName)})`,
+      `🖼 Всього кадрів: ${params.totalImages}`,
+      `• ❤️ Обране: <b>${params.favoritesCount}</b>`,
+      `• ✨ На ретуш: <b>${params.retouchCount}</b>`,
+      `• 🖨 На друк: <b>${params.printCount}</b>`,
+      `• 📖 У фотокнигу: <b>${params.photobookCount}</b>`,
+      `<a href="${appUrl}/shoots/${params.shootId}">Відкрити списки для Lightroom →</a>`,
+    ];
+
+    await sendTelegramMessage(lines.join("\n"));
+  } catch (error) {
+    console.error("Telegram proofing submitted alert failed:", error);
+  }
+}
+
 export async function notifyModelReleaseSigned(params: {
   shootId: string;
   shootTitle: string;

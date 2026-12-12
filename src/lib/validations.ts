@@ -307,6 +307,8 @@ export const studioSettingsSchema = z.object({
   monthlyGoalCurrency: currencySchema.default("EUR"),
 });
 
+export const proofingTagSchema = z.enum(["RETOUCH", "PRINT", "PHOTOBOOK"]);
+
 export const proofingImageInputSchema = z.object({
   shootId: z.string().trim().min(1),
   filename: z.string().trim().min(1, "Назва файлу обов’язкова"),
@@ -321,13 +323,24 @@ export const proofingImageInputSchema = z.object({
         (v.startsWith("data:image/") && v.length <= 700_000),
       { message: "Некоректне прев’ю зображення" }
     ),
+  downloadUrl: optionalUrl,
+  storageKey: optionalString,
+  sortOrder: z.coerce.number().int().default(0),
 });
 
 export const proofingFeedbackSchema = z.object({
   clientToken: z.string().uuid(),
   imageId: z.string().trim().min(1),
   isFavorite: z.boolean(),
+  tags: z.array(proofingTagSchema).optional(),
   comment: optionalString,
+});
+
+export const gallerySettingsSchema = z.object({
+  shootId: z.string().trim().min(1),
+  allowGalleryDownload: z.boolean().default(true),
+  galleryDriveUrl: optionalUrl,
+  galleryArchiveUrl: optionalUrl,
 });
 
 export const modelReleaseInputSchema = z.object({

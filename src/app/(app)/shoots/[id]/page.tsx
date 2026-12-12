@@ -51,7 +51,7 @@ export default async function ShootDetailPage({
         },
         gearItems: { orderBy: { id: "asc" } },
         references: { orderBy: { id: "asc" } },
-        proofingImages: { orderBy: { id: "asc" } },
+        proofingImages: { orderBy: [{ sortOrder: "asc" }, { id: "asc" }] },
         modelRelease: true,
       },
     }),
@@ -372,10 +372,21 @@ export default async function ShootDetailPage({
 
             <ShootProofingPanel
               shootId={shoot.id}
+              clientToken={shoot.clientToken}
+              initialAllowDownload={shoot.allowGalleryDownload}
+              initialDriveUrl={shoot.galleryDriveUrl}
+              initialArchiveUrl={shoot.galleryArchiveUrl}
+              selectionSubmittedAt={
+                shoot.gallerySelectionSubmittedAt
+                  ? shoot.gallerySelectionSubmittedAt.toISOString()
+                  : null
+              }
               images={shoot.proofingImages.map((img) => ({
                 id: img.id,
                 filename: img.filename,
                 previewUrl: img.previewUrl,
+                downloadUrl: img.downloadUrl,
+                tags: img.tags,
                 isFavorite: img.isFavorite,
                 comment: img.comment,
               }))}

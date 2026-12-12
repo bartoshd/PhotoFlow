@@ -1,0 +1,113 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
+import { db } from "@/lib/db";
+import { formatDateUk } from "@/lib/utils";
+import { ClientProofingGallery } from "@/components/magic/client-proofing-gallery";
+import { Button } from "@/components/ui/button";
+
+export const dynamic = "force-dynamic";
+
+export default async function ClientShowcaseGalleryPage({
+  params,
+}: {
+  params: Promise<{ token: string }>;
+}) {
+  const { token } = await params;
+
+  const [shoot, settings] = await Promise.all([
+    db.shoot.findUnique({
+      where: { clientToken: token },
+      select: {
+        title: true,
+        startTime: true,
+        locationName: true,
+        allowGalleryDownload: true,
+        galleryDriveUrl: true,
+        galleryArchiveUrl: true,
+        gallerySelectionSubmittedAt: true,
+        client: { select: { name: true } },
+        proofingImages: {
+          select: {
+            id: true,
+            filename: true,
+            previewUrl: true,
+            downloadUrl: true,
+            tags: true,
+            isFavorite: true,
+            comment: true,
+          },
+          orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+        },
+      },
+    }),
+    db.studioSettings.findUnique({
+      where: { id: "default" },
+      select: { businessName: true, logoUrl: true },
+    }),
+  ]);
+
+  if (!shoot) {
+    notFound();
+  }
+
+  return (
+    <main className="min-h-screen bg-background px-4 py-8 text-foreground">
+      <div className="mx-auto max-w-6xl space-y-6">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
+          <div className="flex items-center gap-3">
+            {settings?.logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={settings.logoUrl}
+                alt={settings.businessName}
+                className="h-8 max-w-[160px] object-contain"
+              />
+            ) : (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/brand/bartosh-logo_light-bg.svg"
+                  alt="BARTOSH photography"
+                  className="h-7 w-auto dark:hidden"
+                />
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/brand/bartosh-logo_dark-bg.svg"
+                  alt="BARTOSH photography"
+                  className="hidden h-7 w-auto dark:block"
+                />
+              </>
+            )}
+            <span className="border-l pl-3 text-xs text-muted-foreground">
+              {shoot.client.name}
+            </span>
+          </div>
+
+          <Button asChild variant="outline" size="sm" className="gap-1.5 text-xs">
+            <Link href={`/s/client/${token}`}>
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>До картки зйомки</span>
+            </Link>
+          </Button>
+        </header>
+
+        <ClientProofingGallery
+          clientToken={token}
+          shootTitle={shoot.title}
+          shootDateLabel={formatDateUk(shoot.startTime)}
+          locationName={shoot.locationName}
+          initialImages={shoot.proofingImages}
+          allowDownload={shoot.allowGalleryDownload}
+          galleryDriveUrl={shoot.galleryDriveUrl}
+          galleryArchiveUrl={shoot.galleryArchiveUrl}
+          initialSubmittedAt={
+            shoot.gallerySelectionSubmittedAt
+              ? shoot.gallerySelectionSubmittedAt.toISOString()
+              : null
+          }
+        />
+      </div>
+    </main>
+  );
+}

@@ -3,9 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { listPublicDriveFolderImages } from "@/lib/google-drive";
+import { deleteR2Objects } from "@/lib/r2";
 import { requireAdminSession } from "@/lib/server-auth";
-import { notifyProofingUpdated } from "@/lib/telegram";
+import { notifyProofingSubmitted, notifyProofingUpdated } from "@/lib/telegram";
 import {
+  gallerySettingsSchema,
   proofingFeedbackSchema,
   proofingImageInputSchema,
   type ActionResult,
@@ -13,12 +16,18 @@ import {
 
 const batchSchema = z.object({
   shootId: z.string().trim().min(1),
-  items: z.array(proofingImageInputSchema.omit({ shootId: true })).min(1).max(30),
+  items: z.array(proofingImageInputSchema.omit({ shootId: true })).min(1).max(60),
 });
 
 export async function addProofingImagesAction(
   shootId: string,
-  items: { filename: string; previewUrl: string }[]
+  items: {
+    filename: string;
+    previewUrl: string;
+    downloadUrl?: string;
+    storageKey?: string;
+    sortOrder?: number;
+  }[]
 ): Promise<ActionResult<{ count: number }>> {
   await requireAdminSession();
 
@@ -30,16 +39,125 @@ export async function addProofingImagesAction(
     };
   }
 
+  const existingMax = await db.proofingImage.aggregate({
+    where: { shootId: parsed.data.shootId },
+    _max: { sortOrder: true },
+  });
+  const baseOrder = (existingMax._max.sortOrder ?? 0) + 1;
+
   const created = await db.proofingImage.createMany({
-    data: parsed.data.items.map((item) => ({
+    data: parsed.data.items.map((item, idx) => ({
       shootId: parsed.data.shootId,
       filename: item.filename,
       previewUrl: item.previewUrl,
+      downloadUrl: item.downloadUrl ?? null,
+      storageKey: item.storageKey ?? null,
+      sortOrder: item.sortOrder ?? baseOrder + idx,
     })),
   });
 
   revalidatePath(`/shoots/${shootId}`);
   return { ok: true, data: { count: created.count } };
+}
+
+export async function importGoogleDriveProofingAction(
+  shootId: string,
+  folderUrl: string
+): Promise<ActionResult<{ added: number; totalFound: number }>> {
+  await requireAdminSession();
+
+  const trimmed = folderUrl.trim();
+  if (!trimmed) {
+    return { ok: false, error: "Вставте посилання на папку Google Drive" };
+  }
+
+  try {
+    const driveFiles = await listPublicDriveFolderImages(trimmed);
+    const existing = await db.proofingImage.findMany({
+      where: { shootId },
+      select: { filename: true, downloadUrl: true, sortOrder: true },
+    });
+
+    const existingKeys = new Set(
+      existing.map((e) => e.downloadUrl || e.filename.toLowerCase())
+    );
+    let nextOrder =
+      existing.reduce((max, e) => Math.max(max, e.sortOrder), 0) + 1;
+
+    const toCreate = driveFiles
+      .filter(
+        (f) =>
+          !existingKeys.has(f.downloadUrl) &&
+          !existingKeys.has(f.filename.toLowerCase())
+      )
+      .map((f) => ({
+        shootId,
+        filename: f.filename,
+        previewUrl: f.previewUrl,
+        downloadUrl: f.downloadUrl,
+        sortOrder: nextOrder++,
+      }));
+
+    if (toCreate.length > 0) {
+      await db.proofingImage.createMany({ data: toCreate });
+    }
+
+    const updatedShoot = await db.shoot.update({
+      where: { id: shootId },
+      data: { galleryDriveUrl: trimmed },
+      select: { clientToken: true },
+    });
+
+    revalidatePath(`/shoots/${shootId}`);
+    revalidatePath(`/s/client/${updatedShoot.clientToken}`);
+    revalidatePath(`/s/gallery/${updatedShoot.clientToken}`);
+    return {
+      ok: true,
+      data: { added: toCreate.length, totalFound: driveFiles.length },
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Не вдалося імпортувати фото з Google Drive",
+    };
+  }
+}
+
+export async function updateShootGallerySettingsAction(
+  shootId: string,
+  input: {
+    allowGalleryDownload: boolean;
+    galleryDriveUrl?: string;
+    galleryArchiveUrl?: string;
+  }
+): Promise<ActionResult> {
+  await requireAdminSession();
+
+  const parsed = gallerySettingsSchema.safeParse({ shootId, ...input });
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Некоректні налаштування галереї",
+    };
+  }
+
+  const updated = await db.shoot.update({
+    where: { id: parsed.data.shootId },
+    data: {
+      allowGalleryDownload: parsed.data.allowGalleryDownload,
+      galleryDriveUrl: parsed.data.galleryDriveUrl,
+      galleryArchiveUrl: parsed.data.galleryArchiveUrl,
+    },
+    select: { clientToken: true },
+  });
+
+  revalidatePath(`/shoots/${shootId}`);
+  revalidatePath(`/s/client/${updated.clientToken}`);
+  revalidatePath(`/s/gallery/${updated.clientToken}`);
+  return { ok: true };
 }
 
 export async function deleteProofingImageAction(
@@ -48,7 +166,16 @@ export async function deleteProofingImageAction(
 ): Promise<ActionResult> {
   await requireAdminSession();
 
+  const existing = await db.proofingImage.findUnique({
+    where: { id: imageId },
+    select: { storageKey: true },
+  });
+
   await db.proofingImage.delete({ where: { id: imageId } });
+
+  if (existing?.storageKey) {
+    await deleteR2Objects([existing.storageKey]);
+  }
 
   revalidatePath(`/shoots/${shootId}`);
   return { ok: true };
@@ -58,6 +185,7 @@ export async function saveProofingFeedbackAction(input: {
   clientToken: string;
   imageId: string;
   isFavorite: boolean;
+  tags?: ("RETOUCH" | "PRINT" | "PHOTOBOOK")[];
   comment?: string;
 }): Promise<ActionResult> {
   const parsed = proofingFeedbackSchema.safeParse(input);
@@ -71,6 +199,7 @@ export async function saveProofingFeedbackAction(input: {
       id: true,
       shootId: true,
       filename: true,
+      comment: true,
       shoot: { select: { clientToken: true, title: true } },
     },
   });
@@ -83,11 +212,16 @@ export async function saveProofingFeedbackAction(input: {
     where: { id: image.id },
     data: {
       isFavorite: parsed.data.isFavorite,
+      ...(parsed.data.tags ? { tags: parsed.data.tags } : {}),
       comment: parsed.data.comment,
     },
   });
 
-  if (parsed.data.isFavorite || parsed.data.comment?.trim()) {
+  const commentChanged =
+    Boolean(parsed.data.comment?.trim()) &&
+    parsed.data.comment?.trim() !== (image.comment ?? "").trim();
+
+  if (commentChanged) {
     const totalFavorites = await db.proofingImage.count({
       where: { shootId: image.shootId, isFavorite: true },
     });
@@ -102,6 +236,77 @@ export async function saveProofingFeedbackAction(input: {
   }
 
   revalidatePath(`/s/client/${parsed.data.clientToken}`);
+  revalidatePath(`/s/gallery/${parsed.data.clientToken}`);
   revalidatePath(`/shoots/${image.shootId}`);
+  return { ok: true };
+}
+
+export async function submitProofingSelectionAction(
+  clientToken: string
+): Promise<ActionResult> {
+  const shoot = await db.shoot.findUnique({
+    where: { clientToken },
+    select: {
+      id: true,
+      title: true,
+      status: true,
+      client: { select: { id: true, name: true } },
+      proofingImages: {
+        select: { isFavorite: true, tags: true },
+      },
+    },
+  });
+
+  if (!shoot) {
+    return { ok: false, error: "Галерею не знайдено" };
+  }
+
+  const totalImages = shoot.proofingImages.length;
+  const favoritesCount = shoot.proofingImages.filter((i) => i.isFavorite).length;
+  const retouchCount = shoot.proofingImages.filter((i) =>
+    i.tags.includes("RETOUCH")
+  ).length;
+  const printCount = shoot.proofingImages.filter((i) =>
+    i.tags.includes("PRINT")
+  ).length;
+  const photobookCount = shoot.proofingImages.filter((i) =>
+    i.tags.includes("PHOTOBOOK")
+  ).length;
+
+  await db.shoot.update({
+    where: { id: shoot.id },
+    data: {
+      gallerySelectionSubmittedAt: new Date(),
+      ...(shoot.status === "PLANNED" ||
+      shoot.status === "SHOT" ||
+      shoot.status === "SELECTING"
+        ? { status: "EDITING" }
+        : {}),
+    },
+  });
+
+  await db.clientActivity.create({
+    data: {
+      clientId: shoot.client.id,
+      type: "STATUS_CHANGE",
+      content: `Клієнт підтвердив відбір у галереї «${shoot.title}» (❤️ ${favoritesCount}, Ретуш ${retouchCount}, Друк ${printCount}, Фотокнига ${photobookCount})`,
+    },
+  });
+
+  await notifyProofingSubmitted({
+    shootId: shoot.id,
+    shootTitle: shoot.title,
+    clientName: shoot.client.name,
+    totalImages,
+    favoritesCount,
+    retouchCount,
+    printCount,
+    photobookCount,
+  });
+
+  revalidatePath(`/s/client/${clientToken}`);
+  revalidatePath(`/s/gallery/${clientToken}`);
+  revalidatePath(`/shoots/${shoot.id}`);
+  revalidatePath("/shoots");
   return { ok: true };
 }

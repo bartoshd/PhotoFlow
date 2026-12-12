@@ -47,6 +47,10 @@ export default async function ClientMagicLinkPage({
         locationAddress: true,
         locationMapsUrl: true,
         clientNotes: true,
+        allowGalleryDownload: true,
+        galleryDriveUrl: true,
+        galleryArchiveUrl: true,
+        gallerySelectionSubmittedAt: true,
         client: {
           select: { name: true, companyName: true },
         },
@@ -55,10 +59,12 @@ export default async function ClientMagicLinkPage({
             id: true,
             filename: true,
             previewUrl: true,
+            downloadUrl: true,
+            tags: true,
             isFavorite: true,
             comment: true,
           },
-          orderBy: { id: "asc" },
+          orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
         },
         modelRelease: {
           select: {
@@ -237,7 +243,19 @@ export default async function ClientMagicLinkPage({
 
         <ClientProofingGallery
           clientToken={token}
+          shootTitle={shoot.title}
+          shootDateLabel={formatDateUk(shoot.startTime)}
+          locationName={shoot.locationName}
           initialImages={shoot.proofingImages}
+          allowDownload={shoot.allowGalleryDownload}
+          galleryDriveUrl={shoot.galleryDriveUrl}
+          galleryArchiveUrl={shoot.galleryArchiveUrl}
+          initialSubmittedAt={
+            shoot.gallerySelectionSubmittedAt
+              ? shoot.gallerySelectionSubmittedAt.toISOString()
+              : null
+          }
+          showFullGalleryLink
         />
 
         <ModelReleasePad
