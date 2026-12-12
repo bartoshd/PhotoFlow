@@ -48,6 +48,9 @@ model Client {
   whatsapp       String?
   telegram       String?
   instagram      String?
+  facebook       String?
+  avatarUrl      String?
+  language       String?
   tags           String[]   @default([])
   notes          String?    @db.Text
   syncUpdatedAt  DateTime?

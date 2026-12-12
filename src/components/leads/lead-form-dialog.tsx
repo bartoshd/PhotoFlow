@@ -47,6 +47,9 @@ export interface LeadItem {
   clientWhatsapp?: string | null;
   clientTelegram?: string | null;
   clientInstagram?: string | null;
+  clientFacebook?: string | null;
+  clientAvatarUrl?: string | null;
+  clientLanguage?: string | null;
   clientEmail?: string | null;
   status: LeadStatus;
   source: string | null;

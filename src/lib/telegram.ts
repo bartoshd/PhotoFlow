@@ -285,6 +285,7 @@ export async function registerTelegramWebhookAndCommands(webhookUrl: string): Pr
       { command: "today", description: "Зйомки на сьогодні" },
       { command: "deadlines", description: "Дедлайни здачі фото" },
       { command: "leads", description: "Нові ліди у воронці" },
+      { command: "lead", description: "Швидко додати лід у CRM" },
       { command: "shoot", description: "Швидко додати зйомку текстом" },
       { command: "digest", description: "Час щоденного дайджесту (напр. /digest 09:30)" },
       { command: "remind", description: "Нагадування до зйомки (напр. /remind 3)" },
@@ -723,6 +724,78 @@ export function parseQuickAddDraftFromMessageText(text: string): ParsedQuickAddS
     price,
     currency,
     shootType: "Фотозйомка",
+  };
+}
+
+export interface ParsedQuickAddLead {
+  title: string;
+  clientName: string;
+  phone: string | null;
+  email: string | null;
+  instagram: string | null;
+  telegram: string | null;
+  facebook: string | null;
+  language: string | null;
+  estimatedPrice: number | null;
+  currency: Currency;
+  desiredDate: string | null;
+  notes: string | null;
+}
+
+export function formatQuickAddLeadHtml(draft: ParsedQuickAddLead): string {
+  const lines = [
+    `⚡ <b>Чернетка нового ліда</b>`,
+    ``,
+    `📌 <b>Запит:</b> ${escapeTelegramHtml(draft.title)}`,
+    `👤 <b>Клієнт:</b> ${escapeTelegramHtml(draft.clientName)}`,
+  ];
+  if (draft.phone) lines.push(`📱 <b>Телефон:</b> ${escapeTelegramHtml(draft.phone)}`);
+  if (draft.email) lines.push(`✉️ <b>Email:</b> ${escapeTelegramHtml(draft.email)}`);
+  if (draft.instagram) lines.push(`📸 <b>Instagram:</b> ${escapeTelegramHtml(draft.instagram)}`);
+  if (draft.telegram) lines.push(`💬 <b>Telegram:</b> ${escapeTelegramHtml(draft.telegram)}`);
+  if (draft.facebook) lines.push(`📘 <b>Facebook:</b> ${escapeTelegramHtml(draft.facebook)}`);
+  if (draft.language) lines.push(`🌐 <b>Мова:</b> ${escapeTelegramHtml(draft.language)}`);
+  if (draft.desiredDate) lines.push(`📅 <b>Бажана дата:</b> ${escapeTelegramHtml(draft.desiredDate)}`);
+  if (draft.estimatedPrice !== null) {
+    lines.push(`💶 <b>Бюджет:</b> ${draft.estimatedPrice} ${draft.currency}`);
+  }
+  if (draft.notes) lines.push(`📝 <b>Нотатки:</b> ${escapeTelegramHtml(draft.notes)}`);
+  lines.push(``, `Підтвердити додавання у воронку CRM?`);
+  return lines.join("\n");
+}
+
+export function parseQuickAddLeadFromMessageText(text: string): ParsedQuickAddLead | null {
+  const lines = text.split(/\r?\n/);
+  const getField = (prefix: string) => {
+    const line = lines.find((l) => l.startsWith(prefix));
+    return line ? line.slice(prefix.length).trim() : "";
+  };
+
+  const title = getField("📌 Запит:");
+  const clientName = getField("👤 Клієнт:") || "Новий клієнт";
+  if (!title) return null;
+
+  const feeRaw = getField("💶 Бюджет:");
+  const feeMatch = feeRaw.match(/(\d+(?:[.,]\d+)?)\s*(EUR|UAH|USD)/i);
+  const estimatedPrice = feeMatch ? Number.parseFloat(feeMatch[1].replace(",", ".")) : null;
+  const currency = (feeMatch ? feeMatch[2].toUpperCase() : "EUR") as Currency;
+
+  const dateRaw = getField("📅 Бажана дата:");
+  const desiredDate = /^\d{4}-\d{2}-\d{2}$/.test(dateRaw) ? dateRaw : null;
+
+  return {
+    title,
+    clientName,
+    phone: getField("📱 Телефон:") || null,
+    email: getField("✉️ Email:") || null,
+    instagram: getField("📸 Instagram:") || null,
+    telegram: getField("💬 Telegram:") || null,
+    facebook: getField("📘 Facebook:") || null,
+    language: getField("🌐 Мова:") || null,
+    estimatedPrice,
+    currency,
+    desiredDate,
+    notes: getField("📝 Нотатки:") || null,
   };
 }
 

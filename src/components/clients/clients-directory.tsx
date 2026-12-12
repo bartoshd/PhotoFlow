@@ -8,6 +8,7 @@ import {
   Clock,
   Download,
   FileSpreadsheet,
+  Globe,
   Plus,
   Search,
   Sheet,
@@ -18,6 +19,7 @@ import { ClientFormDialog } from "@/components/clients/client-form-dialog";
 import { ClientImportDialog } from "@/components/clients/client-import-dialog";
 import { GoogleSheetsDialog } from "@/components/clients/google-sheets-dialog";
 import {
+  ClientAvatar,
   QuickContactLinks,
   type ActivityFeedItem,
 } from "@/components/shared/crm-helpers";
@@ -54,6 +56,9 @@ export interface ClientListItem {
   whatsapp: string | null;
   telegram: string | null;
   instagram: string | null;
+  facebook: string | null;
+  avatarUrl: string | null;
+  language: string | null;
   tags: string[];
   notes: string | null;
   shootsCount: number;
@@ -114,6 +119,8 @@ export function ClientsDirectory({ clients }: { clients: ClientListItem[] }) {
         c.whatsapp,
         c.telegram,
         c.instagram,
+        c.facebook,
+        c.language,
         c.tags.join(" "),
       ]
         .filter(Boolean)
@@ -280,17 +287,27 @@ export function ClientsDirectory({ clients }: { clients: ClientListItem[] }) {
               >
                 <CardContent className="space-y-2.5 p-4">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold">{client.name}</p>
-                      {client.companyName ? (
-                        <p className="truncate text-xs text-muted-foreground">
-                          {client.companyName}
-                        </p>
-                      ) : null}
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <ClientAvatar name={client.name} avatarUrl={client.avatarUrl} size="sm" />
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold">{client.name}</p>
+                        {client.companyName ? (
+                          <p className="truncate text-xs text-muted-foreground">
+                            {client.companyName}
+                          </p>
+                        ) : null}
+                      </div>
                     </div>
-                    <Badge variant="secondary" className="shrink-0 text-xs">
-                      {client.type === "COMPANY" ? "B2B" : "B2C"}
-                    </Badge>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {client.language ? (
+                        <Badge variant="outline" className="text-[10px]">
+                          {client.language}
+                        </Badge>
+                      ) : null}
+                      <Badge variant="secondary" className="text-xs">
+                        {client.type === "COMPANY" ? "B2B" : "B2C"}
+                      </Badge>
+                    </div>
                   </div>
 
                   {client.tags.length > 0 ? (
@@ -308,6 +325,7 @@ export function ClientsDirectory({ clients }: { clients: ClientListItem[] }) {
                     whatsapp={client.whatsapp}
                     telegram={client.telegram}
                     instagram={client.instagram}
+                    facebook={client.facebook}
                     compact
                   />
 
@@ -345,23 +363,28 @@ export function ClientsDirectory({ clients }: { clients: ClientListItem[] }) {
                     onClick={() => setDrawerClientId(client.id)}
                   >
                     <TableCell>
-                      <Link
-                        href={`/clients/${client.id}`}
-                        onClick={(e) => e.stopPropagation()}
-                        className="font-medium hover:underline"
-                      >
-                        {client.name}
-                      </Link>
-                      {client.companyName ? (
-                        <p className="text-xs text-muted-foreground">
-                          {client.companyName}
-                        </p>
-                      ) : null}
-                      {client.lastShootDate ? (
-                        <p className="text-[11px] text-muted-foreground">
-                          Остання зйомка: {formatDateUk(client.lastShootDate)}
-                        </p>
-                      ) : null}
+                      <div className="flex items-center gap-2.5">
+                        <ClientAvatar name={client.name} avatarUrl={client.avatarUrl} size="sm" />
+                        <div>
+                          <Link
+                            href={`/clients/${client.id}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="font-medium hover:underline"
+                          >
+                            {client.name}
+                          </Link>
+                          {client.companyName ? (
+                            <p className="text-xs text-muted-foreground">
+                              {client.companyName}
+                            </p>
+                          ) : null}
+                          {client.lastShootDate ? (
+                            <p className="text-[11px] text-muted-foreground">
+                              Остання зйомка: {formatDateUk(client.lastShootDate)}
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-wrap items-center gap-1">
@@ -373,6 +396,12 @@ export function ClientsDirectory({ clients }: { clients: ClientListItem[] }) {
                           )}
                           {client.type === "COMPANY" ? "B2B" : "B2C"}
                         </Badge>
+                        {client.language ? (
+                          <Badge variant="outline" className="gap-1 text-[10px]">
+                            <Globe className="h-2.5 w-2.5" />
+                            {client.language}
+                          </Badge>
+                        ) : null}
                         {client.tags.slice(0, 3).map((tag) => (
                           <Badge key={tag} variant="secondary" className="text-[10px]">
                             #{tag}
@@ -386,6 +415,7 @@ export function ClientsDirectory({ clients }: { clients: ClientListItem[] }) {
                         whatsapp={client.whatsapp}
                         telegram={client.telegram}
                         instagram={client.instagram}
+                        facebook={client.facebook}
                         email={client.email}
                         compact
                       />

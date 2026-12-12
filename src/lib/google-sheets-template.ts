@@ -20,6 +20,8 @@ const HEADERS = [
   "Email",
   "Telegram",
   "Instagram",
+  "Facebook",
+  "Мова",
   "Теги",
   "Зйомок",
   "LTV",
@@ -75,9 +77,11 @@ function rowArrayToPayload(values) {
     email: String(values[6] || "").trim(),
     telegram: String(values[7] || "").trim(),
     instagram: String(values[8] || "").trim(),
-    tags: String(values[9] || "").trim(),
-    notes: String(values[12] || "").trim(),
-    updatedAt: String(values[13] || "").trim()
+    facebook: String(values[9] || "").trim(),
+    language: String(values[10] || "").trim(),
+    tags: String(values[11] || "").trim(),
+    notes: String(values[14] || "").trim(),
+    updatedAt: String(values[15] || "").trim()
   };
 }
 
@@ -92,6 +96,8 @@ function payloadToRowArray(row) {
     row.email || "",
     row.telegram || "",
     row.instagram || "",
+    row.facebook || "",
+    row.language || "",
     row.tags || "",
     Number(row.shootsCount || 0),
     row.ltv || "0 €",

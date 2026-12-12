@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CalendarPlus, Clock, Pencil } from "lucide-react";
+import { CalendarPlus, Clock, Globe, Pencil } from "lucide-react";
 import { ConvertToShootDialog } from "@/components/leads/convert-to-shoot-dialog";
 import {
   LeadFormDialog,
@@ -10,6 +10,7 @@ import {
 } from "@/components/leads/lead-form-dialog";
 import {
   ActivityTimeline,
+  ClientAvatar,
   MessageTemplatesCard,
   QuickContactLinks,
   SlideDrawer,
@@ -42,7 +43,16 @@ export function LeadDrawer({
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
+            {lead.clientName ? (
+              <ClientAvatar name={lead.clientName} avatarUrl={lead.clientAvatarUrl} size="sm" />
+            ) : null}
             <LeadStatusBadge status={lead.status} />
+            {lead.clientLanguage ? (
+              <Badge variant="outline" className="gap-1 text-xs">
+                <Globe className="h-3 w-3" />
+                {lead.clientLanguage}
+              </Badge>
+            ) : null}
             {lead.source ? <Badge variant="outline">{lead.source}</Badge> : null}
             {lead.estimatedPrice !== null ? (
               <Badge variant="secondary">
@@ -86,6 +96,7 @@ export function LeadDrawer({
           whatsapp={lead.clientWhatsapp}
           telegram={lead.clientTelegram}
           instagram={lead.clientInstagram}
+          facebook={lead.clientFacebook}
           email={lead.clientEmail}
         />
 

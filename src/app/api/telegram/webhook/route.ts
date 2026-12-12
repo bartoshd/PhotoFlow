@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
+import { parseScatteredCrmText } from "@/lib/crm-text-parser";
 import { db } from "@/lib/db";
+import { pushClientToGoogleSheets } from "@/lib/google-sheets";
+import { resolveClientAvatarUrl } from "@/lib/social-avatar";
 import { formatDateTimeUk, formatDateUk, formatMoney } from "@/lib/utils";
 import {
   answerTelegramCallbackQuery,
@@ -8,12 +11,14 @@ import {
   escapeTelegramHtml,
   extractCommandForBot,
   formatQuickAddDraftHtml,
+  formatQuickAddLeadHtml,
   getTelegramConfig,
   getZonedClock,
   isAuthorizedAdminUser,
   isAuthorizedTelegramChat,
   isMessageAddressedToBot,
   parseQuickAddDraftFromMessageText,
+  parseQuickAddLeadFromMessageText,
   parseQuickAddShootText,
   sendTelegramMessage,
   verifyTelegramWebhookSecret,
@@ -131,14 +136,122 @@ async function handleCallbackQuery(update: TelegramUpdate): Promise<void> {
     return;
   }
 
-  if (cb.data === "qa:cancel") {
+  if (cb.data === "qa:cancel" || cb.data === "ld:cancel") {
     await editTelegramMessage(
       cb.message.chat.id,
       cb.message.message_id,
-      "❌ Створення зйомки скасовано.",
+      cb.data === "ld:cancel"
+        ? "❌ Створення ліда скасовано."
+        : "❌ Створення зйомки скасовано.",
       { inline_keyboard: [] }
     );
     await answerTelegramCallbackQuery(cb.id, "Скасовано");
+    return;
+  }
+
+  if (cb.data === "ld:confirm") {
+    const sourceText = cb.message.text || "";
+    const parsed = parseQuickAddLeadFromMessageText(sourceText);
+    if (!parsed) {
+      await answerTelegramCallbackQuery(
+        cb.id,
+        "Не вдалося розпізнати чернетку ліда",
+        true
+      );
+      return;
+    }
+
+    const avatarUrl =
+      parsed.instagram || parsed.facebook
+        ? await resolveClientAvatarUrl({
+            instagram: parsed.instagram,
+            facebook: parsed.facebook,
+          })
+        : null;
+
+    const result = await db.$transaction(async (tx) => {
+      const existingClient = await tx.client.findFirst({
+        where: {
+          OR: [
+            ...(parsed.email ? [{ email: { equals: parsed.email, mode: "insensitive" as const } }] : []),
+            ...(parsed.phone ? [{ phone: parsed.phone }] : []),
+            ...(parsed.instagram ? [{ instagram: { equals: parsed.instagram, mode: "insensitive" as const } }] : []),
+            ...(parsed.telegram ? [{ telegram: { equals: parsed.telegram, mode: "insensitive" as const } }] : []),
+            { name: { equals: parsed.clientName, mode: "insensitive" as const } },
+          ],
+        },
+        select: { id: true },
+      });
+
+      const clientId = existingClient
+        ? existingClient.id
+        : (
+            await tx.client.create({
+              data: {
+                name: parsed.clientName,
+                type: "INDIVIDUAL",
+                phone: parsed.phone,
+                whatsapp: parsed.phone,
+                email: parsed.email,
+                instagram: parsed.instagram,
+                telegram: parsed.telegram,
+                facebook: parsed.facebook,
+                language: parsed.language,
+                avatarUrl,
+              },
+              select: { id: true },
+            })
+          ).id;
+
+      const lead = await tx.lead.create({
+        data: {
+          title: parsed.title,
+          clientId,
+          status: "NEW",
+          source: "Telegram",
+          estimatedPrice: parsed.estimatedPrice,
+          currency: parsed.currency,
+          desiredDate: parsed.desiredDate ? new Date(`${parsed.desiredDate}T10:00:00`) : null,
+          notes: parsed.notes,
+        },
+        select: { id: true, title: true },
+      });
+
+      await tx.clientActivity.create({
+        data: {
+          clientId,
+          leadId: lead.id,
+          type: "STATUS_CHANGE",
+          content: "Лід додано через Telegram-бота",
+        },
+      });
+
+      return { lead, clientId };
+    });
+
+    await pushClientToGoogleSheets(result.clientId);
+
+    revalidatePath("/leads");
+    revalidatePath("/clients");
+    revalidatePath("/");
+
+    await editTelegramMessage(
+      cb.message.chat.id,
+      cb.message.message_id,
+      [
+        `✅ <b>Лід додано в CRM</b>`,
+        `📌 ${escapeTelegramHtml(result.lead.title)}`,
+        `👤 Клієнт: ${escapeTelegramHtml(parsed.clientName)}`,
+        parsed.estimatedPrice !== null
+          ? `💶 ${formatMoney(parsed.estimatedPrice, parsed.currency)}`
+          : null,
+        `<a href="${config.appUrl}/leads">Відкрити воронку лідів →</a>`,
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      { inline_keyboard: [] }
+    );
+    await answerTelegramCallbackQuery(cb.id, "Лід створено!");
     return;
   }
 
@@ -281,6 +394,7 @@ export async function POST(request: Request) {
       `/today — зйомки на сьогодні`,
       `/deadlines — дедлайни здачі фото`,
       `/leads — активні ліди у воронці`,
+      `/lead &lt;текст&gt; — швидко додати новий лід + клієнта у CRM`,
       `/shoot &lt;текст&gt; — швидке додавання зйомки (чернетка + підтвердження)`,
       `/digest [ГГ:ХХ | on | off] — налаштування часу щоденного дайджесту`,
       `/remind [години | on | off] — нагадування перед зйомкою`,
@@ -575,6 +689,63 @@ export async function POST(request: Request) {
         chatId: message.chat.id,
         threadId: message.message_thread_id,
         replyToMessageId: message.message_id,
+      }
+    );
+    return NextResponse.json({ ok: true });
+  }
+
+  if (cmdInfo?.command === "/lead") {
+    const raw = cmdInfo.args.trim();
+    if (!raw) {
+      await sendTelegramMessage(
+        `📝 Вкажіть дані ліда після команди.\nПриклад:\n<code>/lead Олена Коваль @olena.ph +380501234567, портрет 15.05.2026, 250 EUR, мова укр</code>`,
+        {
+          chatId: message.chat.id,
+          threadId: message.message_thread_id,
+          replyToMessageId: message.message_id,
+        }
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    const entries = await parseScatteredCrmText(raw);
+    const first = entries[0];
+    if (!first) {
+      await sendTelegramMessage(`⚠️ Не вдалося розпізнати текст ліда.`, {
+        chatId: message.chat.id,
+        threadId: message.message_thread_id,
+        replyToMessageId: message.message_id,
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    await sendTelegramMessage(
+      formatQuickAddLeadHtml({
+        title: first.shootTitle || `Запит — ${first.name}`,
+        clientName: first.name,
+        phone: first.phone,
+        email: first.email,
+        instagram: first.instagram,
+        telegram: first.telegram,
+        facebook: first.facebook,
+        language: first.language,
+        estimatedPrice: first.shootPrice,
+        currency: first.shootCurrency,
+        desiredDate: first.shootDate,
+        notes: first.notes,
+      }),
+      {
+        chatId: message.chat.id,
+        threadId: message.message_thread_id,
+        replyToMessageId: message.message_id,
+        replyMarkup: {
+          inline_keyboard: [
+            [
+              { text: "✅ Створити лід", callback_data: "ld:confirm" },
+              { text: "❌ Скасувати", callback_data: "ld:cancel" },
+            ],
+          ],
+        },
       }
     );
     return NextResponse.json({ ok: true });

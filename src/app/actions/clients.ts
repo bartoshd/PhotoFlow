@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { pushClientToGoogleSheets } from "@/lib/google-sheets";
 import { requireAdminSession } from "@/lib/server-auth";
+import { resolveClientAvatarUrl } from "@/lib/social-avatar";
 import {
   clientActivityInputSchema,
   clientInputSchema,
@@ -21,6 +22,9 @@ function extractFieldData(formData: FormData) {
     whatsapp: formData.get("whatsapp")?.toString(),
     telegram: formData.get("telegram")?.toString(),
     instagram: formData.get("instagram")?.toString(),
+    facebook: formData.get("facebook")?.toString(),
+    avatarUrl: formData.get("avatarUrl")?.toString(),
+    language: formData.get("language")?.toString(),
     tags: formData.get("tags")?.toString() ?? "",
     notes: formData.get("notes")?.toString(),
   };
@@ -39,9 +43,18 @@ export async function createClientAction(
     };
   }
 
+  let avatarUrl = parsed.data.avatarUrl;
+  if (!avatarUrl && (parsed.data.instagram || parsed.data.facebook)) {
+    avatarUrl = await resolveClientAvatarUrl({
+      instagram: parsed.data.instagram,
+      facebook: parsed.data.facebook,
+    });
+  }
+
   const created = await db.client.create({
     data: {
       ...parsed.data,
+      avatarUrl,
       activities: {
         create: {
           type: "NOTE",
@@ -74,10 +87,19 @@ export async function updateClientAction(
     };
   }
 
+  let avatarUrl = parsed.data.avatarUrl;
+  if (!avatarUrl && (parsed.data.instagram || parsed.data.facebook)) {
+    avatarUrl = await resolveClientAvatarUrl({
+      instagram: parsed.data.instagram,
+      facebook: parsed.data.facebook,
+    });
+  }
+
   await db.client.update({
     where: { id },
     data: {
       ...parsed.data,
+      avatarUrl,
       syncUpdatedAt: new Date(),
     },
   });
@@ -89,6 +111,49 @@ export async function updateClientAction(
   revalidatePath("/leads");
   revalidatePath("/shoots");
   return { ok: true };
+}
+
+export async function refreshClientAvatarAction(
+  id: string
+): Promise<ActionResult<{ avatarUrl: string | null }>> {
+  await requireAdminSession();
+
+  const client = await db.client.findUnique({
+    where: { id },
+    select: { instagram: true, facebook: true },
+  });
+  if (!client) {
+    return { ok: false, error: "Клієнта не знайдено" };
+  }
+  if (!client.instagram && !client.facebook) {
+    return {
+      ok: false,
+      error: "Додайте Instagram або Facebook, щоб підтягнути фото профілю",
+    };
+  }
+
+  const resolved = await resolveClientAvatarUrl({
+    instagram: client.instagram,
+    facebook: client.facebook,
+  });
+
+  if (!resolved) {
+    return {
+      ok: false,
+      error:
+        "Instagram/Facebook зараз не віддає публічне фото профілю. Можна вставити URL аватарки вручну в редагуванні.",
+    };
+  }
+
+  await db.client.update({
+    where: { id },
+    data: { avatarUrl: resolved },
+  });
+
+  revalidatePath("/clients");
+  revalidatePath(`/clients/${id}`);
+  revalidatePath("/leads");
+  return { ok: true, data: { avatarUrl: resolved } };
 }
 
 export async function deleteClientAction(id: string): Promise<ActionResult> {

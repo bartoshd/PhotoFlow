@@ -42,6 +42,8 @@ export interface SmartImportPreviewRow {
   whatsapp: string | null;
   telegram: string | null;
   instagram: string | null;
+  facebook: string | null;
+  language: string | null;
   tags: string[];
   notes: string | null;
   shootTitle: string | null;
@@ -256,6 +258,8 @@ export async function previewMappedTableImportAction(input: {
     whatsapp: row.whatsapp,
     telegram: row.telegram,
     instagram: row.instagram,
+    facebook: row.facebook,
+    language: row.language,
     tags: row.tags,
     notes: row.notes,
     shootTitle: row.shootTitle,
@@ -310,6 +314,8 @@ export async function previewVCardImportAction(
       whatsapp: c.phone,
       telegram: c.telegram,
       instagram: c.instagram,
+      facebook: null,
+      language: null,
       tags: ["Контакти телефону"],
       notes: c.notes,
       shootTitle: null,
@@ -358,6 +364,8 @@ export async function previewScatteredTextImportAction(
     whatsapp: e.whatsapp,
     telegram: e.telegram,
     instagram: e.instagram,
+    facebook: e.facebook,
+    language: e.language,
     tags: e.tags,
     notes: e.notes,
     shootTitle: e.shootTitle,

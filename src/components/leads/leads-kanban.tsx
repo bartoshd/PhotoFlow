@@ -245,6 +245,11 @@ export function LeadsKanban({
                 {formatDateUk(lead.desiredDate)}
               </Badge>
             ) : null}
+            {lead.clientLanguage ? (
+              <Badge variant="outline" className="text-[10px] font-normal">
+                {lead.clientLanguage}
+              </Badge>
+            ) : null}
             {lead.source ? (
               <Badge variant="outline" className="font-normal text-muted-foreground">
                 {lead.source}
@@ -283,6 +288,7 @@ export function LeadsKanban({
             whatsapp={lead.clientWhatsapp}
             telegram={lead.clientTelegram}
             instagram={lead.clientInstagram}
+            facebook={lead.clientFacebook}
             compact
           />
 
@@ -469,6 +475,7 @@ export function LeadsKanban({
                           whatsapp={lead.clientWhatsapp}
                           telegram={lead.clientTelegram}
                           instagram={lead.clientInstagram}
+                          facebook={lead.clientFacebook}
                           compact
                         />
                       </div>

@@ -7,6 +7,8 @@ export interface ParsedScatteredCrmEntry {
   email: string | null;
   instagram: string | null;
   telegram: string | null;
+  facebook: string | null;
+  language: string | null;
   tags: string[];
   notes: string | null;
   shootTitle: string | null;
@@ -23,6 +25,8 @@ function deterministicParseLine(rawLine: string): ParsedScatteredCrmEntry | null
   let phone: string | null = null;
   let instagram: string | null = null;
   let telegram: string | null = null;
+  let facebook: string | null = null;
+  let language: string | null = null;
   let shootPrice: number | null = null;
   let shootCurrency: Currency = "EUR";
   let shootDate: string | null = null;
@@ -35,7 +39,20 @@ function deterministicParseLine(rawLine: string): ParsedScatteredCrmEntry | null
     text = text.replace(emailMatch[0], " ");
   }
 
-  // 2. Social URLs & explicit IG/TG tags
+  // 2. Social URLs & explicit IG/TG/FB tags
+  const fbUrl = text.match(/(?:https?:\/\/)?(?:www\.|m\.)?(?:facebook\.com|fb\.com)\/[^\s,;]+/i);
+  if (fbUrl) {
+    facebook = fbUrl[0].startsWith("http") ? fbUrl[0] : `https://${fbUrl[0]}`;
+    text = text.replace(fbUrl[0], " ");
+  }
+
+  const fbPrefixed = text.match(/(?:^|\s)(?:fb|фб|facebook)\s*[:\-]\s*([^\s,;]+)/i);
+  if (fbPrefixed && !facebook) {
+    const val = fbPrefixed[1].trim();
+    facebook = val.startsWith("http") ? val : `https://www.facebook.com/${val.replace(/^@/, "")}`;
+    text = text.replace(fbPrefixed[0], " ");
+  }
+
   const igUrl = text.match(/(?:https?:\/\/)?(?:www\.)?instagram\.com\/([A-Za-z0-9_.]+)/i);
   if (igUrl) {
     instagram = `@${igUrl[1]}`;
@@ -122,6 +139,18 @@ function deterministicParseLine(rawLine: string): ParsedScatteredCrmEntry | null
     .filter(Boolean);
 
   const fallbackHandle = instagram?.replace(/^@/, "") || telegram?.replace(/^@/, "") || phone || email;
+  const langMatch = text.match(
+    /(?:^|\s)(?:мова|lang|language)\s*[:\-]?\s*(українська|укр|uk|ua|німецька|нім|de|deutsch|англійська|англ|en|english|польська|пол|pl|polski)(?=\s|,|;|$)/i
+  );
+  if (langMatch) {
+    const rawL = langMatch[1].toLowerCase();
+    if (rawL.startsWith("укр") || rawL === "uk" || rawL === "ua") language = "Українська";
+    else if (rawL.startsWith("нім") || rawL === "de" || rawL === "deutsch") language = "Deutsch";
+    else if (rawL.startsWith("англ") || rawL === "en" || rawL === "english") language = "English";
+    else if (rawL.startsWith("пол") || rawL === "pl" || rawL === "polski") language = "Polski";
+    text = text.replace(langMatch[0], " ");
+  }
+
   const name = cleanedParts[0] || fallbackHandle || "Новий клієнт";
   const extraParts = cleanedParts.slice(1);
   const shootTitle =
@@ -137,6 +166,8 @@ function deterministicParseLine(rawLine: string): ParsedScatteredCrmEntry | null
     email,
     instagram,
     telegram,
+    facebook,
+    language,
     tags,
     notes,
     shootTitle,
@@ -165,6 +196,8 @@ Return a JSON array of objects, each with:
 - email (string or null)
 - instagram (string like "@handle" or null)
 - telegram (string like "@handle" or null)
+- facebook (string URL or handle or null)
+- language (string like "Українська", "Deutsch", "English", "Polski" or null)
 - tags (string[] e.g. ["Весілля", "VIP"])
 - notes (string or null)
 - shootTitle (string or null, if a shoot is mentioned)
@@ -207,6 +240,14 @@ Return a JSON array of objects, each with:
                 telegram:
                   typeof item.telegram === "string" && item.telegram.trim()
                     ? item.telegram.trim()
+                    : null,
+                facebook:
+                  typeof item.facebook === "string" && item.facebook.trim()
+                    ? item.facebook.trim()
+                    : null,
+                language:
+                  typeof item.language === "string" && item.language.trim()
+                    ? item.language.trim()
                     : null,
                 tags: Array.isArray(item.tags)
                   ? item.tags.map((t) => String(t).trim()).filter(Boolean)

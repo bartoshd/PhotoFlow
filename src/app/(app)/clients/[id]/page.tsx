@@ -6,6 +6,7 @@ import {
   AtSign,
   Building2,
   Calendar,
+  Globe,
   Mail,
   MapPin,
   Pencil,
@@ -20,6 +21,7 @@ import { ClientFormDialog } from "@/components/clients/client-form-dialog";
 import { DeleteClientButton } from "@/components/clients/delete-client-button";
 import {
   ActivityTimeline,
+  ClientAvatar,
   MessageTemplatesCard,
   QuickContactLinks,
 } from "@/components/shared/crm-helpers";
@@ -79,7 +81,8 @@ export default async function ClientDetailPage({
             <ArrowLeft className="h-4 w-4" />
             <span>{uk.clients.title}</span>
           </Link>
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-3">
+            <ClientAvatar name={client.name} avatarUrl={client.avatarUrl} size="lg" />
             <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
               {client.name}
             </h1>
@@ -91,6 +94,12 @@ export default async function ClientDetailPage({
               )}
               {uk.clients.types[client.type]}
             </Badge>
+            {client.language ? (
+              <Badge variant="outline" className="gap-1 text-xs">
+                <Globe className="h-3 w-3" />
+                {client.language}
+              </Badge>
+            ) : null}
             {client.tags.map((tag) => (
               <Badge key={tag} variant="outline" className="text-xs">
                 #{tag}
@@ -115,6 +124,9 @@ export default async function ClientDetailPage({
               whatsapp: client.whatsapp,
               telegram: client.telegram,
               instagram: client.instagram,
+              facebook: client.facebook,
+              avatarUrl: client.avatarUrl,
+              language: client.language,
               tags: client.tags,
               notes: client.notes,
             }}
@@ -164,6 +176,7 @@ export default async function ClientDetailPage({
                 whatsapp={client.whatsapp}
                 telegram={client.telegram}
                 instagram={client.instagram}
+                facebook={client.facebook}
                 email={client.email}
               />
             </div>

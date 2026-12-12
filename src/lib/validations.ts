@@ -82,6 +82,9 @@ export const clientInputSchema = z.object({
   whatsapp: optionalString,
   telegram: optionalString,
   instagram: optionalString,
+  facebook: optionalString,
+  avatarUrl: optionalUrl,
+  language: optionalString,
   tags: z
     .union([
       z.array(z.string().trim()),

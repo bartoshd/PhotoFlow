@@ -14,6 +14,8 @@ export interface GoogleSheetClientRow {
   email: string;
   telegram: string;
   instagram: string;
+  facebook: string;
+  language: string;
   tags: string;
   shootsCount: number;
   ltv: string;
@@ -31,6 +33,8 @@ export interface IncomingGoogleSheetRow {
   email?: string;
   telegram?: string;
   instagram?: string;
+  facebook?: string;
+  language?: string;
   tags?: string;
   notes?: string;
   updatedAt?: string;
@@ -109,6 +113,8 @@ export async function formatClientForGoogleSheet(clientId: string): Promise<Goog
     email: client.email ?? "",
     telegram: client.telegram ?? "",
     instagram: client.instagram ?? "",
+    facebook: client.facebook ?? "",
+    language: client.language ?? "",
     tags: client.tags.join(", "),
     shootsCount: client.shoots.length,
     ltv: ltvParts.length > 0 ? ltvParts.join(" + ") : "0 €",
@@ -147,6 +153,8 @@ export async function listAllClientsForGoogleSheet(): Promise<GoogleSheetClientR
       email: client.email ?? "",
       telegram: client.telegram ?? "",
       instagram: client.instagram ?? "",
+      facebook: client.facebook ?? "",
+      language: client.language ?? "",
       tags: client.tags.join(", "),
       shootsCount: client.shoots.length,
       ltv: ltvParts.length > 0 ? ltvParts.join(" + ") : "0 €",
@@ -188,6 +196,8 @@ export async function upsertClientFromGoogleSheetRow(
     email: cleanOrNull(row.email),
     telegram: cleanOrNull(row.telegram),
     instagram: cleanOrNull(row.instagram),
+    facebook: cleanOrNull(row.facebook),
+    language: cleanOrNull(row.language),
     tags: parseTagsFromSheet(row.tags),
     notes: cleanOrNull(row.notes),
     syncUpdatedAt: new Date(),

@@ -38,6 +38,64 @@ export const TAG_PRESETS = [
   "Репортаж",
 ];
 
+export const LANGUAGE_OPTIONS = [
+  "Українська",
+  "Deutsch",
+  "English",
+  "Polski",
+];
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
+
+export function ClientAvatar({
+  name,
+  avatarUrl,
+  size = "md",
+}: {
+  name: string;
+  avatarUrl?: string | null;
+  size?: "sm" | "md" | "lg";
+}) {
+  const [failed, setFailed] = useState(false);
+  const sizeClass =
+    size === "sm"
+      ? "h-8 w-8 text-xs"
+      : size === "lg"
+        ? "h-12 w-12 text-base"
+        : "h-10 w-10 text-sm";
+
+  if (avatarUrl && !failed) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={avatarUrl}
+        alt={name}
+        onError={() => setFailed(true)}
+        className={cn(
+          "shrink-0 rounded-full border object-cover bg-muted",
+          sizeClass
+        )}
+      />
+    );
+  }
+
+  return (
+    <div
+      className={cn(
+        "flex shrink-0 items-center justify-center rounded-full border bg-primary/10 font-semibold text-primary",
+        sizeClass
+      )}
+    >
+      {getInitials(name)}
+    </div>
+  );
+}
+
 export function getTelegramHref(handle: string | null | undefined): string | null {
   if (!handle) return null;
   const clean = handle
@@ -57,6 +115,18 @@ export function getInstagramHref(handle: string | null | undefined): string | nu
   return clean ? `https://instagram.com/${clean}` : null;
 }
 
+export function getFacebookHref(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^(www\.|m\.)?(facebook\.com|fb\.com)\//i.test(trimmed)) {
+    return `https://${trimmed}`;
+  }
+  const clean = trimmed.replace(/^@/, "");
+  return clean ? `https://www.facebook.com/${clean}` : null;
+}
+
 export function getWhatsAppHref(phoneOrWa: string | null | undefined): string | null {
   if (!phoneOrWa) return null;
   const digits = phoneOrWa.replace(/[^\d]/g, "");
@@ -68,6 +138,7 @@ export function QuickContactLinks({
   whatsapp,
   telegram,
   instagram,
+  facebook,
   email,
   compact = false,
 }: {
@@ -75,11 +146,13 @@ export function QuickContactLinks({
   whatsapp?: string | null;
   telegram?: string | null;
   instagram?: string | null;
+  facebook?: string | null;
   email?: string | null;
   compact?: boolean;
 }) {
   const tgUrl = getTelegramHref(telegram);
   const igUrl = getInstagramHref(instagram);
+  const fbUrl = getFacebookHref(facebook);
   const waUrl = getWhatsAppHref(whatsapp || phone);
 
   const items = [
@@ -101,6 +174,16 @@ export function QuickContactLinks({
           icon: AtSign,
           title: `Instagram: ${instagram}`,
           className: "border-pink-200 bg-pink-50 text-pink-700 hover:bg-pink-100 dark:border-pink-800 dark:bg-pink-950/60 dark:text-pink-300",
+        }
+      : null,
+    fbUrl
+      ? {
+          key: "fb",
+          label: "FB",
+          href: fbUrl,
+          icon: AtSign,
+          title: `Facebook: ${facebook}`,
+          className: "border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300",
         }
       : null,
     waUrl

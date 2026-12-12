@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import type { ClientType } from "@prisma/client";
 import { createClientAction, updateClientAction } from "@/app/actions/clients";
-import { TAG_PRESETS } from "@/components/shared/crm-helpers";
+import { LANGUAGE_OPTIONS, TAG_PRESETS } from "@/components/shared/crm-helpers";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,6 +37,9 @@ export interface ClientFormValues {
   whatsapp?: string | null;
   telegram: string | null;
   instagram: string | null;
+  facebook?: string | null;
+  avatarUrl?: string | null;
+  language?: string | null;
   tags?: string[];
   notes: string | null;
 }
@@ -228,6 +231,33 @@ export function ClientFormDialog({
               />
             </div>
             <div className="space-y-2">
+              <Label htmlFor="client-facebook">Facebook</Label>
+              <Input
+                id="client-facebook"
+                name="facebook"
+                defaultValue={client?.facebook ?? ""}
+                placeholder="https://facebook.com/... або username"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="client-language">Мова спілкування</Label>
+              <Input
+                id="client-language"
+                name="language"
+                list="client-language-presets"
+                defaultValue={client?.language ?? ""}
+                placeholder="Українська / Deutsch / English"
+              />
+              <datalist id="client-language-presets">
+                {LANGUAGE_OPTIONS.map((lang) => (
+                  <option key={lang} value={lang} />
+                ))}
+              </datalist>
+            </div>
+            <div className="space-y-2">
               <Label htmlFor="client-tags">Теги (через кому)</Label>
               <Input
                 id="client-tags"
@@ -236,6 +266,19 @@ export function ClientFormDialog({
                 placeholder="VIP, Весілля, Кельн"
               />
             </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="client-avatar">
+              URL аватарки (опціонально — підтягується з IG/FB)
+            </Label>
+            <Input
+              id="client-avatar"
+              name="avatarUrl"
+              defaultValue={client?.avatarUrl ?? ""}
+              placeholder="https://..."
+              className="text-xs"
+            />
           </div>
 
           <div className="flex flex-wrap gap-1.5">

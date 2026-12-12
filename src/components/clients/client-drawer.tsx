@@ -1,11 +1,22 @@
 "use client";
 
+import { useState, useTransition } from "react";
 import Link from "next/link";
 import type { Currency } from "@prisma/client";
-import { ArrowUpRight, Building2, Calendar, Pencil, User } from "lucide-react";
+import {
+  ArrowUpRight,
+  Building2,
+  Calendar,
+  Globe,
+  Pencil,
+  RefreshCw,
+  User,
+} from "lucide-react";
+import { refreshClientAvatarAction } from "@/app/actions/clients";
 import { ClientFormDialog } from "@/components/clients/client-form-dialog";
 import {
   ActivityTimeline,
+  ClientAvatar,
   MessageTemplatesCard,
   QuickContactLinks,
   SlideDrawer,
@@ -27,6 +38,9 @@ export interface ClientDrawerItem {
   whatsapp: string | null;
   telegram: string | null;
   instagram: string | null;
+  facebook: string | null;
+  avatarUrl: string | null;
+  language: string | null;
   tags: string[];
   notes: string | null;
   shootsCount: number;
@@ -52,7 +66,24 @@ export function ClientDrawer({
   open: boolean;
   onClose: () => void;
 }) {
+  const [avatarNotice, setAvatarNotice] = useState<string | null>(null);
+  const [isRefreshing, startTransition] = useTransition();
+
   if (!client) return null;
+
+  const currentClientId = client.id;
+
+  function handleRefreshAvatar() {
+    setAvatarNotice(null);
+    startTransition(async () => {
+      const res = await refreshClientAvatarAction(currentClientId);
+      if (!res.ok) {
+        setAvatarNotice(res.error);
+      } else {
+        setAvatarNotice("Аватар оновлено.");
+      }
+    });
+  }
 
   return (
     <SlideDrawer
@@ -62,24 +93,47 @@ export function ClientDrawer({
       subtitle={client.companyName || uk.clients.types[client.type]}
     >
       <div className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Badge variant="secondary" className="gap-1">
-              {client.type === "COMPANY" ? (
-                <Building2 className="h-3 w-3" />
-              ) : (
-                <User className="h-3 w-3" />
-              )}
-              {uk.clients.types[client.type]}
-            </Badge>
-            {client.tags.map((tag) => (
-              <Badge key={tag} variant="outline" className="text-[11px]">
-                #{tag}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <ClientAvatar name={client.name} avatarUrl={client.avatarUrl} size="lg" />
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge variant="secondary" className="gap-1">
+                {client.type === "COMPANY" ? (
+                  <Building2 className="h-3 w-3" />
+                ) : (
+                  <User className="h-3 w-3" />
+                )}
+                {uk.clients.types[client.type]}
               </Badge>
-            ))}
+              {client.language ? (
+                <Badge variant="outline" className="gap-1 text-[11px]">
+                  <Globe className="h-3 w-3" />
+                  {client.language}
+                </Badge>
+              ) : null}
+              {client.tags.map((tag) => (
+                <Badge key={tag} variant="outline" className="text-[11px]">
+                  #{tag}
+                </Badge>
+              ))}
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {client.instagram || client.facebook ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={isRefreshing}
+                onClick={handleRefreshAvatar}
+                className="h-8 gap-1 text-xs"
+                title="Спробувати підтягнути фото профілю з Instagram або Facebook"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
+                <span>Фото з IG/FB</span>
+              </Button>
+            ) : null}
             <ClientFormDialog
               client={client}
               trigger={
@@ -98,11 +152,16 @@ export function ClientDrawer({
           </div>
         </div>
 
+        {avatarNotice ? (
+          <p className="text-xs text-muted-foreground">{avatarNotice}</p>
+        ) : null}
+
         <QuickContactLinks
           phone={client.phone}
           whatsapp={client.whatsapp}
           telegram={client.telegram}
           instagram={client.instagram}
+          facebook={client.facebook}
           email={client.email}
         />
 

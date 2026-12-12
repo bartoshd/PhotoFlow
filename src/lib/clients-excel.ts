@@ -15,6 +15,8 @@ export type ImportFieldKey =
   | "whatsapp"
   | "telegram"
   | "instagram"
+  | "facebook"
+  | "language"
   | "tags"
   | "notes"
   | "shootTitle"
@@ -32,6 +34,8 @@ export interface ClientExportRow {
   whatsapp?: string | null;
   telegram: string | null;
   instagram: string | null;
+  facebook?: string | null;
+  language?: string | null;
   tags?: string[];
   notes: string | null;
   shootsCount?: number;
@@ -49,6 +53,8 @@ export interface ParsedClientImportRow {
   whatsapp: string | null;
   telegram: string | null;
   instagram: string | null;
+  facebook: string | null;
+  language: string | null;
   tags: string[];
   notes: string | null;
   shootTitle: string | null;
@@ -117,6 +123,8 @@ const HEADER_ALIASES: Record<ImportFieldKey, string[]> = {
   whatsapp: ["whatsapp", "wa", "вотсап"],
   telegram: ["telegram", "tg", "телеграм"],
   instagram: ["instagram", "ig", "інстаграм", "інста"],
+  facebook: ["facebook", "fb", "фб", "фейсбук"],
+  language: ["мова", "мова спілкування", "language", "lang"],
   tags: ["теги", "tags", "мітки", "категорія"],
   notes: ["нотатки", "примітки", "коментар", "notes"],
   shootTitle: ["назва зйомки", "зйомка", "послуга", "shoot", "shoot title"],
@@ -410,6 +418,8 @@ export function mapMatrixToClientImportResult(
       whatsapp: "",
       telegram: "",
       instagram: "",
+      facebook: "",
+      language: "",
       tags: "",
       notes: "",
       shootTitle: "",
