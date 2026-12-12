@@ -37,6 +37,7 @@ export default async function DashboardPage() {
     activeLeadsCount,
     clients,
     leadFollowUps,
+    studioSettings,
   ] = await Promise.all([
     db.shoot.findMany({
       where: {
@@ -91,6 +92,10 @@ export default async function DashboardPage() {
       orderBy: { nextActionAt: "asc" },
       take: 6,
     }),
+    db.studioSettings.findUnique({
+      where: { id: "default" },
+      select: { monthlyGoal: true, monthlyGoalCurrency: true },
+    }),
   ]);
 
   const revenueByCurrency: Record<Currency, number> = { EUR: 0, UAH: 0, USD: 0 };
@@ -116,6 +121,15 @@ export default async function DashboardPage() {
     month: "long",
     year: "numeric",
   }).format(now);
+
+  const monthlyGoal =
+    studioSettings?.monthlyGoal !== null && studioSettings?.monthlyGoal !== undefined
+      ? Number(studioSettings.monthlyGoal)
+      : 0;
+  const goalCurrency = studioSettings?.monthlyGoalCurrency ?? "EUR";
+  const goalRevenue = revenueByCurrency[goalCurrency] ?? 0;
+  const goalPct =
+    monthlyGoal > 0 ? Math.min(100, Math.round((goalRevenue / monthlyGoal) * 100)) : 0;
 
   return (
     <div className="space-y-6">
@@ -230,6 +244,30 @@ export default async function DashboardPage() {
       </div>
 
       {/* Upcoming Shoots & Active Deadlines */}
+      {monthlyGoal > 0 ? (
+        <Card>
+          <CardContent className="space-y-2 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span className="font-semibold">
+                Фінансова ціль місяця ({formatMoney(monthlyGoal, goalCurrency)})
+              </span>
+              <span className="font-mono text-xs text-muted-foreground">
+                {formatMoney(goalRevenue, goalCurrency)} · {goalPct}%
+                {goalRevenue < monthlyGoal
+                  ? ` (залишилось ${formatMoney(monthlyGoal - goalRevenue, goalCurrency)})`
+                  : " (ціль досягнута!)"}
+              </span>
+            </div>
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
+              <div
+                className="h-full rounded-full bg-emerald-500 transition-all"
+                style={{ width: `${goalPct}%` }}
+              />
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">

@@ -81,6 +81,13 @@ export default async function FinancesPage() {
         digestTimezone: settings?.digestTimezone ?? "Europe/Berlin",
         shootReminderEnabled: settings?.shootReminderEnabled ?? true,
         shootReminderHoursBefore: settings?.shootReminderHoursBefore ?? 24,
+        logoUrl: settings?.logoUrl ?? null,
+        brandColor: settings?.brandColor ?? "#18181b",
+        monthlyGoal:
+          settings?.monthlyGoal !== null && settings?.monthlyGoal !== undefined
+            ? Number(settings.monthlyGoal)
+            : null,
+        monthlyGoalCurrency: settings?.monthlyGoalCurrency ?? "EUR",
       }}
     />
   );

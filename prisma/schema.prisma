@@ -70,6 +70,7 @@ model Client {
   shoots         Shoot[]
   activities     ClientActivity[]
   quotes         Quote[]
+  briefs         ShootBrief[]
 }
 
 model Lead {
@@ -92,6 +93,7 @@ model Lead {
   shoot          Shoot?
   activities     ClientActivity[]
   quotes         Quote[]
+  brief          ShootBrief?
 }
 
 model ClientActivity {
@@ -264,7 +266,32 @@ model StudioSettings {
   googleSheetsWebAppUrl    String?
   googleSheetsSyncSecret   String?
   googleSheetsLastSyncAt   DateTime?
+  logoUrl                  String?  @db.Text
+  brandColor               String   @default("#18181b")
+  monthlyGoal              Decimal? @db.Decimal(10, 2)
+  monthlyGoalCurrency      Currency @default(EUR)
   updatedAt                DateTime @updatedAt
+}
+
+model ShootBrief {
+  id             String    @id @default(cuid())
+  language       String    @default("uk")
+  clientName     String
+  email          String?
+  phone          String?
+  instagram      String?
+  telegram       String?
+  shootType      String?
+  desiredDate    DateTime?
+  location       String?
+  budget         String?
+  moodNotes      String?   @db.Text
+  referencesText String?   @db.Text
+  clientId       String?
+  client         Client?   @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  leadId         String?   @unique
+  lead           Lead?     @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  createdAt      DateTime  @default(now())
 }
 
 model ModelRelease {

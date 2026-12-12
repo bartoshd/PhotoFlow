@@ -100,6 +100,10 @@ export interface StudioSettingsValues {
   digestTimezone: string;
   shootReminderEnabled: boolean;
   shootReminderHoursBefore: number;
+  logoUrl: string | null;
+  brandColor: string;
+  monthlyGoal: number | null;
+  monthlyGoalCurrency: Currency;
 }
 
 const CURRENCIES: Currency[] = ["EUR", "UAH", "USD"];
@@ -120,6 +124,11 @@ function StudioSettingsDialog({ settings }: { settings: StudioSettingsValues }) 
   );
   const [shootReminderHoursBefore, setShootReminderHoursBefore] = useState(
     String(settings.shootReminderHoursBefore)
+  );
+  const [logoUrl, setLogoUrl] = useState(settings.logoUrl ?? "");
+  const [brandColor, setBrandColor] = useState(settings.brandColor || "#18181b");
+  const [monthlyGoalCurrency, setMonthlyGoalCurrency] = useState<Currency>(
+    settings.monthlyGoalCurrency ?? "EUR"
   );
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -180,6 +189,9 @@ function StudioSettingsDialog({ settings }: { settings: StudioSettingsValues }) 
     formData.set("digestTimezone", digestTimezone);
     formData.set("shootReminderEnabled", String(shootReminderEnabled));
     formData.set("shootReminderHoursBefore", shootReminderHoursBefore);
+    formData.set("logoUrl", logoUrl);
+    formData.set("brandColor", brandColor);
+    formData.set("monthlyGoalCurrency", monthlyGoalCurrency);
     startTransition(async () => {
       const res = await updateStudioSettingsAction(formData);
       if (!res.ok) {
@@ -201,6 +213,9 @@ function StudioSettingsDialog({ settings }: { settings: StudioSettingsValues }) 
           setDigestTimezone(settings.digestTimezone);
           setShootReminderEnabled(settings.shootReminderEnabled);
           setShootReminderHoursBefore(String(settings.shootReminderHoursBefore));
+          setLogoUrl(settings.logoUrl ?? "");
+          setBrandColor(settings.brandColor || "#18181b");
+          setMonthlyGoalCurrency(settings.monthlyGoalCurrency ?? "EUR");
           setError(null);
           setTgNotice(null);
           void loadTelegramStatus();
@@ -411,6 +426,96 @@ function StudioSettingsDialog({ settings }: { settings: StudioSettingsValues }) 
               <span className="font-mono">/digest 09:30</span> або{" "}
               <span className="font-mono">/remind 3</span>.
             </p>
+          </div>
+
+          <div className="space-y-3 rounded-lg border bg-muted/40 p-3.5">
+            <p className="text-sm font-medium">Брендинг та ціль місяця</p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label htmlFor="st-brand-color" className="text-xs">
+                  Акцентний колір бренду
+                </Label>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="st-brand-color"
+                    type="color"
+                    value={brandColor}
+                    onChange={(e) => setBrandColor(e.target.value)}
+                    className="h-9 w-12 cursor-pointer rounded border bg-background p-0.5"
+                  />
+                  <Input
+                    value={brandColor}
+                    onChange={(e) => setBrandColor(e.target.value)}
+                    className="h-9 bg-background font-mono text-xs"
+                    placeholder="#18181b"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor="st-goal" className="text-xs">
+                  Фінансова ціль місяця (дохід)
+                </Label>
+                <div className="flex gap-1.5">
+                  <Input
+                    id="st-goal"
+                    name="monthlyGoal"
+                    type="number"
+                    step="10"
+                    min="0"
+                    defaultValue={settings.monthlyGoal ?? ""}
+                    placeholder="3000"
+                    className="h-9 bg-background font-mono text-xs"
+                  />
+                  <select
+                    value={monthlyGoalCurrency}
+                    onChange={(e) =>
+                      setMonthlyGoalCurrency(e.target.value as Currency)
+                    }
+                    className="h-9 rounded-md border border-input bg-background px-2 text-xs"
+                  >
+                    <option value="EUR">EUR</option>
+                    <option value="UAH">UAH</option>
+                    <option value="USD">USD</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="st-logo" className="text-xs">
+                Логотип студії (URL або PNG/JPG до 250 КБ — для інвойсів і Magic Links)
+              </Label>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <Input
+                  id="st-logo"
+                  value={logoUrl}
+                  onChange={(e) => setLogoUrl(e.target.value)}
+                  placeholder="https://... або завантажте файл"
+                  className="h-9 flex-1 bg-background text-xs"
+                />
+                <Input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    if (file.size > 260_000) {
+                      setError("Логотип має бути до 250 КБ");
+                      return;
+                    }
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      if (typeof reader.result === "string") {
+                        setLogoUrl(reader.result);
+                      }
+                    };
+                    reader.readAsDataURL(file);
+                  }}
+                  className="h-9 w-full cursor-pointer bg-background text-xs sm:w-52"
+                />
+              </div>
+            </div>
           </div>
 
           {error ? <p className="text-xs text-destructive">{error}</p> : null}

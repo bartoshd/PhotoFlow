@@ -285,6 +285,26 @@ export const studioSettingsSchema = z.object({
     .default("Europe/Berlin"),
   shootReminderEnabled: z.boolean().default(true),
   shootReminderHoursBefore: z.coerce.number().int().min(1).max(168).default(24),
+  logoUrl: z
+    .string()
+    .trim()
+    .optional()
+    .refine(
+      (v) =>
+        !v ||
+        v.startsWith("http://") ||
+        v.startsWith("https://") ||
+        (v.startsWith("data:image/") && v.length <= 450_000),
+      { message: "Логотип має бути http(s):// або зображення до 300 КБ" }
+    )
+    .transform((v) => (v && v.length > 0 ? v : null)),
+  brandColor: z
+    .string()
+    .trim()
+    .regex(/^#[0-9a-fA-F]{6}$/, "Колір бренду має бути у форматі #RRGGBB")
+    .default("#18181b"),
+  monthlyGoal: optionalDecimal,
+  monthlyGoalCurrency: currencySchema.default("EUR"),
 });
 
 export const proofingImageInputSchema = z.object({
@@ -379,6 +399,21 @@ export const quoteClientResponseSchema = z.object({
   action: z.enum(["ACCEPT", "DECLINE"]),
   selectedItemIds: z.array(z.string()).default([]),
   clientComment: optionalString,
+});
+
+export const publicBriefSchema = z.object({
+  language: z.enum(["uk", "de", "en"]).default("uk"),
+  clientName: z.string().trim().min(1, "Name is required"),
+  email: optionalEmail,
+  phone: optionalString,
+  instagram: optionalString,
+  telegram: optionalString,
+  shootType: optionalString,
+  desiredDate: optionalDate,
+  location: optionalString,
+  budget: optionalString,
+  moodNotes: optionalString,
+  referencesText: optionalString,
 });
 
 export type ActionResult<T = void> =

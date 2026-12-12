@@ -28,45 +28,51 @@ export default async function CrewMagicLinkPage({
 }) {
   const { token } = await params;
 
-  const assignment = await db.shootContractor.findUnique({
-    where: { accessToken: token },
-    include: {
-      contractor: {
-        select: { id: true, name: true },
-      },
-      shoot: {
-        select: {
-          title: true,
-          status: true,
-          startTime: true,
-          endTime: true,
-          locationName: true,
-          locationAddress: true,
-          locationMapsUrl: true,
-          crewNotes: true,
-          crew: {
-            select: {
-              id: true,
-              role: true,
-              callTime: true,
-              contractor: {
-                select: {
-                  id: true,
-                  name: true,
-                  phone: true,
-                  telegram: true,
-                  instagram: true,
-                  facebook: true,
-                  avatarUrl: true,
+  const [assignment, settings] = await Promise.all([
+    db.shootContractor.findUnique({
+      where: { accessToken: token },
+      include: {
+        contractor: {
+          select: { id: true, name: true },
+        },
+        shoot: {
+          select: {
+            title: true,
+            status: true,
+            startTime: true,
+            endTime: true,
+            locationName: true,
+            locationAddress: true,
+            locationMapsUrl: true,
+            crewNotes: true,
+            crew: {
+              select: {
+                id: true,
+                role: true,
+                callTime: true,
+                contractor: {
+                  select: {
+                    id: true,
+                    name: true,
+                    phone: true,
+                    telegram: true,
+                    instagram: true,
+                    facebook: true,
+                    avatarUrl: true,
+                  },
                 },
               },
+              orderBy: { contractor: { name: "asc" } },
             },
-            orderBy: { contractor: { name: "asc" } },
           },
         },
       },
-    },
-  });
+    }),
+    db.studioSettings.findUnique({
+      where: { id: "default" },
+      select: { businessName: true, logoUrl: true, brandColor: true },
+    }),
+  ]);
 
   if (!assignment) {
     notFound();
@@ -76,17 +82,30 @@ export default async function CrewMagicLinkPage({
     (m) => m.id !== assignment.id
   );
   const personalCallTime = assignment.callTime ?? assignment.shoot.startTime;
+  const brandColor = settings?.brandColor || "#18181b";
+  const brandName = settings?.businessName || uk.app.name;
 
   return (
-    <main className="min-h-screen bg-gradient-to-b from-zinc-50 to-zinc-100 px-4 py-8">
+    <main className="min-h-screen bg-background px-4 py-8 text-foreground">
       <div className="mx-auto max-w-2xl space-y-5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-zinc-900 text-white">
-              <Camera className="h-5 w-5" />
-            </div>
+            {settings?.logoUrl ? (
+              <img
+                src={settings.logoUrl}
+                alt={brandName}
+                className="h-9 max-w-[120px] rounded-lg object-contain"
+              />
+            ) : (
+              <div
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-white"
+                style={{ backgroundColor: brandColor }}
+              >
+                <Camera className="h-5 w-5" />
+              </div>
+            )}
             <div>
-              <p className="text-sm font-semibold">{uk.app.name} — Call Sheet</p>
+              <p className="text-sm font-semibold">{brandName} — Call Sheet</p>
               <p className="text-xs text-muted-foreground">
                 Картка учасника команди
               </p>

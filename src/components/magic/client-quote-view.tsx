@@ -55,6 +55,8 @@ export function ClientQuoteView({
     email: string | null;
     phone: string | null;
     iban: string | null;
+    logoUrl?: string | null;
+    brandColor?: string | null;
   };
 }) {
   const [status, setStatus] = useState<QuoteStatus>(initialStatus);
@@ -116,7 +118,18 @@ export function ClientQuoteView({
   return (
     <div className="mx-auto max-w-2xl space-y-5 px-4 py-8">
       <div className="text-center space-y-2">
-        <Badge variant="secondary" className="gap-1.5 px-3 py-1 text-xs">
+        {studio.logoUrl ? (
+          <img
+            src={studio.logoUrl}
+            alt={studio.businessName}
+            className="mx-auto mb-2 h-12 max-w-[180px] object-contain"
+          />
+        ) : null}
+        <Badge
+          variant="secondary"
+          className="gap-1.5 px-3 py-1 text-xs text-white"
+          style={{ backgroundColor: studio.brandColor || "#18181b" }}
+        >
           <Sparkles className="h-3.5 w-3.5" />
           <span>{studio.businessName}</span>
         </Badge>

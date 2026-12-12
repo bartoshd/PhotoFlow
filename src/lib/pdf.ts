@@ -91,7 +91,19 @@ export interface InvoicePdfInput {
     email: string | null;
     phone: string | null;
     isKleinunternehmer: boolean;
+    logoUrl?: string | null;
+    brandColor?: string | null;
   };
+}
+
+function hexToPdfRgb(hex?: string | null) {
+  if (!hex || !/^#[0-9a-fA-F]{6}$/.test(hex)) {
+    return rgb(0.09, 0.09, 0.11);
+  }
+  const r = parseInt(hex.slice(1, 3), 16) / 255;
+  const g = parseInt(hex.slice(3, 5), 16) / 255;
+  const b = parseInt(hex.slice(5, 7), 16) / 255;
+  return rgb(r, g, b);
 }
 
 export async function generateInvoicePdf(
@@ -106,10 +118,43 @@ export async function generateInvoicePdf(
   const page = pdfDoc.addPage([595.28, 841.89]); // A4
   const { height } = page.getSize();
   const dark = rgb(0.09, 0.09, 0.11);
+  const accent = hexToPdfRgb(input.studio.brandColor);
   const muted = rgb(0.42, 0.44, 0.49);
   const line = rgb(0.86, 0.87, 0.89);
 
+  // Top brand accent strip
+  page.drawRectangle({
+    x: 0,
+    y: height - 8,
+    width: 595.28,
+    height: 8,
+    color: accent,
+  });
+
   let y = height - 56;
+
+  // Optional embedded logo (PNG/JPEG data URL)
+  if (input.studio.logoUrl?.startsWith("data:image/")) {
+    try {
+      const [meta, b64] = input.studio.logoUrl.split(",");
+      if (b64) {
+        const bytes = Buffer.from(b64, "base64");
+        const img = meta.includes("png")
+          ? await pdfDoc.embedPng(bytes)
+          : await pdfDoc.embedJpg(bytes);
+        const scaled = img.scaleToFit(90, 42);
+        page.drawImage(img, {
+          x: 50,
+          y: y - scaled.height + 16,
+          width: scaled.width,
+          height: scaled.height,
+        });
+        y -= Math.max(24, scaled.height + 4);
+      }
+    } catch {
+      // ignore invalid or unsupported image format
+    }
+  }
 
   // Header
   page.drawText("RECHNUNG / РАХУНОК", {
@@ -117,7 +162,7 @@ export async function generateInvoicePdf(
     y,
     size: 20,
     font: fontBold,
-    color: dark,
+    color: accent,
   });
   page.drawText(`№ ${input.invoiceNumber}`, {
     x: 410,

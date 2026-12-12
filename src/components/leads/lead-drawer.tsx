@@ -127,6 +127,38 @@ export function LeadDrawer({
           </div>
         </div>
 
+        {lead.brief ? (
+          <div className="space-y-2 rounded-lg border border-sky-200 bg-sky-50/60 p-3 text-xs dark:border-sky-800/60 dark:bg-sky-950/30">
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-semibold text-sky-900 dark:text-sky-200">
+                Онлайн-бріф клієнта ({lead.brief.language.toUpperCase()})
+              </p>
+              {lead.brief.shootType ? (
+                <Badge variant="outline" className="text-[10px]">
+                  {lead.brief.shootType}
+                </Badge>
+              ) : null}
+            </div>
+            {lead.brief.location || lead.brief.budget ? (
+              <p className="text-muted-foreground">
+                {lead.brief.location ? `Локація: ${lead.brief.location}` : ""}
+                {lead.brief.location && lead.brief.budget ? " · " : ""}
+                {lead.brief.budget ? `Бюджет: ${lead.brief.budget}` : ""}
+              </p>
+            ) : null}
+            {lead.brief.moodNotes ? (
+              <p className="whitespace-pre-wrap text-foreground">
+                {lead.brief.moodNotes}
+              </p>
+            ) : null}
+            {lead.brief.referencesText ? (
+              <p className="whitespace-pre-wrap break-all text-sky-700 dark:text-sky-300">
+                Референси: {lead.brief.referencesText}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
         {lead.notes ? (
           <div className="rounded-lg border bg-muted/30 p-3 text-xs">
             <p className="mb-1 font-medium text-muted-foreground">Нотатки по заявці</p>

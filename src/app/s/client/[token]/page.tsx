@@ -34,57 +34,76 @@ export default async function ClientMagicLinkPage({
 }) {
   const { token } = await params;
 
-  const shoot = await db.shoot.findUnique({
-    where: { clientToken: token },
-    select: {
-      title: true,
-      shootType: true,
-      status: true,
-      startTime: true,
-      endTime: true,
-      deliveryDeadline: true,
-      locationName: true,
-      locationAddress: true,
-      locationMapsUrl: true,
-      clientNotes: true,
-      client: {
-        select: { name: true, companyName: true },
-      },
-      proofingImages: {
-        select: {
-          id: true,
-          filename: true,
-          previewUrl: true,
-          isFavorite: true,
-          comment: true,
+  const [shoot, settings] = await Promise.all([
+    db.shoot.findUnique({
+      where: { clientToken: token },
+      select: {
+        title: true,
+        shootType: true,
+        status: true,
+        startTime: true,
+        endTime: true,
+        deliveryDeadline: true,
+        locationName: true,
+        locationAddress: true,
+        locationMapsUrl: true,
+        clientNotes: true,
+        client: {
+          select: { name: true, companyName: true },
         },
-        orderBy: { id: "asc" },
-      },
-      modelRelease: {
-        select: {
-          signerName: true,
-          signedAt: true,
+        proofingImages: {
+          select: {
+            id: true,
+            filename: true,
+            previewUrl: true,
+            isFavorite: true,
+            comment: true,
+          },
+          orderBy: { id: "asc" },
+        },
+        modelRelease: {
+          select: {
+            signerName: true,
+            signedAt: true,
+          },
         },
       },
-    },
-  });
+    }),
+    db.studioSettings.findUnique({
+      where: { id: "default" },
+      select: { businessName: true, logoUrl: true, brandColor: true },
+    }),
+  ]);
 
   if (!shoot) {
     notFound();
   }
 
   const activeIdx = PROGRESS_STEPS.indexOf(shoot.status);
+  const brandColor = settings?.brandColor || "#18181b";
+  const brandName = settings?.businessName || uk.app.name;
 
   return (
-    <main className="min-h-screen bg-gradient-to-b from-zinc-50 to-zinc-100 px-4 py-8">
+    <main className="min-h-screen bg-background px-4 py-8 text-foreground">
       <div className="mx-auto max-w-2xl space-y-5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-zinc-900 text-white">
-              <Camera className="h-5 w-5" />
-            </div>
+            {settings?.logoUrl ? (
+              <img
+                src={settings.logoUrl}
+                alt={brandName}
+                className="h-9 max-w-[120px] rounded-lg object-contain"
+              />
+            ) : (
+              <div
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-white"
+                style={{ backgroundColor: brandColor }}
+              >
+                <Camera className="h-5 w-5" />
+              </div>
+            )}
             <div>
-              <p className="text-sm font-semibold">{uk.app.name}</p>
+              <p className="text-sm font-semibold">{brandName}</p>
               <p className="text-xs text-muted-foreground">
                 Інформація про вашу зйомку
               </p>

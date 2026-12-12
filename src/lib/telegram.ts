@@ -33,6 +33,13 @@ export interface TelegramChat {
   username?: string;
 }
 
+export interface TelegramMediaFile {
+  file_id: string;
+  mime_type?: string;
+  duration?: number;
+  file_size?: number;
+}
+
 export interface TelegramMessage {
   message_id: number;
   message_thread_id?: number;
@@ -41,6 +48,8 @@ export interface TelegramMessage {
   date: number;
   text?: string;
   caption?: string;
+  voice?: TelegramMediaFile;
+  audio?: TelegramMediaFile;
   reply_to_message?: TelegramMessage;
 }
 
@@ -950,6 +959,147 @@ export async function notifyNewLead(params: {
   }
 }
 
+export async function transcribeTelegramVoice(
+  fileId: string,
+  mimeType = "audio/ogg"
+): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
+  const { botToken } = getTelegramConfig();
+  if (!botToken) {
+    return { ok: false, error: "TELEGRAM_BOT_TOKEN не налаштовано" };
+  }
+
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  const openaiKey = process.env.OPENAI_API_KEY?.trim();
+  if (!geminiKey && !openaiKey) {
+    return {
+      ok: false,
+      error:
+        "Для розпізнавання голосових додайте GEMINI_API_KEY або OPENAI_API_KEY у змінні середовища Vercel.",
+    };
+  }
+
+  try {
+    const fileRes = await callTelegramApi<{ file_path?: string; file_size?: number }>(
+      "getFile",
+      { file_id: fileId }
+    );
+    const filePath = fileRes.result?.file_path;
+    if (!fileRes.ok || !filePath) {
+      return { ok: false, error: "Не вдалося отримати аудіофайл із Telegram" };
+    }
+    if (fileRes.result?.file_size && fileRes.result.file_size > 12 * 1024 * 1024) {
+      return { ok: false, error: "Голосове повідомлення занадто велике (макс. 12 МБ)" };
+    }
+
+    const audioRes = await fetch(
+      `${TELEGRAM_API_BASE}/file/bot${botToken}/${filePath}`,
+      { signal: AbortSignal.timeout(15000) }
+    );
+    if (!audioRes.ok) {
+      return { ok: false, error: "Помилка завантаження голосового з Telegram" };
+    }
+    const audioBuf = Buffer.from(await audioRes.arrayBuffer());
+
+    if (geminiKey) {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [
+              {
+                parts: [
+                  {
+                    text: "Transcribe this voice message verbatim in its original language (Ukrainian, German, English, or Russian). Return ONLY the plain transcript text without quotes or commentary.",
+                  },
+                  {
+                    inline_data: {
+                      mime_type: mimeType || "audio/ogg",
+                      data: audioBuf.toString("base64"),
+                    },
+                  },
+                ],
+              },
+            ],
+          }),
+          signal: AbortSignal.timeout(20000),
+        }
+      );
+
+      if (res.ok) {
+        const json = (await res.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        const transcript = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        if (transcript) {
+          return { ok: true, text: transcript };
+        }
+      }
+    }
+
+    if (openaiKey) {
+      const form = new FormData();
+      form.append(
+        "file",
+        new Blob([audioBuf], { type: mimeType || "audio/ogg" }),
+        "voice.ogg"
+      );
+      form.append("model", "whisper-1");
+
+      const oaiRes = await fetch("https://api.openai.com/v1/audio/transcriptions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${openaiKey}` },
+        body: form,
+        signal: AbortSignal.timeout(20000),
+      });
+      if (oaiRes.ok) {
+        const oaiJson = (await oaiRes.json()) as { text?: string };
+        if (oaiJson.text?.trim()) {
+          return { ok: true, text: oaiJson.text.trim() };
+        }
+      }
+    }
+
+    return { ok: false, error: "Не вдалося розпізнати голос" };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Помилка розпізнавання голосу",
+    };
+  }
+}
+
+export async function notifyBriefSubmitted(params: {
+  clientName: string;
+  language: string;
+  shootType?: string | null;
+  desiredDate?: Date | null;
+  location?: string | null;
+  budget?: string | null;
+}): Promise<void> {
+  try {
+    const { appUrl, configured } = getTelegramConfig();
+    if (!configured) return;
+
+    const lines = [
+      `📝 <b>Новий онлайн-бріф з сайту (${escapeTelegramHtml(params.language.toUpperCase())})!</b>`,
+      `👤 Клієнт: <b>${escapeTelegramHtml(params.clientName)}</b>`,
+      params.shootType ? `📷 Тип: ${escapeTelegramHtml(params.shootType)}` : null,
+      params.desiredDate
+        ? `📅 Бажана дата: ${escapeTelegramHtml(formatZonedDateUk(params.desiredDate))}`
+        : null,
+      params.location ? `📍 Локація: ${escapeTelegramHtml(params.location)}` : null,
+      params.budget ? `💶 Бюджет: ${escapeTelegramHtml(params.budget)}` : null,
+      `<a href="${appUrl}/leads">Відкрити новий лід у CRM →</a>`,
+    ].filter(Boolean);
+
+    await sendTelegramMessage(lines.join("\n"));
+  } catch (error) {
+    console.error("Telegram brief alert failed:", error);
+  }
+}
+
 export async function notifyQuoteAccepted(params: {
   quoteTitle: string;
   clientName: string;
@@ -1205,7 +1355,16 @@ export async function runTelegramSchedulerTick(options?: {
 
   if (options?.forceDigest || shouldSendScheduledDigest) {
     const html = await buildDailyDigestHtml(now, timeZone);
-    const sent = await sendTelegramMessage(html);
+    const sent = await sendTelegramMessage(html, {
+      replyMarkup: {
+        inline_keyboard: [
+          [
+            { text: "📋 Активні ліди", callback_data: "dg:leads" },
+            { text: "⏰ Дедлайни здачі", callback_data: "dg:deadlines" },
+          ],
+        ],
+      },
+    });
     if (!sent.ok) {
       return {
         ok: false,
@@ -1263,7 +1422,22 @@ export async function runTelegramSchedulerTick(options?: {
       }
       lines.push(`<a href="${config.appUrl}/shoots/${shoot.id}">Відкрити зйомку →</a>`);
 
-      const sent = await sendTelegramMessage(lines.join("\n"));
+      const sent = await sendTelegramMessage(lines.join("\n"), {
+        replyMarkup: {
+          inline_keyboard: [
+            [
+              { text: "✅ Відзнято", callback_data: `sh:shot:${shoot.id}` },
+              { text: "📦 Здано", callback_data: `sh:delivered:${shoot.id}` },
+            ],
+            [
+              {
+                text: "⏳ Дедлайн +2 дні",
+                callback_data: `sh:plus2d:${shoot.id}`,
+              },
+            ],
+          ],
+        },
+      });
       if (sent.ok) {
         remindersSent += 1;
         await db.shoot.update({

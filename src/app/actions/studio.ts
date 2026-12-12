@@ -34,6 +34,10 @@ export async function updateStudioSettingsAction(
       formData.get("shootReminderEnabled") === "true",
     shootReminderHoursBefore:
       formData.get("shootReminderHoursBefore")?.toString() ?? "24",
+    logoUrl: formData.get("logoUrl")?.toString(),
+    brandColor: formData.get("brandColor")?.toString() || "#18181b",
+    monthlyGoal: formData.get("monthlyGoal")?.toString(),
+    monthlyGoalCurrency: formData.get("monthlyGoalCurrency")?.toString() || "EUR",
   });
 
   if (!parsed.success) {
@@ -64,5 +68,7 @@ export async function updateStudioSettingsAction(
 
   revalidatePath("/finances");
   revalidatePath("/shoots");
+  revalidatePath("/offers");
+  revalidatePath("/");
   return { ok: true };
 }

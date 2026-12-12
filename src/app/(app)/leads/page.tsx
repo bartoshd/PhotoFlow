@@ -23,6 +23,16 @@ export default async function LeadsPage() {
           },
         },
         shoot: { select: { id: true } },
+        brief: {
+          select: {
+            language: true,
+            shootType: true,
+            location: true,
+            budget: true,
+            moodNotes: true,
+            referencesText: true,
+          },
+        },
         activities: {
           orderBy: { createdAt: "desc" },
           take: 20,
@@ -63,6 +73,16 @@ export default async function LeadsPage() {
     stageChangedAt: l.stageChangedAt.toISOString(),
     notes: l.notes,
     shootId: l.shoot?.id ?? null,
+    brief: l.brief
+      ? {
+          language: l.brief.language,
+          shootType: l.brief.shootType,
+          location: l.brief.location,
+          budget: l.brief.budget,
+          moodNotes: l.brief.moodNotes,
+          referencesText: l.brief.referencesText,
+        }
+      : null,
     activities: l.activities.map((a) => ({
       id: a.id,
       type: a.type,

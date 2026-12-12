@@ -23,6 +23,7 @@ import {
   parseQuickAddShootText,
   resolveOwnBotUsername,
   sendTelegramMessage,
+  transcribeTelegramVoice,
   verifyTelegramWebhookSecret,
   type TelegramMessage,
   type TelegramUpdate,
@@ -151,6 +152,184 @@ async function handleCallbackQuery(update: TelegramUpdate): Promise<void> {
       { inline_keyboard: [] }
     );
     await answerTelegramCallbackQuery(cb.id, "Скасовано");
+    return;
+  }
+
+  if (cb.data === "dg:leads") {
+    const leads = await db.lead.findMany({
+      where: { status: { in: ["NEW", "PRICE_SENT", "SCHEDULING", "AWAITING_DEPOSIT"] } },
+      orderBy: { createdAt: "desc" },
+      take: 8,
+      include: { client: { select: { name: true } } },
+    });
+    const msg =
+      leads.length === 0
+        ? `📭 <b>Активних лідів зараз немає.</b>`
+        : [
+            `⚡ <b>Активні ліди (${leads.length}):</b>`,
+            ...leads.map((l) => {
+              const priceLabel = l.estimatedPrice
+                ? ` · ${formatMoney(Number(l.estimatedPrice), l.currency)}`
+                : "";
+              const clientLabel = l.client?.name ? ` (${l.client.name})` : "";
+              return `• <b>${escapeTelegramHtml(l.title)}</b>${escapeTelegramHtml(clientLabel)}${escapeTelegramHtml(priceLabel)}`;
+            }),
+            `<a href="${config.appUrl}/leads">Відкрити воронку лідів →</a>`,
+          ].join("\n");
+    await sendTelegramMessage(msg, {
+      chatId: cb.message.chat.id,
+      threadId: cb.message.message_thread_id,
+    });
+    await answerTelegramCallbackQuery(cb.id, "Готово");
+    return;
+  }
+
+  if (cb.data === "dg:deadlines") {
+    const { start } = getBerlinDayBounds();
+    const shoots = await db.shoot.findMany({
+      where: {
+        deliveryDeadline: { not: null },
+        status: { notIn: ["DELIVERED", "CANCELLED"] },
+      },
+      orderBy: { deliveryDeadline: "asc" },
+      take: 8,
+      include: { client: { select: { name: true } } },
+    });
+    const msg =
+      shoots.length === 0
+        ? `✅ <b>Активних дедлайнів здачі фото немає.</b>`
+        : [
+            `⏰ <b>Найближчі дедлайни здачі:</b>`,
+            ...shoots.map((s) => {
+              const overdue = s.deliveryDeadline && s.deliveryDeadline < start;
+              const badge = overdue ? "🔴" : "🟡";
+              return `${badge} <a href="${config.appUrl}/shoots/${s.id}">${escapeTelegramHtml(s.title)}</a> (${escapeTelegramHtml(s.client.name)}) — до ${escapeTelegramHtml(formatDateUk(s.deliveryDeadline))}`;
+            }),
+          ].join("\n");
+    await sendTelegramMessage(msg, {
+      chatId: cb.message.chat.id,
+      threadId: cb.message.message_thread_id,
+    });
+    await answerTelegramCallbackQuery(cb.id, "Готово");
+    return;
+  }
+
+  if (cb.data?.startsWith("sh:")) {
+    const [, action, shootId] = cb.data.split(":");
+    if (shootId) {
+      const shoot = await db.shoot.findUnique({
+        where: { id: shootId },
+        select: { id: true, title: true, deliveryDeadline: true },
+      });
+      if (!shoot) {
+        await answerTelegramCallbackQuery(cb.id, "Зйомку не знайдено", true);
+        return;
+      }
+
+      if (action === "shot" || action === "delivered") {
+        const nextStatus = action === "delivered" ? "DELIVERED" : "SHOT";
+        await db.shoot.update({
+          where: { id: shootId },
+          data: { status: nextStatus },
+        });
+        revalidatePath("/shoots");
+        revalidatePath(`/shoots/${shootId}`);
+        revalidatePath("/");
+        await answerTelegramCallbackQuery(
+          cb.id,
+          action === "delivered" ? "Статус: Здано" : "Статус: Відзнято"
+        );
+        await sendTelegramMessage(
+          `✅ Статус зйомки <b>${escapeTelegramHtml(shoot.title)}</b> оновлено → <b>${action === "delivered" ? "Здано" : "Відзнято"}</b>.`,
+          {
+            chatId: cb.message.chat.id,
+            threadId: cb.message.message_thread_id,
+          }
+        );
+        return;
+      }
+
+      if (action === "plus2d") {
+        const base = shoot.deliveryDeadline ?? new Date();
+        const nextDeadline = new Date(base.getTime() + 2 * 86_400_000);
+        await db.shoot.update({
+          where: { id: shootId },
+          data: { deliveryDeadline: nextDeadline },
+        });
+        revalidatePath("/shoots");
+        revalidatePath(`/shoots/${shootId}`);
+        revalidatePath("/");
+        await answerTelegramCallbackQuery(
+          cb.id,
+          `Дедлайн перенесено на ${formatDateUk(nextDeadline)}`
+        );
+        await sendTelegramMessage(
+          `⏳ Дедлайн здачі для <b>${escapeTelegramHtml(shoot.title)}</b> продовжено до <b>${escapeTelegramHtml(formatDateUk(nextDeadline))}</b>.`,
+          {
+            chatId: cb.message.chat.id,
+            threadId: cb.message.message_thread_id,
+          }
+        );
+        return;
+      }
+    }
+  }
+
+  if (cb.data === "vo:lead") {
+    const sourceText = cb.message.text || "";
+    const parsedDraft = parseQuickAddDraftFromMessageText(sourceText);
+    if (!parsedDraft) {
+      await answerTelegramCallbackQuery(cb.id, "Не вдалося розпізнати чернетку", true);
+      return;
+    }
+
+    const result = await db.$transaction(async (tx) => {
+      const existingClient = await tx.client.findFirst({
+        where: { name: { equals: parsedDraft.clientName, mode: "insensitive" } },
+        select: { id: true },
+      });
+      const clientId = existingClient
+        ? existingClient.id
+        : (
+            await tx.client.create({
+              data: { name: parsedDraft.clientName, type: "INDIVIDUAL" },
+              select: { id: true },
+            })
+          ).id;
+
+      const lead = await tx.lead.create({
+        data: {
+          title: parsedDraft.title,
+          clientId,
+          status: "NEW",
+          source: "Telegram Voice",
+          estimatedPrice: parsedDraft.price > 0 ? parsedDraft.price : null,
+          currency: parsedDraft.currency,
+          desiredDate: parsedDraft.startTime,
+          notes: parsedDraft.locationName ? `Локація: ${parsedDraft.locationName}` : null,
+        },
+        select: { id: true, title: true },
+      });
+      return { lead, clientId };
+    });
+
+    await pushClientToGoogleSheets(result.clientId);
+    revalidatePath("/leads");
+    revalidatePath("/clients");
+    revalidatePath("/");
+
+    await editTelegramMessage(
+      cb.message.chat.id,
+      cb.message.message_id,
+      [
+        `✅ <b>Лід створено з голосового</b>`,
+        `📌 ${escapeTelegramHtml(result.lead.title)}`,
+        `👤 Клієнт: ${escapeTelegramHtml(parsedDraft.clientName)}`,
+        `<a href="${config.appUrl}/leads">Відкрити воронку лідів →</a>`,
+      ].join("\n"),
+      { inline_keyboard: [] }
+    );
+    await answerTelegramCallbackQuery(cb.id, "Лід створено!");
     return;
   }
 
@@ -352,13 +531,60 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true });
   }
 
+  const botUsername = await resolveOwnBotUsername();
+  const config = getTelegramConfig();
+
+  // Voice / Audio Quick-Add (strictly inside allowed topic/private admin chat)
+  const voiceMedia = message.voice ?? message.audio;
+  if (voiceMedia && !message.text) {
+    const inDedicatedTopic =
+      message.chat.type === "private" ||
+      (Boolean(config.threadId) && message.message_thread_id === config.threadId);
+    if (!inDedicatedTopic || !isUserAllowedInChat(message)) {
+      return NextResponse.json({ ok: true, ignored: true });
+    }
+
+    const transcriptRes = await transcribeTelegramVoice(
+      voiceMedia.file_id,
+      voiceMedia.mime_type
+    );
+    if (!transcriptRes.ok) {
+      await sendTelegramMessage(`🎙️ ⚠️ ${escapeTelegramHtml(transcriptRes.error)}`, {
+        chatId: message.chat.id,
+        threadId: message.message_thread_id,
+        replyToMessageId: message.message_id,
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    const transcript = transcriptRes.text;
+    const draft = await parseQuickAddShootText(transcript);
+    await sendTelegramMessage(
+      `🎙️ <i>«${escapeTelegramHtml(transcript)}»</i>\n\n` +
+        formatQuickAddDraftHtml(draft),
+      {
+        chatId: message.chat.id,
+        threadId: message.message_thread_id,
+        replyToMessageId: message.message_id,
+        replyMarkup: {
+          inline_keyboard: [
+            [
+              { text: "✅ Створити зйомку", callback_data: "qa:confirm" },
+              { text: "👤 Додати як лід", callback_data: "vo:lead" },
+            ],
+            [{ text: "❌ Скасувати", callback_data: "qa:cancel" }],
+          ],
+        },
+      }
+    );
+    return NextResponse.json({ ok: true });
+  }
+
   const text = (message.text || message.caption || "").trim();
   if (!text) {
     return NextResponse.json({ ok: true });
   }
 
-  const botUsername = await resolveOwnBotUsername();
-  const config = getTelegramConfig();
   const cmdInfo = extractCommandForBot(message, botUsername);
 
   const isExplicitChatIdToUs =

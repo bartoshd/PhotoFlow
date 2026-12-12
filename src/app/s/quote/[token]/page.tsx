@@ -57,6 +57,8 @@ export default async function PublicQuotePage({
           email: settings?.email ?? null,
           phone: settings?.phone ?? null,
           iban: settings?.iban ?? null,
+          logoUrl: settings?.logoUrl ?? null,
+          brandColor: settings?.brandColor ?? "#18181b",
         }}
       />
     </main>

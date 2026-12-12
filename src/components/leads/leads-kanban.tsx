@@ -26,6 +26,7 @@ import {
   type SimpleClientOption,
 } from "@/components/leads/lead-form-dialog";
 import { QuickContactLinks } from "@/components/shared/crm-helpers";
+import { CopyLinkButton } from "@/components/shared/copy-link-button";
 import { LeadStatusBadge } from "@/components/shared/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -397,6 +398,12 @@ export function LeadsKanban({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 rounded-lg border bg-card px-2 py-1 text-xs">
+            <span className="text-muted-foreground">Бріф:</span>
+            <CopyLinkButton path="/s/brief?lang=uk" label="UA" />
+            <CopyLinkButton path="/s/brief?lang=de" label="DE" />
+            <CopyLinkButton path="/s/brief?lang=en" label="EN" />
+          </div>
           <div className="flex rounded-lg border bg-muted/50 p-0.5">
             <button
               type="button"

@@ -61,6 +61,14 @@ export interface LeadItem {
   stageChangedAt?: string;
   notes: string | null;
   shootId: string | null;
+  brief?: {
+    language: string;
+    shootType: string | null;
+    location: string | null;
+    budget: string | null;
+    moodNotes: string | null;
+    referencesText: string | null;
+  } | null;
   activities?: ActivityFeedItem[];
 }
 

@@ -97,6 +97,8 @@ export async function GET(
       email: studio.email,
       phone: studio.phone,
       isKleinunternehmer: studio.isKleinunternehmer,
+      logoUrl: studio.logoUrl,
+      brandColor: studio.brandColor,
     },
   });
 
