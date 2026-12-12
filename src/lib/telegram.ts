@@ -314,10 +314,37 @@ export function isAuthorizedTelegramChat(chatId: number): boolean {
   return String(chatId) === configuredChatId;
 }
 
+export function isAllowedTelegramThread(message: TelegramMessage): boolean {
+  if (message.chat.type === "private") return true;
+  const { threadId } = getTelegramConfig();
+  if (!threadId) return true;
+  return message.message_thread_id === threadId;
+}
+
+let cachedOwnBotUsername: string | null = null;
+
+export async function resolveOwnBotUsername(): Promise<string> {
+  const { botUsername } = getTelegramConfig();
+  if (botUsername) return botUsername;
+  if (cachedOwnBotUsername) return cachedOwnBotUsername;
+
+  const meRes = await callTelegramApi<{ username?: string }>("getMe", {});
+  const resolved = (meRes.result?.username || "").replace(/^@/, "").toLowerCase();
+  if (resolved) {
+    cachedOwnBotUsername = resolved;
+  }
+  return resolved;
+}
+
 export function extractCommandForBot(
   message: TelegramMessage,
   knownBotUsername?: string
-): { command: string; args: string; targetedToOtherBot: boolean } | null {
+): {
+  command: string;
+  args: string;
+  targetBot: string;
+  targetedToOtherBot: boolean;
+} | null {
   const text = (message.text || message.caption || "").trim();
   if (!text.startsWith("/")) return null;
 
@@ -332,8 +359,21 @@ export function extractCommandForBot(
   const expectedUsername = (knownBotUsername || getTelegramConfig().botUsername || "").toLowerCase();
   const targetedToOtherBot = Boolean(targetBot && expectedUsername && targetBot !== expectedUsername);
 
-  return { command, args, targetedToOtherBot };
+  return { command, args, targetBot, targetedToOtherBot };
 }
+
+const KNOWN_BOT_COMMANDS = new Set([
+  "/start",
+  "/help",
+  "/chatid",
+  "/today",
+  "/deadlines",
+  "/leads",
+  "/lead",
+  "/shoot",
+  "/digest",
+  "/remind",
+]);
 
 export function isMessageAddressedToBot(
   message: TelegramMessage,
@@ -342,7 +382,10 @@ export function isMessageAddressedToBot(
   if (message.chat.type === "private") return true;
 
   const cmd = extractCommandForBot(message, knownBotUsername);
-  if (cmd && !cmd.targetedToOtherBot) return true;
+  if (cmd) {
+    // Only handle commands that actually belong to PhotoFlow (never hijack /new etc. of other bots)
+    return !cmd.targetedToOtherBot && KNOWN_BOT_COMMANDS.has(cmd.command);
+  }
 
   const expectedUsername = (knownBotUsername || getTelegramConfig().botUsername || "").toLowerCase();
   const text = (message.text || message.caption || "").toLowerCase();
@@ -351,10 +394,12 @@ export function isMessageAddressedToBot(
     return true;
   }
 
-  if (message.reply_to_message?.from?.is_bot) {
-    if (!expectedUsername) return true;
+  if (
+    message.reply_to_message?.from?.is_bot &&
+    message.reply_to_message.message_id !== message.message_thread_id
+  ) {
     const repliedBot = (message.reply_to_message.from.username || "").toLowerCase();
-    return repliedBot === expectedUsername;
+    return Boolean(expectedUsername && repliedBot && repliedBot === expectedUsername);
   }
 
   return false;

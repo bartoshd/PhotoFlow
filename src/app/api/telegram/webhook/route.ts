@@ -14,12 +14,14 @@ import {
   formatQuickAddLeadHtml,
   getTelegramConfig,
   getZonedClock,
+  isAllowedTelegramThread,
   isAuthorizedAdminUser,
   isAuthorizedTelegramChat,
   isMessageAddressedToBot,
   parseQuickAddDraftFromMessageText,
   parseQuickAddLeadFromMessageText,
   parseQuickAddShootText,
+  resolveOwnBotUsername,
   sendTelegramMessage,
   verifyTelegramWebhookSecret,
   type TelegramMessage,
@@ -131,8 +133,11 @@ async function handleCallbackQuery(update: TelegramUpdate): Promise<void> {
       config.adminIds.length > 0 &&
       isAuthorizedAdminUser(cb.from?.id));
 
-  if (!chatAllowed) {
-    await answerTelegramCallbackQuery(cb.id, "Недостатньо прав для цієї дії", true);
+  if (
+    !chatAllowed ||
+    (cb.message.chat.type !== "private" && !isAllowedTelegramThread(cb.message))
+  ) {
+    await answerTelegramCallbackQuery(cb.id, "Недостатньо прав або інша гілка", true);
     return;
   }
 
@@ -352,13 +357,25 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true });
   }
 
-  if (!isMessageAddressedToBot(message)) {
-    // Ignore casual group chatter or commands aimed at another bot (e.g. Content Factory)
+  const botUsername = await resolveOwnBotUsername();
+  const config = getTelegramConfig();
+  const cmdInfo = extractCommandForBot(message, botUsername);
+
+  const isExplicitChatIdToUs =
+    cmdInfo?.command === "/chatid" &&
+    (!config.threadId ||
+      (Boolean(botUsername) && cmdInfo.targetBot === botUsername) ||
+      isAllowedTelegramThread(message));
+
+  if (!isAllowedTelegramThread(message) && !isExplicitChatIdToUs) {
+    // Strictly ignore all messages from other topics in a shared forum supergroup
     return NextResponse.json({ ok: true, ignored: true });
   }
 
-  const config = getTelegramConfig();
-  const cmdInfo = extractCommandForBot(message);
+  if (!isMessageAddressedToBot(message, botUsername)) {
+    // Ignore casual group chatter or commands/replies aimed at another bot (e.g. Content Factory)
+    return NextResponse.json({ ok: true, ignored: true });
+  }
 
   if (cmdInfo?.command === "/chatid") {
     if (!isAuthorizedAdminUser(message.from?.id)) {
@@ -756,9 +773,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true });
   }
 
+  if (cmdInfo) {
+    // Unknown slash command (e.g. /new for another bot) — ignore cleanly
+    return NextResponse.json({ ok: true, ignored: true });
+  }
+
   // Non-command message explicitly addressed to our bot (@mention or direct reply) -> Quick-Add shoot preview
-  const stripped = config.botUsername
-    ? text.replace(new RegExp(`@${config.botUsername}`, "gi"), "").trim()
+  const stripped = botUsername
+    ? text.replace(new RegExp(`@${botUsername}`, "gi"), "").trim()
     : text;
 
   await handleQuickAddPreview(message, stripped);
