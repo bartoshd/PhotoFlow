@@ -44,7 +44,7 @@ export default async function ShootDetailPage({
         expenses: { orderBy: { date: "desc" } },
         crew: {
           include: {
-            contractor: { select: { name: true } },
+            contractor: { select: { name: true, avatarUrl: true } },
           },
           orderBy: { contractor: { name: "asc" } },
         },
@@ -257,6 +257,7 @@ export default async function ShootDetailPage({
           id: m.id,
           contractorId: m.contractorId,
           contractorName: m.contractor.name,
+          contractorAvatarUrl: m.contractor.avatarUrl,
           role: m.role,
           callTime: m.callTime ? m.callTime.toISOString() : null,
           fee: Number(m.fee),

@@ -197,6 +197,8 @@ export const contractorInputSchema = z.object({
   phone: optionalString,
   telegram: optionalString,
   instagram: optionalString,
+  facebook: optionalString,
+  avatarUrl: optionalUrl,
   notes: optionalString,
 });
 

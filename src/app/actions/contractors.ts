@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireAdminSession } from "@/lib/server-auth";
+import { resolveClientAvatarUrl } from "@/lib/social-avatar";
 import { notifyCrewConfirmed } from "@/lib/telegram";
 import {
   contractorInputSchema,
@@ -18,6 +19,8 @@ function extractContractorData(formData: FormData) {
     phone: formData.get("phone")?.toString(),
     telegram: formData.get("telegram")?.toString(),
     instagram: formData.get("instagram")?.toString(),
+    facebook: formData.get("facebook")?.toString(),
+    avatarUrl: formData.get("avatarUrl")?.toString(),
     notes: formData.get("notes")?.toString(),
   };
 }
@@ -35,8 +38,19 @@ export async function createContractorAction(
     };
   }
 
+  let avatarUrl = parsed.data.avatarUrl;
+  if (!avatarUrl && (parsed.data.instagram || parsed.data.facebook)) {
+    avatarUrl = await resolveClientAvatarUrl({
+      instagram: parsed.data.instagram,
+      facebook: parsed.data.facebook,
+    });
+  }
+
   const created = await db.contractor.create({
-    data: parsed.data,
+    data: {
+      ...parsed.data,
+      avatarUrl,
+    },
     select: { id: true },
   });
 
@@ -59,14 +73,67 @@ export async function updateContractorAction(
     };
   }
 
+  let avatarUrl = parsed.data.avatarUrl;
+  if (!avatarUrl && (parsed.data.instagram || parsed.data.facebook)) {
+    avatarUrl = await resolveClientAvatarUrl({
+      instagram: parsed.data.instagram,
+      facebook: parsed.data.facebook,
+    });
+  }
+
   await db.contractor.update({
     where: { id },
-    data: parsed.data,
+    data: {
+      ...parsed.data,
+      avatarUrl,
+    },
   });
 
   revalidatePath("/contractors");
   revalidatePath("/shoots");
   return { ok: true };
+}
+
+export async function refreshContractorAvatarAction(
+  id: string
+): Promise<ActionResult<{ avatarUrl: string | null }>> {
+  await requireAdminSession();
+
+  const contractor = await db.contractor.findUnique({
+    where: { id },
+    select: { instagram: true, facebook: true },
+  });
+  if (!contractor) {
+    return { ok: false, error: "Підрядника не знайдено" };
+  }
+  if (!contractor.instagram && !contractor.facebook) {
+    return {
+      ok: false,
+      error: "Додайте Instagram або Facebook, щоб підтягнути фото профілю",
+    };
+  }
+
+  const resolved = await resolveClientAvatarUrl({
+    instagram: contractor.instagram,
+    facebook: contractor.facebook,
+  });
+
+  if (!resolved) {
+    return {
+      ok: false,
+      error:
+        "Instagram/Facebook зараз не віддає публічне фото. Можна вставити URL фото вручну в редагуванні.",
+    };
+  }
+
+  await db.contractor.update({
+    where: { id },
+    data: { avatarUrl: resolved },
+  });
+
+  revalidatePath("/contractors");
+  revalidatePath("/shoots");
+  return { ok: true, data: { avatarUrl: resolved } };
 }
 
 export async function deleteContractorAction(id: string): Promise<ActionResult> {

@@ -1,12 +1,14 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Trash2 } from "lucide-react";
+import { RefreshCw, Trash2 } from "lucide-react";
 import {
   createContractorAction,
   deleteContractorAction,
+  refreshContractorAvatarAction,
   updateContractorAction,
 } from "@/app/actions/contractors";
+import { ClientAvatar } from "@/components/shared/crm-helpers";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -28,6 +30,8 @@ export interface ContractorItem {
   phone: string | null;
   telegram: string | null;
   instagram: string | null;
+  facebook: string | null;
+  avatarUrl: string | null;
   notes: string | null;
   shootsCount: number;
 }
@@ -41,10 +45,28 @@ export function ContractorFormDialog({
 }) {
   const [open, setOpen] = useState(false);
   const [roleValue, setRoleValue] = useState(contractor?.role ?? "");
+  const [avatarUrl, setAvatarUrl] = useState(contractor?.avatarUrl ?? "");
   const [error, setError] = useState<string | null>(null);
+  const [avatarNotice, setAvatarNotice] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const isEdit = Boolean(contractor?.id);
+
+  function handleRefreshAvatar() {
+    if (!contractor?.id) return;
+    setAvatarNotice(null);
+    startTransition(async () => {
+      const res = await refreshContractorAvatarAction(contractor.id);
+      if (!res.ok) {
+        setAvatarNotice(res.error);
+        return;
+      }
+      if (res.data?.avatarUrl) {
+        setAvatarUrl(res.data.avatarUrl);
+        setAvatarNotice("Фото підтягнуто.");
+      }
+    });
+  }
 
   function handleSubmit(formData: FormData) {
     setError(null);
@@ -85,6 +107,8 @@ export function ContractorFormDialog({
         setOpen(next);
         if (next) {
           setRoleValue(contractor?.role ?? "");
+          setAvatarUrl(contractor?.avatarUrl ?? "");
+          setAvatarNotice(null);
           setError(null);
         }
       }}
@@ -172,6 +196,56 @@ export function ContractorFormDialog({
                 defaultValue={contractor?.instagram ?? ""}
                 placeholder="@insta"
               />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="contractor-facebook">Facebook</Label>
+              <Input
+                id="contractor-facebook"
+                name="facebook"
+                defaultValue={contractor?.facebook ?? ""}
+                placeholder="https://facebook.com/... або username"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="contractor-avatar">
+                URL аватарки (або авто з IG/FB)
+              </Label>
+              <div className="flex items-center gap-2">
+                {contractor ? (
+                  <ClientAvatar
+                    name={contractor.name}
+                    avatarUrl={avatarUrl || contractor.avatarUrl}
+                    size="sm"
+                  />
+                ) : null}
+                <Input
+                  id="contractor-avatar"
+                  name="avatarUrl"
+                  value={avatarUrl}
+                  onChange={(e) => setAvatarUrl(e.target.value)}
+                  placeholder="https://..."
+                  className="text-xs"
+                />
+                {isEdit && (contractor?.instagram || contractor?.facebook) ? (
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="outline"
+                    disabled={isPending}
+                    onClick={handleRefreshAvatar}
+                    title="Підтягнути фото профілю з Instagram / Facebook"
+                    className="shrink-0"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${isPending ? "animate-spin" : ""}`} />
+                  </Button>
+                ) : null}
+              </div>
+              {avatarNotice ? (
+                <p className="text-[11px] text-muted-foreground">{avatarNotice}</p>
+              ) : null}
             </div>
           </div>
 

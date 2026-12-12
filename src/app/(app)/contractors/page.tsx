@@ -19,6 +19,8 @@ export default async function ContractorsPage() {
     phone: c.phone,
     telegram: c.telegram,
     instagram: c.instagram,
+    facebook: c.facebook,
+    avatarUrl: c.avatarUrl,
     notes: c.notes,
     shootsCount: c._count.shoots,
   }));

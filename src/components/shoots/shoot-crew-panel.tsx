@@ -16,6 +16,7 @@ import {
   removeCrewFromShootAction,
   toggleCrewPaidAction,
 } from "@/app/actions/contractors";
+import { ClientAvatar } from "@/components/shared/crm-helpers";
 import { CopyLinkButton } from "@/components/shared/copy-link-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,6 +43,7 @@ export interface CrewAssignmentItem {
   id: string;
   contractorId: string;
   contractorName: string;
+  contractorAvatarUrl?: string | null;
   role: string;
   callTime: string | null;
   fee: number;
@@ -125,6 +127,11 @@ export function ShootCrewPanel({
               >
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
+                    <ClientAvatar
+                      name={member.contractorName}
+                      avatarUrl={member.contractorAvatarUrl}
+                      size="sm"
+                    />
                     <span className="font-medium">{member.contractorName}</span>
                     <Badge variant="secondary" className="text-xs">
                       {member.role}

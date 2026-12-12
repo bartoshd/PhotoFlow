@@ -146,6 +146,8 @@ model Contractor {
   phone     String?
   telegram  String?
   instagram String?
+  facebook  String?
+  avatarUrl String?
   notes     String?
   createdAt DateTime @default(now())
 

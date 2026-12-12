@@ -56,6 +56,8 @@ export default async function CrewMagicLinkPage({
                   phone: true,
                   telegram: true,
                   instagram: true,
+                  facebook: true,
+                  avatarUrl: true,
                 },
               },
             },
@@ -206,6 +208,14 @@ export default async function CrewMagicLinkPage({
                       className="rounded-lg border p-3 text-xs"
                     >
                       <div className="flex flex-wrap items-center gap-2">
+                        {member.contractor.avatarUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={member.contractor.avatarUrl}
+                            alt={member.contractor.name}
+                            className="h-7 w-7 rounded-full border object-cover"
+                          />
+                        ) : null}
                         <span className="text-sm font-semibold">
                           {member.contractor.name}
                         </span>
