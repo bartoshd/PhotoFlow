@@ -892,7 +892,7 @@ export async function buildDailyDigestHtml(
   const crewCutoffYmd = addDaysToYmd(todayYmd, 4);
   const crewCutoff = makeZonedDate(crewCutoffYmd.year, crewCutoffYmd.month, crewCutoffYmd.day, 0, 0, timeZone);
 
-  const [todayShoots, dueShoots, unconfirmedCrew] = await Promise.all([
+  const [todayShoots, dueShoots, unconfirmedCrew, dueLeads] = await Promise.all([
     db.shoot.findMany({
       where: {
         startTime: { gte: startOfToday, lt: endOfToday },
@@ -922,6 +922,15 @@ export async function buildDailyDigestHtml(
         contractor: { select: { name: true } },
         shoot: { select: { id: true, title: true, startTime: true } },
       },
+    }),
+    db.lead.findMany({
+      where: {
+        nextActionAt: { lte: endOfToday },
+        status: { notIn: ["COMPLETED", "LOST"] },
+      },
+      orderBy: { nextActionAt: "asc" },
+      take: 6,
+      include: { client: { select: { name: true } } },
     }),
   ]);
 
@@ -965,6 +974,19 @@ export async function buildDailyDigestHtml(
             (item) =>
               `• ${escapeTelegramHtml(item.contractor.name)} (${escapeTelegramHtml(item.role)}) — <a href="${appUrl}/shoots/${item.shoot.id}">${escapeTelegramHtml(item.shoot.title)}</a>`
           )
+          .join("\n")
+    );
+  }
+
+  if (dueLeads.length > 0) {
+    sections.push(
+      `\n📞 <b>Заплановані контакти в CRM (${dueLeads.length}):</b>\n` +
+        dueLeads
+          .map((lead) => {
+            const client = lead.client?.name ? ` (${lead.client.name})` : "";
+            const note = lead.nextActionNote ? ` — ${lead.nextActionNote}` : "";
+            return `• <a href="${appUrl}/leads">${escapeTelegramHtml(lead.title)}</a>${escapeTelegramHtml(client)}${escapeTelegramHtml(note)}`;
+          })
           .join("\n")
     );
   }

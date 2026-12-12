@@ -2,8 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
+import { pushClientToGoogleSheets } from "@/lib/google-sheets";
 import { requireAdminSession } from "@/lib/server-auth";
-import { clientInputSchema, type ActionResult } from "@/lib/validations";
+import {
+  clientActivityInputSchema,
+  clientInputSchema,
+  type ActionResult,
+} from "@/lib/validations";
 
 function extractFieldData(formData: FormData) {
   return {
@@ -13,8 +18,10 @@ function extractFieldData(formData: FormData) {
     billingAddress: formData.get("billingAddress")?.toString(),
     email: formData.get("email")?.toString(),
     phone: formData.get("phone")?.toString(),
+    whatsapp: formData.get("whatsapp")?.toString(),
     telegram: formData.get("telegram")?.toString(),
     instagram: formData.get("instagram")?.toString(),
+    tags: formData.get("tags")?.toString() ?? "",
     notes: formData.get("notes")?.toString(),
   };
 }
@@ -33,9 +40,19 @@ export async function createClientAction(
   }
 
   const created = await db.client.create({
-    data: parsed.data,
+    data: {
+      ...parsed.data,
+      activities: {
+        create: {
+          type: "NOTE",
+          content: "Клієнта додано в базу",
+        },
+      },
+    },
     select: { id: true },
   });
+
+  await pushClientToGoogleSheets(created.id);
 
   revalidatePath("/clients");
   revalidatePath("/leads");
@@ -59,8 +76,13 @@ export async function updateClientAction(
 
   await db.client.update({
     where: { id },
-    data: parsed.data,
+    data: {
+      ...parsed.data,
+      syncUpdatedAt: new Date(),
+    },
   });
+
+  await pushClientToGoogleSheets(id);
 
   revalidatePath("/clients");
   revalidatePath(`/clients/${id}`);
@@ -83,6 +105,65 @@ export async function deleteClientAction(id: string): Promise<ActionResult> {
 
   await db.client.delete({ where: { id } });
 
+  revalidatePath("/clients");
+  revalidatePath("/leads");
+  return { ok: true };
+}
+
+export async function createClientActivityAction(input: {
+  clientId?: string;
+  leadId?: string;
+  type?: "NOTE" | "CALL" | "MESSAGE" | "STATUS_CHANGE" | "IMPORT";
+  content: string;
+}): Promise<ActionResult<{ id: string; createdAt: string }>> {
+  await requireAdminSession();
+
+  const parsed = clientActivityInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Помилка валідації",
+    };
+  }
+
+  if (!parsed.data.clientId && !parsed.data.leadId) {
+    return { ok: false, error: "Потрібен клієнт або лід" };
+  }
+
+  const created = await db.clientActivity.create({
+    data: {
+      clientId: parsed.data.clientId,
+      leadId: parsed.data.leadId,
+      type: parsed.data.type,
+      content: parsed.data.content,
+    },
+    select: { id: true, createdAt: true },
+  });
+
+  if (parsed.data.clientId) {
+    revalidatePath(`/clients/${parsed.data.clientId}`);
+    revalidatePath("/clients");
+  }
+  if (parsed.data.leadId) {
+    revalidatePath("/leads");
+  }
+  return {
+    ok: true,
+    data: { id: created.id, createdAt: created.createdAt.toISOString() },
+  };
+}
+
+export async function deleteClientActivityAction(
+  id: string,
+  clientId?: string
+): Promise<ActionResult> {
+  await requireAdminSession();
+
+  await db.clientActivity.delete({ where: { id } });
+
+  if (clientId) {
+    revalidatePath(`/clients/${clientId}`);
+  }
   revalidatePath("/clients");
   revalidatePath("/leads");
   return { ok: true };

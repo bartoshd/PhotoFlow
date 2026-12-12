@@ -1,9 +1,26 @@
 import ExcelJS from "exceljs";
-import type { ClientType } from "@prisma/client";
+import type { ClientType, Currency } from "@prisma/client";
 import { clientInputSchema } from "@/lib/validations";
 
 export const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
 export const MAX_IMPORT_ROWS = 2000;
+
+export type ImportFieldKey =
+  | "type"
+  | "name"
+  | "companyName"
+  | "billingAddress"
+  | "email"
+  | "phone"
+  | "whatsapp"
+  | "telegram"
+  | "instagram"
+  | "tags"
+  | "notes"
+  | "shootTitle"
+  | "shootDate"
+  | "shootPrice"
+  | "shootCurrency";
 
 export interface ClientExportRow {
   type: ClientType;
@@ -12,8 +29,10 @@ export interface ClientExportRow {
   billingAddress: string | null;
   email: string | null;
   phone: string | null;
+  whatsapp?: string | null;
   telegram: string | null;
   instagram: string | null;
+  tags?: string[];
   notes: string | null;
   shootsCount?: number;
   ltvSummary?: string;
@@ -27,9 +46,15 @@ export interface ParsedClientImportRow {
   billingAddress: string | null;
   email: string | null;
   phone: string | null;
+  whatsapp: string | null;
   telegram: string | null;
   instagram: string | null;
+  tags: string[];
   notes: string | null;
+  shootTitle: string | null;
+  shootDate: string | null;
+  shootPrice: number | null;
+  shootCurrency: Currency;
 }
 
 export interface ImportRowError {
@@ -82,38 +107,49 @@ function normalizeHeader(header: string): string {
     .replace(/\s+/g, " ");
 }
 
-type FieldKey =
-  | "type"
-  | "name"
-  | "companyName"
-  | "billingAddress"
-  | "email"
-  | "phone"
-  | "telegram"
-  | "instagram"
-  | "notes";
-
-const HEADER_ALIASES: Record<FieldKey, string[]> = {
+const HEADER_ALIASES: Record<ImportFieldKey, string[]> = {
   type: ["тип", "тип (b2c/b2b)", "тип клієнта", "type", "client type"],
-  name: ["ім'я", "імя", "ім’я", "ім'я / контактна особа", "name", "client", "клієнт", "піб"],
+  name: ["ім'я", "імя", "ім’я", "ім'я / контактна особа", "ім’я / контактна особа", "назва / ім’я", "name", "client", "клієнт", "піб"],
   companyName: ["компанія", "назва компанії", "company", "companyname", "company name", "організація"],
   billingAddress: ["адреса", "юридична адреса", "платіжна адреса", "юридична / платіжна адреса", "address", "billing address", "billingaddress"],
   email: ["email", "e-mail", "пошта", "електронна пошта"],
   phone: ["телефон", "тел", "phone", "mobile", "номер телефону"],
+  whatsapp: ["whatsapp", "wa", "вотсап"],
   telegram: ["telegram", "tg", "телеграм"],
-  instagram: ["instagram", "ig", "інстаграм"],
+  instagram: ["instagram", "ig", "інстаграм", "інста"],
+  tags: ["теги", "tags", "мітки", "категорія"],
   notes: ["нотатки", "примітки", "коментар", "notes"],
+  shootTitle: ["назва зйомки", "зйомка", "послуга", "shoot", "shoot title"],
+  shootDate: ["дата зйомки", "дата", "shoot date", "date"],
+  shootPrice: ["сума", "чек", "ціна", "вартість", "price", "amount", "ltv"],
+  shootCurrency: ["валюта", "currency"],
 };
 
-function mapHeaderToField(rawHeader: string): FieldKey | null {
-  const norm = normalizeHeader(rawHeader);
-  for (const [field, aliases] of Object.entries(HEADER_ALIASES) as [
-    FieldKey,
-    string[],
-  ][]) {
-    if (aliases.includes(norm)) return field;
-  }
-  return null;
+export function autoMapHeaders(headers: string[]): Record<number, ImportFieldKey | "ignore"> {
+  const result: Record<number, ImportFieldKey | "ignore"> = {};
+  const used = new Set<ImportFieldKey>();
+
+  headers.forEach((rawHeader, idx) => {
+    const norm = normalizeHeader(rawHeader);
+    let matched: ImportFieldKey | null = null;
+    for (const [field, aliases] of Object.entries(HEADER_ALIASES) as [
+      ImportFieldKey,
+      string[],
+    ][]) {
+      if (aliases.includes(norm)) {
+        matched = field;
+        break;
+      }
+    }
+    if (matched && !used.has(matched)) {
+      used.add(matched);
+      result[idx] = matched;
+    } else {
+      result[idx] = "ignore";
+    }
+  });
+
+  return result;
 }
 
 function parseClientType(raw: string): ClientType {
@@ -198,6 +234,8 @@ export async function buildClientsWorkbookBuffer(
 
 function parseCsvMatrix(text: string): string[][] {
   const clean = text.replace(/^\uFEFF/, "");
+  const firstLine = clean.split(/\r?\n/)[0] || "";
+  const delimiter = firstLine.includes("\t") ? "\t" : null;
   const rows: string[][] = [];
   let row: string[] = [];
   let current = "";
@@ -218,7 +256,10 @@ function parseCsvMatrix(text: string): string[][] {
       }
     } else if (ch === '"') {
       inQuotes = true;
-    } else if (ch === "," || ch === ";") {
+    } else if (
+      (delimiter === "\t" && ch === "\t") ||
+      (delimiter === null && (ch === "," || ch === ";"))
+    ) {
       row.push(current.trim());
       current = "";
     } else if (ch === "\r") {
@@ -244,27 +285,26 @@ function parseCsvMatrix(text: string): string[][] {
   return rows;
 }
 
-export async function parseClientsImportBuffer(
+export function parseDelimitedTextMatrix(text: string): string[][] {
+  return parseCsvMatrix(text);
+}
+
+export async function extractSpreadsheetMatrix(
   buffer: Buffer,
   filename: string
-): Promise<ParsedClientsSheetResult> {
+): Promise<{ matrix: string[][]; error?: string }> {
   const lower = filename.toLowerCase();
-  let matrix: string[][] = [];
-
-  if (lower.endsWith(".csv")) {
-    matrix = parseCsvMatrix(buffer.toString("utf8"));
-  } else if (lower.endsWith(".xlsx")) {
+  if (lower.endsWith(".csv") || lower.endsWith(".tsv") || lower.endsWith(".txt")) {
+    return { matrix: parseCsvMatrix(buffer.toString("utf8")) };
+  }
+  if (lower.endsWith(".xlsx")) {
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(buffer as unknown as Parameters<typeof workbook.xlsx.load>[0]);
     const sheet = workbook.worksheets[0];
     if (!sheet) {
-      return {
-        totalRows: 0,
-        validRows: [],
-        errors: [{ rowNumber: 1, error: "Файл не містить жодного аркуша" }],
-      };
+      return { matrix: [], error: "Файл не містить жодного аркуша" };
     }
-
+    const matrix: string[][] = [];
     sheet.eachRow({ includeEmpty: false }, (row) => {
       const values: string[] = [];
       const maxCol = row.cellCount;
@@ -275,20 +315,36 @@ export async function parseClientsImportBuffer(
         matrix.push(values);
       }
     });
-  } else {
-    return {
-      totalRows: 0,
-      validRows: [],
-      errors: [
-        {
-          rowNumber: 1,
-          error:
-            "Непідтримуваний формат. Завантажте .xlsx (Excel / Google Таблиці) або .csv",
-        },
-      ],
-    };
+    return { matrix };
   }
+  return {
+    matrix: [],
+    error: "Непідтримуваний формат. Завантажте .xlsx, .csv або .tsv",
+  };
+}
 
+function parseShootCurrency(raw: string): Currency {
+  const v = raw.trim().toLowerCase();
+  if (v === "uah" || v.includes("грн") || v.includes("₴")) return "UAH";
+  if (v === "usd" || v.includes("$")) return "USD";
+  return "EUR";
+}
+
+function normalizeImportDate(raw: string): string | null {
+  const v = raw.trim();
+  if (!v) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+  const dot = v.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+  if (dot) {
+    return `${dot[3]}-${dot[2].padStart(2, "0")}-${dot[1].padStart(2, "0")}`;
+  }
+  return null;
+}
+
+export function mapMatrixToClientImportResult(
+  matrix: string[][],
+  customMapping?: Record<number, ImportFieldKey | "ignore">
+): ParsedClientsSheetResult {
   if (matrix.length < 2) {
     return {
       totalRows: 0,
@@ -296,18 +352,18 @@ export async function parseClientsImportBuffer(
       errors: [
         {
           rowNumber: 1,
-          error: "Файл порожній або містить лише рядок заголовків",
+          error: "Таблиця порожня або містить лише рядок заголовків",
         },
       ],
     };
   }
 
   const headerRow = matrix[0];
-  const colToField = new Map<number, FieldKey>();
-  headerRow.forEach((h, idx) => {
-    const mapped = mapHeaderToField(h);
-    if (mapped && !Array.from(colToField.values()).includes(mapped)) {
-      colToField.set(idx, mapped);
+  const mapping = customMapping || autoMapHeaders(headerRow);
+  const colToField = new Map<number, ImportFieldKey>();
+  Object.entries(mapping).forEach(([idxStr, field]) => {
+    if (field && field !== "ignore") {
+      colToField.set(Number(idxStr), field);
     }
   });
 
@@ -318,8 +374,7 @@ export async function parseClientsImportBuffer(
       errors: [
         {
           rowNumber: 1,
-          error:
-            "Не знайдено колонку з ім'ям клієнта («Ім'я» або «Name»). Скористайтесь шаблоном експорту.",
+          error: "Вкажіть колонку для імені клієнта («Ім’я» або «Name»).",
         },
       ],
     };
@@ -345,16 +400,22 @@ export async function parseClientsImportBuffer(
   for (let i = 0; i < dataRows.length; i++) {
     const rowNumber = i + 2;
     const rawCells = dataRows[i];
-    const record: Record<FieldKey, string> = {
+    const record: Record<ImportFieldKey, string> = {
       type: "INDIVIDUAL",
       name: "",
       companyName: "",
       billingAddress: "",
       email: "",
       phone: "",
+      whatsapp: "",
       telegram: "",
       instagram: "",
+      tags: "",
       notes: "",
+      shootTitle: "",
+      shootDate: "",
+      shootPrice: "",
+      shootCurrency: "EUR",
     };
 
     colToField.forEach((field, colIdx) => {
@@ -370,16 +431,32 @@ export async function parseClientsImportBuffer(
     if (!parsed.success) {
       errors.push({
         rowNumber,
-        error: parsed.error.issues
-          .map((issue) => issue.message)
-          .join("; "),
+        error: parsed.error.issues.map((issue) => issue.message).join("; "),
       });
       continue;
     }
 
+    const priceNum = record.shootPrice
+      ? Number.parseFloat(record.shootPrice.replace(/[^\d.,]/g, "").replace(",", "."))
+      : NaN;
+    const shootPrice = Number.isFinite(priceNum) && priceNum >= 0 ? priceNum : null;
+    const shootDate = normalizeImportDate(record.shootDate);
+    const shootTitle =
+      record.shootTitle.trim() ||
+      (shootPrice !== null || shootDate !== null ? `Зйомка — ${parsed.data.name}` : null);
+
     validRows.push({
       rowNumber,
       ...parsed.data,
+      whatsapp: record.whatsapp.trim() || parsed.data.phone || null,
+      tags: record.tags
+        .split(",")
+        .map((t) => t.trim())
+        .filter(Boolean),
+      shootTitle,
+      shootDate,
+      shootPrice,
+      shootCurrency: parseShootCurrency(record.shootCurrency),
     });
   }
 
@@ -388,4 +465,19 @@ export async function parseClientsImportBuffer(
     validRows,
     errors,
   };
+}
+
+export async function parseClientsImportBuffer(
+  buffer: Buffer,
+  filename: string
+): Promise<ParsedClientsSheetResult> {
+  const extracted = await extractSpreadsheetMatrix(buffer, filename);
+  if (extracted.error) {
+    return {
+      totalRows: 0,
+      validRows: [],
+      errors: [{ rowNumber: 1, error: extracted.error }],
+    };
+  }
+  return mapMatrixToClientImportResult(extracted.matrix);
 }

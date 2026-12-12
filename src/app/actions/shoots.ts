@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import type { ShootStatus } from "@prisma/client";
 import { db } from "@/lib/db";
+import { pushClientToGoogleSheets } from "@/lib/google-sheets";
 import { requireAdminSession } from "@/lib/server-auth";
 import {
   expenseInputSchema,
@@ -51,6 +52,8 @@ export async function createShootAction(
     select: { id: true },
   });
 
+  await pushClientToGoogleSheets(parsed.data.clientId);
+
   revalidatePath("/shoots");
   revalidatePath("/clients");
   revalidatePath("/");
@@ -85,6 +88,8 @@ export async function updateShootAction(
       ...(startTimeChanged ? { reminderSentAt: null } : {}),
     },
   });
+
+  await pushClientToGoogleSheets(parsed.data.clientId);
 
   revalidatePath("/shoots");
   revalidatePath(`/shoots/${id}`);

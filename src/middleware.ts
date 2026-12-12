@@ -16,7 +16,8 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/api/calendar/") ||
     pathname.startsWith("/api/webhooks/") ||
     pathname === "/api/telegram/webhook" ||
-    pathname.startsWith("/api/cron/")
+    pathname.startsWith("/api/cron/") ||
+    pathname === "/api/integrations/google-sheets"
   ) {
     return NextResponse.next();
   }

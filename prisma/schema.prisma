@@ -45,14 +45,18 @@ model Client {
   billingAddress String?
   email          String?
   phone          String?
+  whatsapp       String?
   telegram       String?
   instagram      String?
+  tags           String[]   @default([])
   notes          String?    @db.Text
+  syncUpdatedAt  DateTime?
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
 
   leads          Lead[]
   shoots         Shoot[]
+  activities     ClientActivity[]
 }
 
 model Lead {
@@ -65,11 +69,26 @@ model Lead {
   estimatedPrice Decimal?   @db.Decimal(10, 2)
   currency       Currency   @default(EUR)
   desiredDate    DateTime?
+  nextActionAt   DateTime?
+  nextActionNote String?
+  stageChangedAt DateTime   @default(now())
   notes          String?    @db.Text
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
 
   shoot          Shoot?
+  activities     ClientActivity[]
+}
+
+model ClientActivity {
+  id        String   @id @default(cuid())
+  clientId  String?
+  client    Client?  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  leadId    String?
+  lead      Lead?    @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  type      String   @default("NOTE") // NOTE, CALL, MESSAGE, STATUS_CHANGE, IMPORT
+  content   String   @db.Text
+  createdAt DateTime @default(now())
 }
 
 model Shoot {
@@ -223,6 +242,10 @@ model StudioSettings {
   lastDigestDate           String?
   shootReminderEnabled     Boolean  @default(true)
   shootReminderHoursBefore Int      @default(24)
+  googleSheetsEnabled      Boolean  @default(false)
+  googleSheetsWebAppUrl    String?
+  googleSheetsSyncSecret   String?
+  googleSheetsLastSyncAt   DateTime?
   updatedAt                DateTime @updatedAt
 }
 

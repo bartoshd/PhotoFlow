@@ -79,8 +79,24 @@ export const clientInputSchema = z.object({
   billingAddress: optionalString,
   email: optionalEmail,
   phone: optionalString,
+  whatsapp: optionalString,
   telegram: optionalString,
   instagram: optionalString,
+  tags: z
+    .union([
+      z.array(z.string().trim()),
+      z.string().transform((v) =>
+        v
+          .split(",")
+          .map((t) => t.trim())
+          .filter(Boolean)
+      ),
+    ])
+    .optional()
+    .default([])
+    .transform((arr) =>
+      Array.from(new Set(arr.map((t) => t.trim()).filter(Boolean)))
+    ),
   notes: optionalString,
 });
 
@@ -93,7 +109,18 @@ export const leadInputSchema = z.object({
   estimatedPrice: optionalDecimal,
   currency: currencySchema.default("EUR"),
   desiredDate: optionalDate,
+  nextActionAt: optionalDate,
+  nextActionNote: optionalString,
   notes: optionalString,
+});
+
+export const clientActivityInputSchema = z.object({
+  clientId: optionalString,
+  leadId: optionalString,
+  type: z
+    .enum(["NOTE", "CALL", "MESSAGE", "STATUS_CHANGE", "IMPORT"])
+    .default("NOTE"),
+  content: z.string().trim().min(1, "Текст події обов’язковий"),
 });
 
 export const convertLeadToShootSchema = z.object({

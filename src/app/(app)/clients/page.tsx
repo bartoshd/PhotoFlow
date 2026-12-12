@@ -12,7 +12,12 @@ export default async function ClientsPage() {
     include: {
       shoots: {
         where: { status: { not: "CANCELLED" } },
-        select: { price: true, currency: true },
+        select: { price: true, currency: true, startTime: true },
+        orderBy: { startTime: "desc" },
+      },
+      activities: {
+        orderBy: { createdAt: "desc" },
+        take: 15,
       },
     },
     orderBy: { createdAt: "desc" },
@@ -33,11 +38,20 @@ export default async function ClientsPage() {
       billingAddress: c.billingAddress,
       email: c.email,
       phone: c.phone,
+      whatsapp: c.whatsapp,
       telegram: c.telegram,
       instagram: c.instagram,
+      tags: c.tags,
       notes: c.notes,
       shootsCount: c.shoots.length,
+      lastShootDate: c.shoots[0]?.startTime.toISOString() ?? null,
       ltvByCurrency,
+      activities: c.activities.map((a) => ({
+        id: a.id,
+        type: a.type,
+        content: a.content,
+        createdAt: a.createdAt.toISOString(),
+      })),
     };
   });
 

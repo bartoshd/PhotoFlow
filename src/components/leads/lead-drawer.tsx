@@ -1,0 +1,137 @@
+"use client";
+
+import Link from "next/link";
+import { CalendarPlus, Clock, Pencil } from "lucide-react";
+import { ConvertToShootDialog } from "@/components/leads/convert-to-shoot-dialog";
+import {
+  LeadFormDialog,
+  type LeadItem,
+  type SimpleClientOption,
+} from "@/components/leads/lead-form-dialog";
+import {
+  ActivityTimeline,
+  MessageTemplatesCard,
+  QuickContactLinks,
+  SlideDrawer,
+} from "@/components/shared/crm-helpers";
+import { LeadStatusBadge } from "@/components/shared/status-badge";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { formatDateUk, formatMoney } from "@/lib/utils";
+
+export function LeadDrawer({
+  lead,
+  clients,
+  open,
+  onClose,
+}: {
+  lead: LeadItem | null;
+  clients: SimpleClientOption[];
+  open: boolean;
+  onClose: () => void;
+}) {
+  if (!lead) return null;
+
+  return (
+    <SlideDrawer
+      open={open}
+      onClose={onClose}
+      title={lead.title}
+      subtitle={lead.clientName || "Лід без прив’язаного клієнта"}
+    >
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <LeadStatusBadge status={lead.status} />
+            {lead.source ? <Badge variant="outline">{lead.source}</Badge> : null}
+            {lead.estimatedPrice !== null ? (
+              <Badge variant="secondary">
+                {formatMoney(lead.estimatedPrice, lead.currency)}
+              </Badge>
+            ) : null}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <LeadFormDialog
+              lead={lead}
+              clients={clients}
+              trigger={
+                <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs">
+                  <Pencil className="h-3.5 w-3.5" />
+                  <span>Редагувати</span>
+                </Button>
+              }
+            />
+            {lead.shootId ? (
+              <Button size="sm" variant="secondary" className="h-8 text-xs" asChild>
+                <Link href={`/shoots/${lead.shootId}`}>До зйомки →</Link>
+              </Button>
+            ) : (
+              <ConvertToShootDialog
+                lead={lead}
+                clients={clients}
+                trigger={
+                  <Button size="sm" className="h-8 gap-1 text-xs">
+                    <CalendarPlus className="h-3.5 w-3.5" />
+                    <span>У зйомку</span>
+                  </Button>
+                }
+              />
+            )}
+          </div>
+        </div>
+
+        <QuickContactLinks
+          phone={lead.clientPhone}
+          whatsapp={lead.clientWhatsapp}
+          telegram={lead.clientTelegram}
+          instagram={lead.clientInstagram}
+          email={lead.clientEmail}
+        />
+
+        <div className="grid grid-cols-2 gap-3 rounded-lg border bg-muted/40 p-3 text-xs">
+          <div>
+            <p className="text-muted-foreground">Бажана дата зйомки</p>
+            <p className="mt-0.5 font-medium">
+              {lead.desiredDate ? formatDateUk(lead.desiredDate) : "—"}
+            </p>
+          </div>
+          <div>
+            <p className="text-muted-foreground">Наступний контакт</p>
+            <p className="mt-0.5 flex items-center gap-1 font-medium">
+              <Clock className="h-3 w-3 text-muted-foreground" />
+              {lead.nextActionAt ? formatDateUk(lead.nextActionAt) : "Не задано"}
+            </p>
+            {lead.nextActionNote ? (
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                {lead.nextActionNote}
+              </p>
+            ) : null}
+          </div>
+        </div>
+
+        {lead.notes ? (
+          <div className="rounded-lg border bg-muted/30 p-3 text-xs">
+            <p className="mb-1 font-medium text-muted-foreground">Нотатки по заявці</p>
+            <p className="whitespace-pre-wrap">{lead.notes}</p>
+          </div>
+        ) : null}
+
+        <MessageTemplatesCard
+          clientName={lead.clientName || lead.title}
+          telegram={lead.clientTelegram}
+          whatsapp={lead.clientWhatsapp}
+          phone={lead.clientPhone}
+          clientId={lead.clientId ?? undefined}
+          leadId={lead.id}
+        />
+
+        <ActivityTimeline
+          items={lead.activities ?? []}
+          clientId={lead.clientId ?? undefined}
+          leadId={lead.id}
+        />
+      </div>
+    </SlideDrawer>
+  );
+}

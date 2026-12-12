@@ -18,6 +18,11 @@ import { uk } from "@/lib/i18n/uk";
 import { formatDateTimeUk, formatMoney } from "@/lib/utils";
 import { ClientFormDialog } from "@/components/clients/client-form-dialog";
 import { DeleteClientButton } from "@/components/clients/delete-client-button";
+import {
+  ActivityTimeline,
+  MessageTemplatesCard,
+  QuickContactLinks,
+} from "@/components/shared/crm-helpers";
 import { LeadStatusBadge, ShootStatusBadge } from "@/components/shared/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -40,6 +45,10 @@ export default async function ClientDetailPage({
       },
       leads: {
         orderBy: { createdAt: "desc" },
+      },
+      activities: {
+        orderBy: { createdAt: "desc" },
+        take: 40,
       },
     },
   });
@@ -82,6 +91,11 @@ export default async function ClientDetailPage({
               )}
               {uk.clients.types[client.type]}
             </Badge>
+            {client.tags.map((tag) => (
+              <Badge key={tag} variant="outline" className="text-xs">
+                #{tag}
+              </Badge>
+            ))}
           </div>
           {client.companyName ? (
             <p className="text-sm text-muted-foreground">{client.companyName}</p>
@@ -98,8 +112,10 @@ export default async function ClientDetailPage({
               billingAddress: client.billingAddress,
               email: client.email,
               phone: client.phone,
+              whatsapp: client.whatsapp,
               telegram: client.telegram,
               instagram: client.instagram,
+              tags: client.tags,
               notes: client.notes,
             }}
             trigger={
@@ -142,8 +158,17 @@ export default async function ClientDetailPage({
                 <span>{client.billingAddress}</span>
               </div>
             ) : null}
+            <div className="sm:col-span-2">
+              <QuickContactLinks
+                phone={client.phone}
+                whatsapp={client.whatsapp}
+                telegram={client.telegram}
+                instagram={client.instagram}
+                email={client.email}
+              />
+            </div>
             {client.notes ? (
-              <div className="rounded-lg border bg-zinc-50 p-3 text-sm sm:col-span-2">
+              <div className="rounded-lg border bg-muted/40 p-3 text-sm sm:col-span-2">
                 <p className="mb-1 text-xs font-medium text-muted-foreground">
                   {uk.clients.fields.notes}
                 </p>
@@ -181,6 +206,41 @@ export default async function ClientDetailPage({
                 </p>
               </div>
             </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* CRM Templates & Activity */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Шаблони відповідей</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <MessageTemplatesCard
+              clientName={client.name}
+              telegram={client.telegram}
+              whatsapp={client.whatsapp}
+              phone={client.phone}
+              clientId={client.id}
+            />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Історія взаємодій</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ActivityTimeline
+              clientId={client.id}
+              items={client.activities.map((a) => ({
+                id: a.id,
+                type: a.type,
+                content: a.content,
+                createdAt: a.createdAt.toISOString(),
+              }))}
+            />
           </CardContent>
         </Card>
       </div>

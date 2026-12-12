@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -11,12 +11,16 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Moon,
   Package,
+  Search,
+  Sun,
   Users,
   Wallet,
   X,
 } from "lucide-react";
 import { logoutAction } from "@/app/actions/auth";
+import { CommandPalette } from "@/components/layout/command-palette";
 import { Button } from "@/components/ui/button";
 import { uk } from "@/lib/i18n/uk";
 import { cn } from "@/lib/utils";
@@ -47,6 +51,23 @@ const MOBILE_MORE_ITEMS = [
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [isDark, setIsDark] = useState(false);
+
+  useEffect(() => {
+    setIsDark(document.documentElement.classList.contains("dark"));
+  }, []);
+
+  function toggleTheme() {
+    const nextDark = !isDark;
+    setIsDark(nextDark);
+    document.documentElement.classList.toggle("dark", nextDark);
+    try {
+      localStorage.setItem("photoflow-theme", nextDark ? "dark" : "light");
+    } catch {
+      // ignore
+    }
+  }
 
   const isActive = (href: string) => {
     if (href === "/") return pathname === "/";
@@ -56,11 +77,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isMoreActive = MOBILE_MORE_ITEMS.some((item) => isActive(item.href));
 
   return (
-    <div className="min-h-screen bg-zinc-50/70">
+    <div className="min-h-screen bg-background text-foreground">
       {/* Desktop Sidebar */}
       <aside className="hidden md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-64 md:flex-col md:border-r md:bg-card">
         <div className="flex h-16 items-center gap-3 border-b px-5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-zinc-900 text-white">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
             <Camera className="h-5 w-5" />
           </div>
           <div className="min-w-0">
@@ -71,6 +92,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {uk.app.tagline}
             </p>
           </div>
+        </div>
+
+        <div className="px-3 pt-3">
+          <button
+            type="button"
+            onClick={() => setCommandOpen(true)}
+            className="flex w-full items-center justify-between rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <span className="flex items-center gap-2">
+              <Search className="h-3.5 w-3.5" />
+              <span>Швидкий пошук...</span>
+            </span>
+            <kbd className="rounded border bg-background px-1.5 py-0.5 font-mono text-[10px]">
+              Ctrl+K
+            </kbd>
+          </button>
         </div>
 
         <nav className="flex-1 space-y-1 p-3">
@@ -84,8 +121,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className={cn(
                   "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
                   active
-                    ? "bg-zinc-900 text-white shadow-xs"
-                    : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
+                    ? "bg-primary text-primary-foreground shadow-xs"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
                 )}
               >
                 <Icon className="h-4 w-4 shrink-0" />
@@ -95,12 +132,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        <div className="border-t p-3">
+        <div className="space-y-1 border-t p-3">
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={toggleTheme}
+            className="w-full justify-start gap-3 text-muted-foreground hover:text-foreground"
+          >
+            {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            <span>{isDark ? "Світла тема" : "Темна тема"}</span>
+          </Button>
           <form action={logoutAction}>
             <Button
               type="submit"
               variant="ghost"
-              className="w-full justify-start gap-3 text-zinc-600 hover:text-zinc-900"
+              className="w-full justify-start gap-3 text-muted-foreground hover:text-foreground"
             >
               <LogOut className="h-4 w-4" />
               <span>{uk.nav.logout}</span>
@@ -112,24 +158,48 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Mobile Top Header */}
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b bg-card/95 px-4 backdrop-blur md:hidden">
         <Link href="/" className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-900 text-white">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
             <Camera className="h-4 w-4" />
           </div>
           <span className="text-base font-semibold tracking-tight">
             {uk.app.name}
           </span>
         </Link>
-        <form action={logoutAction}>
+        <div className="flex items-center gap-1">
           <Button
-            type="submit"
+            type="button"
             variant="ghost"
             size="icon"
-            aria-label={uk.nav.logout}
-            title={uk.nav.logout}
+            onClick={() => setCommandOpen(true)}
+            aria-label="Пошук"
           >
-            <LogOut className="h-4 w-4 text-zinc-600" />
+            <Search className="h-4 w-4 text-muted-foreground" />
           </Button>
-        </form>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={toggleTheme}
+            aria-label="Перемкнути тему"
+          >
+            {isDark ? (
+              <Sun className="h-4 w-4 text-muted-foreground" />
+            ) : (
+              <Moon className="h-4 w-4 text-muted-foreground" />
+            )}
+          </Button>
+          <form action={logoutAction}>
+            <Button
+              type="submit"
+              variant="ghost"
+              size="icon"
+              aria-label={uk.nav.logout}
+              title={uk.nav.logout}
+            >
+              <LogOut className="h-4 w-4 text-muted-foreground" />
+            </Button>
+          </form>
+        </div>
       </header>
 
       {/* Main Content */}
@@ -174,8 +244,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     className={cn(
                       "flex flex-col items-center justify-center gap-1.5 rounded-xl border p-3 text-xs font-medium transition-colors",
                       active
-                        ? "border-zinc-900 bg-zinc-900 text-white"
-                        : "bg-background text-zinc-700 hover:bg-zinc-100"
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "bg-background text-foreground hover:bg-muted"
                     )}
                   >
                     <Icon className="h-5 w-5" />
@@ -205,7 +275,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 onClick={() => setMoreOpen(false)}
                 className={cn(
                   "flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 py-1.5 text-[10px] sm:text-[11px] font-medium transition-colors",
-                  active ? "text-zinc-900" : "text-zinc-500 hover:text-zinc-900"
+                  active ? "text-foreground" : "text-muted-foreground hover:text-foreground"
                 )}
               >
                 <Icon className={cn("h-5 w-5", active && "stroke-[2.25]")} />
@@ -219,8 +289,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             className={cn(
               "flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 py-1.5 text-[10px] sm:text-[11px] font-medium transition-colors",
               isMoreActive || moreOpen
-                ? "text-zinc-900"
-                : "text-zinc-500 hover:text-zinc-900"
+                ? "text-foreground"
+                : "text-muted-foreground hover:text-foreground"
             )}
           >
             <Menu className="h-5 w-5" />
@@ -228,6 +298,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
       </nav>
+
+      <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
     </div>
   );
 }

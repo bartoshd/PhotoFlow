@@ -3,6 +3,8 @@
 import { useState, useTransition } from "react";
 import type { ClientType } from "@prisma/client";
 import { createClientAction, updateClientAction } from "@/app/actions/clients";
+import { TAG_PRESETS } from "@/components/shared/crm-helpers";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -32,8 +34,10 @@ export interface ClientFormValues {
   billingAddress: string | null;
   email: string | null;
   phone: string | null;
+  whatsapp?: string | null;
   telegram: string | null;
   instagram: string | null;
+  tags?: string[];
   notes: string | null;
 }
 
@@ -46,14 +50,30 @@ export function ClientFormDialog({
 }) {
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<ClientType>(client?.type ?? "INDIVIDUAL");
+  const [tagsInput, setTagsInput] = useState<string>(
+    (client?.tags ?? []).join(", ")
+  );
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const isEdit = Boolean(client?.id);
 
+  function togglePresetTag(preset: string) {
+    const current = tagsInput
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const exists = current.some((t) => t.toLowerCase() === preset.toLowerCase());
+    const next = exists
+      ? current.filter((t) => t.toLowerCase() !== preset.toLowerCase())
+      : [...current, preset];
+    setTagsInput(next.join(", "));
+  }
+
   function handleSubmit(formData: FormData) {
     setError(null);
     formData.set("type", type);
+    formData.set("tags", tagsInput);
 
     startTransition(async () => {
       const res =
@@ -76,6 +96,7 @@ export function ClientFormDialog({
         setOpen(next);
         if (next) {
           setType(client?.type ?? "INDIVIDUAL");
+          setTagsInput((client?.tags ?? []).join(", "));
           setError(null);
         }
       }}
@@ -194,6 +215,50 @@ export function ClientFormDialog({
                 placeholder="@instagram"
               />
             </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="client-whatsapp">WhatsApp</Label>
+              <Input
+                id="client-whatsapp"
+                name="whatsapp"
+                defaultValue={client?.whatsapp ?? ""}
+                placeholder="+49 170 0000000"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="client-tags">Теги (через кому)</Label>
+              <Input
+                id="client-tags"
+                value={tagsInput}
+                onChange={(e) => setTagsInput(e.target.value)}
+                placeholder="VIP, Весілля, Кельн"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {TAG_PRESETS.map((preset) => {
+              const active = tagsInput
+                .split(",")
+                .map((t) => t.trim().toLowerCase())
+                .includes(preset.toLowerCase());
+              return (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => togglePresetTag(preset)}
+                >
+                  <Badge
+                    variant={active ? "default" : "outline"}
+                    className="cursor-pointer text-[11px]"
+                  >
+                    #{preset}
+                  </Badge>
+                </button>
+              );
+            })}
           </div>
 
           <div className="space-y-2">

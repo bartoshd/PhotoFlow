@@ -8,8 +8,22 @@ export default async function LeadsPage() {
   const [leads, clients] = await Promise.all([
     db.lead.findMany({
       include: {
-        client: { select: { name: true, companyName: true } },
+        client: {
+          select: {
+            name: true,
+            companyName: true,
+            phone: true,
+            whatsapp: true,
+            telegram: true,
+            instagram: true,
+            email: true,
+          },
+        },
         shoot: { select: { id: true } },
+        activities: {
+          orderBy: { createdAt: "desc" },
+          take: 20,
+        },
       },
       orderBy: { updatedAt: "desc" },
     }),
@@ -28,13 +42,27 @@ export default async function LeadsPage() {
         ? `${l.client.name} (${l.client.companyName})`
         : l.client.name
       : null,
+    clientPhone: l.client?.phone ?? null,
+    clientWhatsapp: l.client?.whatsapp ?? null,
+    clientTelegram: l.client?.telegram ?? null,
+    clientInstagram: l.client?.instagram ?? null,
+    clientEmail: l.client?.email ?? null,
     status: l.status,
     source: l.source,
     estimatedPrice: l.estimatedPrice ? Number(l.estimatedPrice) : null,
     currency: l.currency,
     desiredDate: l.desiredDate ? l.desiredDate.toISOString() : null,
+    nextActionAt: l.nextActionAt ? l.nextActionAt.toISOString() : null,
+    nextActionNote: l.nextActionNote,
+    stageChangedAt: l.stageChangedAt.toISOString(),
     notes: l.notes,
     shootId: l.shoot?.id ?? null,
+    activities: l.activities.map((a) => ({
+      id: a.id,
+      type: a.type,
+      content: a.content,
+      createdAt: a.createdAt.toISOString(),
+    })),
   }));
 
   const clientOptions: SimpleClientOption[] = clients;

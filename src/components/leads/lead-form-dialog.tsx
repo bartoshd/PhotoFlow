@@ -30,6 +30,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { uk } from "@/lib/i18n/uk";
 import { toDateInputValue } from "@/lib/utils";
 
+import type { ActivityFeedItem } from "@/components/shared/crm-helpers";
+
 export interface SimpleClientOption {
   id: string;
   name: string;
@@ -41,13 +43,22 @@ export interface LeadItem {
   title: string;
   clientId: string | null;
   clientName: string | null;
+  clientPhone?: string | null;
+  clientWhatsapp?: string | null;
+  clientTelegram?: string | null;
+  clientInstagram?: string | null;
+  clientEmail?: string | null;
   status: LeadStatus;
   source: string | null;
   estimatedPrice: number | null;
   currency: Currency;
   desiredDate: string | null;
+  nextActionAt?: string | null;
+  nextActionNote?: string | null;
+  stageChangedAt?: string;
   notes: string | null;
   shootId: string | null;
+  activities?: ActivityFeedItem[];
 }
 
 const LEAD_STATUS_ORDER: LeadStatus[] = [
@@ -246,6 +257,27 @@ export function LeadFormDialog({
                 name="desiredDate"
                 type="date"
                 defaultValue={toDateInputValue(lead?.desiredDate)}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 rounded-lg border bg-muted/40 p-3 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="lead-next-at">Наступний контакт (нагадування)</Label>
+              <Input
+                id="lead-next-at"
+                name="nextActionAt"
+                type="date"
+                defaultValue={toDateInputValue(lead?.nextActionAt)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="lead-next-note">Що зробити</Label>
+              <Input
+                id="lead-next-note"
+                name="nextActionNote"
+                defaultValue={lead?.nextActionNote ?? ""}
+                placeholder="Надіслати договір / нагадати про дату"
               />
             </div>
           </div>

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import type { LeadStatus } from "@prisma/client";
+import { uk } from "@/lib/i18n/uk";
 import { db } from "@/lib/db";
 import { requireAdminSession } from "@/lib/server-auth";
 import {
@@ -21,6 +22,8 @@ function extractLeadData(formData: FormData) {
     estimatedPrice: formData.get("estimatedPrice")?.toString(),
     currency: formData.get("currency")?.toString() || "EUR",
     desiredDate: formData.get("desiredDate")?.toString(),
+    nextActionAt: formData.get("nextActionAt")?.toString(),
+    nextActionNote: formData.get("nextActionNote")?.toString(),
     notes: formData.get("notes")?.toString(),
   };
 }
@@ -50,13 +53,25 @@ export async function createLeadAction(
       resolvedClientId = client.id;
     }
 
-    return tx.lead.create({
+    const lead = await tx.lead.create({
       data: {
         ...leadData,
         clientId: resolvedClientId,
+        stageChangedAt: new Date(),
       },
       select: { id: true },
     });
+
+    await tx.clientActivity.create({
+      data: {
+        leadId: lead.id,
+        clientId: resolvedClientId,
+        type: "STATUS_CHANGE",
+        content: `Створено лід (${uk.leads.statuses[leadData.status]})`,
+      },
+    });
+
+    return lead;
   });
 
   revalidatePath("/leads");
@@ -82,6 +97,11 @@ export async function updateLeadAction(
   const { newClientName, clientId: rawClientId, ...leadData } = parsed.data;
 
   await db.$transaction(async (tx) => {
+    const previous = await tx.lead.findUnique({
+      where: { id },
+      select: { status: true },
+    });
+
     let resolvedClientId = rawClientId;
     if (!resolvedClientId && newClientName) {
       const client = await tx.client.create({
@@ -91,13 +111,27 @@ export async function updateLeadAction(
       resolvedClientId = client.id;
     }
 
+    const statusChanged = previous && previous.status !== leadData.status;
+
     await tx.lead.update({
       where: { id },
       data: {
         ...leadData,
         clientId: resolvedClientId,
+        ...(statusChanged ? { stageChangedAt: new Date() } : {}),
       },
     });
+
+    if (statusChanged) {
+      await tx.clientActivity.create({
+        data: {
+          leadId: id,
+          clientId: resolvedClientId,
+          type: "STATUS_CHANGE",
+          content: `Етап змінено: ${uk.leads.statuses[previous.status]} → ${uk.leads.statuses[leadData.status]}`,
+        },
+      });
+    }
   });
 
   revalidatePath("/leads");
@@ -117,9 +151,29 @@ export async function updateLeadStatusAction(
     return { ok: false, error: "Некоректний статус ліда" };
   }
 
-  await db.lead.update({
+  const existing = await db.lead.findUnique({
     where: { id },
-    data: { status: parsed.data },
+    select: { status: true, clientId: true },
+  });
+
+  await db.$transaction(async (tx) => {
+    await tx.lead.update({
+      where: { id },
+      data: {
+        status: parsed.data,
+        stageChangedAt: new Date(),
+      },
+    });
+    if (existing && existing.status !== parsed.data) {
+      await tx.clientActivity.create({
+        data: {
+          leadId: id,
+          clientId: existing.clientId,
+          type: "STATUS_CHANGE",
+          content: `Етап змінено: ${uk.leads.statuses[existing.status]} → ${uk.leads.statuses[parsed.data]}`,
+        },
+      });
+    }
   });
 
   revalidatePath("/leads");
