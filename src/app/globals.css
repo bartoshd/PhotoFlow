@@ -134,13 +134,13 @@
   --secondary: #3A2A1E;
   --secondary-foreground: #F5F1EC;
   --muted: #2B241F;
-  --muted-foreground: #B5ACA4;
+  --muted-foreground: #CEC5BC;
   --accent: #3A2A1E;
   --accent-foreground: #F5F1EC;
   --destructive: #E05244;
   --destructive-foreground: #171310;
-  --border: #3A332D;
-  --input: #3A332D;
+  --border: #473E37;
+  --input: #473E37;
   --ring: #FF6600;
   --brand-orange-text: #FF7A1F;
 }

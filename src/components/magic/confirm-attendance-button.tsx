@@ -37,12 +37,12 @@ export function ConfirmAttendanceButton({
 
   if (confirmed) {
     return (
-      <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
-        <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
+      <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+        <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
         <div>
           <p>Ви підтвердили участь у зйомці</p>
           {confirmedAt ? (
-            <p className="text-xs font-normal text-emerald-700">
+            <p className="text-xs font-normal text-emerald-700 dark:text-emerald-300">
               Підтверджено: {formatDateTimeUk(confirmedAt)}
             </p>
           ) : null}
@@ -57,7 +57,7 @@ export function ConfirmAttendanceButton({
         type="button"
         onClick={handleConfirm}
         disabled={isPending}
-        className="h-11 w-full gap-2 bg-emerald-600 text-base hover:bg-emerald-700"
+        className="h-11 w-full gap-2 bg-emerald-600 text-base text-white hover:bg-emerald-700"
       >
         <CheckCircle2 className="h-5 w-5" />
         <span>

@@ -131,7 +131,7 @@ export function ModelReleasePad({
         <CardContent className="flex items-center gap-3 p-4 text-sm">
           <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
           <div>
-            <p className="font-semibold text-emerald-900">
+            <p className="font-semibold text-emerald-900 dark:text-emerald-200">
               {uk.documents.releaseSigned}
             </p>
             <p className="text-xs text-muted-foreground">

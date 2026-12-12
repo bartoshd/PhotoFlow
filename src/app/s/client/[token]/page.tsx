@@ -139,7 +139,7 @@ export default async function ClientMagicLinkPage({
           <CardContent className="space-y-5 text-sm">
             {/* Status Progress */}
             {shoot.status !== "CANCELLED" ? (
-              <div className="space-y-2 rounded-lg border bg-zinc-50/70 p-3">
+              <div className="space-y-2 rounded-lg border bg-muted/60 p-3">
                 <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                   <Sparkles className="h-3.5 w-3.5" />
                   Статус готовності
@@ -152,7 +152,7 @@ export default async function ClientMagicLinkPage({
                         <div
                           className={cn(
                             "h-2 rounded-full",
-                            done ? "bg-emerald-600" : "bg-zinc-200"
+                            done ? "bg-emerald-600" : "bg-muted-foreground/25"
                           )}
                         />
                         <p
@@ -171,7 +171,7 @@ export default async function ClientMagicLinkPage({
                 </div>
               </div>
             ) : (
-              <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-800">
+              <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
                 Зйомку скасовано.
               </div>
             )}
@@ -217,7 +217,7 @@ export default async function ClientMagicLinkPage({
                       href={shoot.locationMapsUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-md border bg-white px-3 py-1.5 text-xs font-medium text-sky-700 shadow-2xs hover:bg-sky-50"
+                      className="inline-flex items-center gap-1.5 rounded-md border bg-card px-3 py-1.5 text-xs font-medium text-sky-700 shadow-2xs hover:bg-muted dark:text-sky-300"
                     >
                       <span>Відкрити в Google Maps</span>
                       <ExternalLink className="h-3.5 w-3.5" />
@@ -228,12 +228,12 @@ export default async function ClientMagicLinkPage({
             </div>
 
             {shoot.clientNotes ? (
-              <div className="space-y-1 rounded-lg border bg-amber-50/50 p-3.5">
-                <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-900">
+              <div className="space-y-1 rounded-lg border border-amber-300 bg-amber-50/70 p-3.5 dark:border-amber-800/60 dark:bg-amber-950/35">
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-900 dark:text-amber-200">
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   Важливі нотатки та підготовка
                 </p>
-                <p className="whitespace-pre-wrap text-sm text-zinc-800">
+                <p className="whitespace-pre-wrap text-sm text-foreground">
                   {shoot.clientNotes}
                 </p>
               </div>

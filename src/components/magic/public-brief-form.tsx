@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Calendar,
   CheckCircle2,
@@ -223,6 +223,15 @@ export function PublicBriefForm({
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    const root = document.documentElement;
+    const hadDark = root.classList.contains("dark");
+    root.classList.remove("dark");
+    return () => {
+      if (hadDark) root.classList.add("dark");
+    };
+  }, []);
+
   const t = BRIEF_COPY[lang];
 
   async function handleSubmit(e: React.FormEvent) {
@@ -313,13 +322,7 @@ export function PublicBriefForm({
               <img
                 src="/brand/bartosh-logo_light-bg.svg"
                 alt="BARTOSH photography"
-                className="h-8 w-auto dark:hidden"
-              />
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/brand/bartosh-logo_dark-bg.svg"
-                alt="BARTOSH photography"
-                className="hidden h-8 w-auto dark:block"
+                className="h-8 w-auto"
               />
               <p className="mt-0.5 text-[9px] font-medium uppercase tracking-[0.28em] text-muted-foreground">
                 {t.badge}

@@ -144,7 +144,7 @@ export default async function CrewMagicLinkPage({
               }
             />
 
-            <div className="space-y-3 rounded-lg border bg-zinc-50/70 p-3.5">
+            <div className="space-y-3 rounded-lg border bg-muted/60 p-3.5">
               <div className="flex items-start gap-2.5">
                 <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
                 <div>
@@ -184,7 +184,7 @@ export default async function CrewMagicLinkPage({
                       href={assignment.shoot.locationMapsUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-md border bg-white px-3 py-1.5 text-xs font-medium text-sky-700 shadow-2xs hover:bg-sky-50"
+                      className="inline-flex items-center gap-1.5 rounded-md border bg-card px-3 py-1.5 text-xs font-medium text-sky-700 shadow-2xs hover:bg-muted dark:text-sky-300"
                     >
                       <span>Відкрити в Google Maps</span>
                       <ExternalLink className="h-3.5 w-3.5" />
