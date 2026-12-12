@@ -2,14 +2,14 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "PhotoFlow — CRM та планувальник фотографа",
-    short_name: "PhotoFlow",
+    name: "BARTOSH Photography & Film — CRM",
+    short_name: "BARTOSH",
     description:
-      "Персональна CRM-система, календар зйомок, техніка, команда та фінансовий облік для фотографа",
+      "Мистецтво справжніх моментів — CRM-система, календар зйомок, клієнтські портали та фінанси для BARTOSH Photography & Film",
     start_url: "/",
     display: "standalone",
-    background_color: "#fafafa",
-    theme_color: "#18181b",
+    background_color: "#FAF8F5",
+    theme_color: "#171310",
     lang: "uk",
     icons: [
       {

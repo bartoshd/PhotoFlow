@@ -417,7 +417,7 @@ export function ParentAlbumPortal({
   /* ---------------------------------------------------------------------- */
   if (!portal) {
     return (
-      <div className="min-h-screen bg-[#FAF8F5] text-[#1F1A17] dark:bg-[#171310] dark:text-[#F5EFEA]">
+      <div className="min-h-screen bg-[#FAF8F5] text-[#1F1A17] dark:bg-[#171310] dark:text-[#F5F1EC]">
         <header className="border-b border-border bg-card/80 backdrop-blur">
           <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-4">
             <div className="flex items-center gap-3">
@@ -428,13 +428,25 @@ export function ParentAlbumPortal({
                   alt={studio.businessName}
                   className="h-9 w-auto object-contain"
                 />
-              ) : null}
-              <div>
-                <p className="text-[10px] font-medium uppercase tracking-[0.24em] text-muted-foreground">
-                  {studio.businessName}
-                </p>
-                <p className="font-display text-base font-light">
-                  Портал випускних альбомів
+              ) : (
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/brand/bartosh-logo_light-bg.svg"
+                    alt="BARTOSH photography"
+                    className="h-7 w-auto dark:hidden"
+                  />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/brand/bartosh-logo_dark-bg.svg"
+                    alt="BARTOSH photography"
+                    className="hidden h-7 w-auto dark:block"
+                  />
+                </>
+              )}
+              <div className="border-l pl-3">
+                <p className="font-display text-[11px] uppercase tracking-[0.28em] text-muted-foreground">
+                  Випускні альбоми
                 </p>
               </div>
             </div>
@@ -590,12 +602,12 @@ export function ParentAlbumPortal({
       : null;
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] text-[#1F1A17] dark:bg-[#171310] dark:text-[#F5EFEA]">
+    <div className="min-h-screen bg-[#FAF8F5] text-[#1F1A17] dark:bg-[#171310] dark:text-[#F5F1EC]">
       {/* Header */}
       <header className="sticky top-0 z-30 border-b border-border bg-card/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="min-w-0">
-            <p className="text-[10px] font-medium uppercase tracking-[0.22em] text-muted-foreground">
+            <p className="text-[10px] font-medium uppercase tracking-[0.28em] text-muted-foreground">
               {studio.businessName} · {project.title}
             </p>
             <div className="flex flex-wrap items-center gap-2">

@@ -40,9 +40,17 @@
 @font-face {
   font-family: "Fixel Display";
   font-style: normal;
+  font-weight: 100;
+  font-display: swap;
+  src: url("/fonts/FixelDisplay-Thin.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Fixel Display";
+  font-style: normal;
   font-weight: 300;
   font-display: swap;
-  src: url("/fonts/FixelDisplay-Light.ttf") format("truetype");
+  src: url("/fonts/FixelDisplay-Light.woff2") format("woff2");
 }
 
 @font-face {
@@ -50,7 +58,7 @@
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url("/fonts/FixelDisplay-Regular.ttf") format("truetype");
+  src: url("/fonts/FixelDisplay-Regular.woff2") format("woff2");
 }
 
 @font-face {
@@ -119,7 +127,7 @@
   --border: #E6E0D9;
   --input: #E6E0D9;
   --ring: #FF6600;
-  --brand-orange-text: #B84A00;
+  --brand-orange-text: #A84300;
 }
 
 .dark {
@@ -157,16 +165,37 @@
   body {
     @apply bg-background text-foreground antialiased;
   }
-  h1,
-  h2 {
+  h1 {
     font-family: var(--font-display);
     font-weight: 300;
-    letter-spacing: -0.02em;
+    line-height: 1.12;
+    letter-spacing: -0.015em;
+  }
+  h2 {
+    font-family: var(--font-display);
+    font-weight: 400;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
   }
   h3 {
     font-family: var(--font-display);
+    font-weight: 400;
+    line-height: 1.25;
+  }
+  :focus-visible {
+    outline: 2px solid var(--brand-orange-text);
+    outline-offset: 2px;
   }
   :lang(uk) q {
     quotes: "«" "»" "„" "“";
   }
+}
+
+.t-label {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
 }

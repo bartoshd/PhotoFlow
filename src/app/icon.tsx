@@ -1,29 +1,17 @@
-import { ImageResponse } from "next/og";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 
 export const size = { width: 512, height: 512 };
 export const contentType = "image/png";
 
-export default function Icon() {
-  return new ImageResponse(
-    (
-      <div
-        style={{
-          width: "100%",
-          height: "100%",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          background: "#18181b",
-          borderRadius: 112,
-          color: "#ffffff",
-          fontSize: 220,
-          fontWeight: 700,
-          letterSpacing: -8,
-        }}
-      >
-        PF
-      </div>
-    ),
-    { ...size }
+export default async function Icon() {
+  const buf = await readFile(
+    path.join(process.cwd(), "public", "brand", "bartosh-monogram_dark-bg.png")
   );
+  return new Response(new Uint8Array(buf), {
+    headers: {
+      "Content-Type": "image/png",
+      "Cache-Control": "public, max-age=31536000, immutable",
+    },
+  });
 }

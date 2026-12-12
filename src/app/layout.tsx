@@ -2,12 +2,12 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "BARTOSH Photography — PhotoFlow CRM",
+  title: "BARTOSH Photography & Film — CRM",
   description:
-    "Персональна CRM-система, календар зйомок та фінансовий облік для BARTOSH Photography",
+    "Персональна CRM-система, календар зйомок та фінансовий облік для BARTOSH Photography & Film (Bonn · Köln · NRW)",
   appleWebApp: {
     capable: true,
-    title: "BARTOSH CRM",
+    title: "BARTOSH",
     statusBarStyle: "default",
   },
 };

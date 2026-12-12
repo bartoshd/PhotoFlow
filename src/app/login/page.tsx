@@ -10,7 +10,7 @@ export default async function LoginPage({
   const { next } = await searchParams;
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-gradient-to-b from-zinc-50 to-zinc-100 p-4">
+    <main className="flex min-h-screen items-center justify-center bg-background p-4 text-foreground">
       <LoginForm nextPath={next} />
     </main>
   );

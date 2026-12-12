@@ -101,8 +101,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               alt="BARTOSH photography"
               className="hidden h-7 w-auto dark:block"
             />
-            <p className="truncate text-[9px] font-medium uppercase tracking-[0.28em] text-muted-foreground">
-              Bonn · Köln · CRM
+            <p className="truncate text-[9px] font-medium uppercase tracking-[0.32em] text-muted-foreground">
+              Bonn · Köln · NRW
             </p>
           </Link>
         </div>
@@ -111,13 +111,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={() => setCommandOpen(true)}
-            className="flex w-full items-center justify-between rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="flex w-full items-center justify-between rounded-none border bg-muted/40 px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
             <span className="flex items-center gap-2">
               <Search className="h-3.5 w-3.5" />
               <span>Швидкий пошук...</span>
             </span>
-            <kbd className="rounded border bg-background px-1.5 py-0.5 font-mono text-[10px]">
+            <kbd className="rounded-none border bg-background px-1.5 py-0.5 font-mono text-[10px]">
               Ctrl+K
             </kbd>
           </button>
@@ -132,7 +132,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                  "flex items-center gap-3 rounded-none px-3 py-2.5 text-sm font-medium transition-colors",
                   active
                     ? "bg-primary text-primary-foreground shadow-xs"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground"

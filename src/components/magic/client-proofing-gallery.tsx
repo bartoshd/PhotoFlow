@@ -701,7 +701,7 @@ export function ClientProofingGallery({
                       {img.filename}
                     </span>
                     {img.tags.length > 0 ? (
-                      <span className="text-[11px] font-medium text-[#B84A00] dark:text-[#FF7A1F]">
+                      <span className="text-[11px] font-medium text-[#A84300] dark:text-[#FF7A1F]">
                         {img.tags.length} тег(и)
                       </span>
                     ) : null}
