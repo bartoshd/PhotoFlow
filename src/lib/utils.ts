@@ -1,11 +1,15 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { STUDIO_TIMEZONE, getZonedClock } from "@/lib/timezone";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export function formatMoney(amount: number | string, currency: "EUR" | "UAH" | "USD" = "EUR"): string {
+export function formatMoney(
+  amount: number | string,
+  currency: "EUR" | "UAH" | "USD" = "EUR"
+): string {
   const numeric = typeof amount === "string" ? Number(amount) : amount;
   const safe = Number.isFinite(numeric) ? numeric : 0;
   const symbols: Record<"EUR" | "UAH" | "USD", string> = {
@@ -20,22 +24,30 @@ export function formatMoney(amount: number | string, currency: "EUR" | "UAH" | "
   return `${formatted} ${symbols[currency]}`;
 }
 
-export function formatDateUk(date: Date | string | null | undefined): string {
+export function formatDateUk(
+  date: Date | string | null | undefined,
+  timeZone = STUDIO_TIMEZONE
+): string {
   if (!date) return "—";
   const d = typeof date === "string" ? new Date(date) : date;
   if (Number.isNaN(d.getTime())) return "—";
   return new Intl.DateTimeFormat("uk-UA", {
+    timeZone,
     day: "2-digit",
     month: "short",
     year: "numeric",
   }).format(d);
 }
 
-export function formatDateTimeUk(date: Date | string | null | undefined): string {
+export function formatDateTimeUk(
+  date: Date | string | null | undefined,
+  timeZone = STUDIO_TIMEZONE
+): string {
   if (!date) return "—";
   const d = typeof date === "string" ? new Date(date) : date;
   if (Number.isNaN(d.getTime())) return "—";
   return new Intl.DateTimeFormat("uk-UA", {
+    timeZone,
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -44,18 +56,23 @@ export function formatDateTimeUk(date: Date | string | null | undefined): string
   }).format(d);
 }
 
-export function toDateInputValue(date: Date | string | null | undefined): string {
+export function toDateInputValue(
+  date: Date | string | null | undefined,
+  timeZone = STUDIO_TIMEZONE
+): string {
   if (!date) return "";
   const d = typeof date === "string" ? new Date(date) : date;
   if (Number.isNaN(d.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return getZonedClock(d, timeZone).ymdString;
 }
 
-export function toDateTimeLocalValue(date: Date | string | null | undefined): string {
+export function toDateTimeLocalValue(
+  date: Date | string | null | undefined,
+  timeZone = STUDIO_TIMEZONE
+): string {
   if (!date) return "";
   const d = typeof date === "string" ? new Date(date) : date;
   if (Number.isNaN(d.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const { ymdString, hhmm } = getZonedClock(d, timeZone);
+  return `${ymdString}T${hhmm}`;
 }

@@ -1,10 +1,23 @@
 import crypto from "crypto";
 import { db } from "@/lib/db";
+import {
+  STUDIO_TIMEZONE,
+  addDaysToYmd,
+  getZonedClock,
+  getZonedYmd,
+  makeZonedDate,
+  parseStudioDateInput,
+} from "@/lib/timezone";
 import { formatDateTimeUk, formatMoney } from "@/lib/utils";
 import type { Currency } from "@prisma/client";
 
+export { getZonedClock };
+
 const TELEGRAM_API_BASE = "https://api.telegram.org";
-const DEFAULT_TIMEZONE = "Europe/Berlin";
+const DEFAULT_TIMEZONE = STUDIO_TIMEZONE;
+const QUIET_HOURS_START = "21:30";
+const QUIET_HOURS_END = "08:00";
+const EVENING_PREVIEW_START = "18:00";
 
 export interface TelegramConfig {
   botToken: string;
@@ -414,95 +427,6 @@ export function isMessageAddressedToBot(
   return false;
 }
 
-function getTimeZoneOffsetMinutes(date: Date, timeZone: string): number {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  }).formatToParts(date);
-
-  const values: Record<string, number> = {};
-  for (const part of parts) {
-    if (part.type !== "literal") {
-      values[part.type] = Number.parseInt(part.value, 10);
-    }
-  }
-  const asUtc = Date.UTC(
-    values.year,
-    values.month - 1,
-    values.day,
-    values.hour === 24 ? 0 : values.hour,
-    values.minute,
-    values.second
-  );
-  return Math.round((asUtc - date.getTime()) / 60000);
-}
-
-function makeZonedDate(
-  year: number,
-  month1Based: number,
-  day: number,
-  hour: number,
-  minute: number,
-  timeZone = DEFAULT_TIMEZONE
-): Date {
-  const approxUtc = new Date(Date.UTC(year, month1Based - 1, day, hour, minute, 0));
-  const offsetMinutes = getTimeZoneOffsetMinutes(approxUtc, timeZone);
-  return new Date(approxUtc.getTime() - offsetMinutes * 60000);
-}
-
-function getZonedYmd(date: Date, timeZone = DEFAULT_TIMEZONE): {
-  year: number;
-  month: number;
-  day: number;
-  weekday: number; // 0 = Sun ... 6 = Sat
-} {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    weekday: "short",
-  }).formatToParts(date);
-
-  const map: Record<string, string> = {};
-  for (const p of parts) {
-    if (p.type !== "literal") map[p.type] = p.value;
-  }
-  const weekdayMap: Record<string, number> = {
-    Sun: 0,
-    Mon: 1,
-    Tue: 2,
-    Wed: 3,
-    Thu: 4,
-    Fri: 5,
-    Sat: 6,
-  };
-  return {
-    year: Number.parseInt(map.year, 10),
-    month: Number.parseInt(map.month, 10),
-    day: Number.parseInt(map.day, 10),
-    weekday: weekdayMap[map.weekday] ?? date.getDay(),
-  };
-}
-
-function addDaysToYmd(
-  ymd: { year: number; month: number; day: number },
-  days: number
-): { year: number; month: number; day: number } {
-  const utc = new Date(Date.UTC(ymd.year, ymd.month - 1, ymd.day + days));
-  return {
-    year: utc.getUTCFullYear(),
-    month: utc.getUTCMonth() + 1,
-    day: utc.getUTCDate(),
-  };
-}
-
 const WEEKDAY_PATTERNS: Array<{ regex: RegExp; weekday: number }> = [
   { regex: /(?:^|\s)(?:у\s+|в\s+|на\s+)?(?:неділ[юяі]|нд|sunday|sun)(?=\s|,|$)/i, weekday: 0 },
   { regex: /(?:^|\s)(?:у\s+|в\s+|на\s+)?(?:понеділок|пн|monday|mon)(?=\s|,|$)/i, weekday: 1 },
@@ -688,7 +612,9 @@ Return JSON object with keys: title (string), clientName (string), locationName 
       shootType: string;
     }>;
 
-    const parsedStart = parsed.startIso ? new Date(parsed.startIso) : fallback.startTime;
+    const parsedStart = parsed.startIso
+      ? parseStudioDateInput(parsed.startIso) ?? fallback.startTime
+      : fallback.startTime;
     const validStart = Number.isNaN(parsedStart.getTime()) ? fallback.startTime : parsedStart;
 
     return {
@@ -1186,32 +1112,6 @@ function formatZonedDateTimeUk(date: Date, timeZone = DEFAULT_TIMEZONE): string 
   }).format(date);
 }
 
-export function getZonedClock(
-  date = new Date(),
-  timeZone = DEFAULT_TIMEZONE
-): { ymdString: string; hhmm: string } {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).formatToParts(date);
-
-  const map: Record<string, string> = {};
-  for (const part of parts) {
-    if (part.type !== "literal") map[part.type] = part.value;
-  }
-  const hour = map.hour === "24" ? "00" : map.hour || "00";
-  const minute = map.minute || "00";
-  return {
-    ymdString: `${map.year}-${map.month}-${map.day}`,
-    hhmm: `${hour}:${minute}`,
-  };
-}
-
 export async function buildDailyDigestHtml(
   now = new Date(),
   timeZone = DEFAULT_TIMEZONE
@@ -1221,15 +1121,25 @@ export async function buildDailyDigestHtml(
   const startOfToday = makeZonedDate(todayYmd.year, todayYmd.month, todayYmd.day, 0, 0, timeZone);
   const tomorrowYmd = addDaysToYmd(todayYmd, 1);
   const endOfToday = makeZonedDate(tomorrowYmd.year, tomorrowYmd.month, tomorrowYmd.day, 0, 0, timeZone);
+  const dayAfterYmd = addDaysToYmd(todayYmd, 2);
+  const endOfTomorrow = makeZonedDate(dayAfterYmd.year, dayAfterYmd.month, dayAfterYmd.day, 0, 0, timeZone);
   const inTwoDaysYmd = addDaysToYmd(todayYmd, 3);
   const deadlineCutoff = makeZonedDate(inTwoDaysYmd.year, inTwoDaysYmd.month, inTwoDaysYmd.day, 0, 0, timeZone);
   const crewCutoffYmd = addDaysToYmd(todayYmd, 4);
   const crewCutoff = makeZonedDate(crewCutoffYmd.year, crewCutoffYmd.month, crewCutoffYmd.day, 0, 0, timeZone);
 
-  const [todayShoots, dueShoots, unconfirmedCrew, dueLeads] = await Promise.all([
+  const [todayShoots, tomorrowShoots, dueShoots, unconfirmedCrew, dueLeads] = await Promise.all([
     db.shoot.findMany({
       where: {
         startTime: { gte: startOfToday, lt: endOfToday },
+        status: { not: "CANCELLED" },
+      },
+      orderBy: { startTime: "asc" },
+      include: { client: { select: { name: true } } },
+    }),
+    db.shoot.findMany({
+      where: {
+        startTime: { gte: endOfToday, lt: endOfTomorrow },
         status: { not: "CANCELLED" },
       },
       orderBy: { startTime: "asc" },
@@ -1284,6 +1194,18 @@ export async function buildDailyDigestHtml(
     );
   } else {
     sections.push(`\n🎬 <b>Зйомки сьогодні:</b> не заплановано.`);
+  }
+
+  if (tomorrowShoots.length > 0) {
+    sections.push(
+      `\n🗓 <b>Заплановано на завтра (${tomorrowShoots.length}):</b>\n` +
+        tomorrowShoots
+          .map(
+            (s) =>
+              `• <a href="${appUrl}/shoots/${s.id}">${escapeTelegramHtml(s.title)}</a> — ${escapeTelegramHtml(formatZonedDateTimeUk(s.startTime, timeZone))} (${escapeTelegramHtml(s.client.name)})`
+          )
+          .join("\n")
+    );
   }
 
   if (dueShoots.length > 0) {
@@ -1420,10 +1342,32 @@ export async function runTelegramSchedulerTick(options?: {
   }
 
   let remindersSent = 0;
-  if (!options?.forceDigest && settings.shootReminderEnabled) {
-    const windowEnd = new Date(
+  const isQuietHours = hhmm < QUIET_HOURS_END || hhmm >= QUIET_HOURS_START;
+  const isEveningWindow =
+    hhmm >= EVENING_PREVIEW_START && hhmm < QUIET_HOURS_START;
+
+  if (!options?.forceDigest && settings.shootReminderEnabled && !isQuietHours) {
+    const baseWindowEnd = new Date(
       now.getTime() + Math.max(1, settings.shootReminderHoursBefore) * 3600_000
     );
+    const todayYmd = getZonedYmd(now, timeZone);
+    const tomorrowYmd = addDaysToYmd(todayYmd, 1);
+    const dayAfterYmd = addDaysToYmd(todayYmd, 2);
+    const tomorrowYmdStr = `${tomorrowYmd.year}-${String(tomorrowYmd.month).padStart(2, "0")}-${String(tomorrowYmd.day).padStart(2, "0")}`;
+    const endOfTomorrow = makeZonedDate(
+      dayAfterYmd.year,
+      dayAfterYmd.month,
+      dayAfterYmd.day,
+      0,
+      0,
+      timeZone
+    );
+
+    const windowEnd =
+      isEveningWindow && endOfTomorrow.getTime() > baseWindowEnd.getTime()
+        ? endOfTomorrow
+        : baseWindowEnd;
+
     const upcomingShoots = await db.shoot.findMany({
       where: {
         status: { notIn: ["CANCELLED", "DELIVERED"] },
@@ -1441,8 +1385,14 @@ export async function runTelegramSchedulerTick(options?: {
     for (const shoot of upcomingShoots) {
       const crewTotal = shoot.crew.length;
       const crewConfirmed = shoot.crew.filter((c) => c.isConfirmed).length;
+      const shootYmdStr = getZonedClock(shoot.startTime, timeZone).ymdString;
+      const isTomorrow = shootYmdStr === tomorrowYmdStr;
+      const headline = isTomorrow
+        ? `⏰ <b>Нагадування: завтра зйомка (${escapeTelegramHtml(formatTimeUntil(shoot.startTime, now))})</b>`
+        : `⏰ <b>Нагадування про зйомку (${escapeTelegramHtml(formatTimeUntil(shoot.startTime, now))})</b>`;
+
       const lines = [
-        `⏰ <b>Нагадування про зйомку (${escapeTelegramHtml(formatTimeUntil(shoot.startTime, now))})</b>`,
+        headline,
         `🎬 <b>${escapeTelegramHtml(shoot.title)}</b>`,
         `📅 ${escapeTelegramHtml(formatZonedDateTimeUk(shoot.startTime, timeZone))}`,
         `👤 Клієнт: ${escapeTelegramHtml(shoot.client.name)}`,

@@ -422,7 +422,7 @@ function StudioSettingsDialog({ settings }: { settings: StudioSettingsValues }) 
               </div>
             </div>
             <p className="text-[11px] text-muted-foreground">
-              Можна також швидко змінити з Telegram командами{" "}
+              Тихі години: 21:30–08:00 (вночі бот не турбує; при погодинному cron нагадує про завтрашні зйомки ввечері 18:00–21:30). Також можна змінити командами{" "}
               <span className="font-mono">/digest 09:30</span> або{" "}
               <span className="font-mono">/remind 3</span>.
             </p>

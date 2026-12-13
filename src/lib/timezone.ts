@@ -1,0 +1,180 @@
+export const STUDIO_TIMEZONE = "Europe/Berlin";
+
+export interface ZonedYmd {
+  year: number;
+  month: number; // 1..12
+  day: number; // 1..31
+  weekday: number; // 0 = Sun .. 6 = Sat
+}
+
+export function getTimeZoneOffsetMinutes(
+  date: Date,
+  timeZone = STUDIO_TIMEZONE
+): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).formatToParts(date);
+
+  const values: Record<string, number> = {};
+  for (const part of parts) {
+    if (part.type !== "literal") {
+      values[part.type] = Number.parseInt(part.value, 10);
+    }
+  }
+
+  const asUtc = Date.UTC(
+    values.year,
+    values.month - 1,
+    values.day,
+    values.hour === 24 ? 0 : values.hour,
+    values.minute,
+    values.second
+  );
+  return Math.round((asUtc - date.getTime()) / 60000);
+}
+
+export function makeZonedDate(
+  year: number,
+  month1Based: number,
+  day: number,
+  hour: number,
+  minute: number,
+  timeZone = STUDIO_TIMEZONE
+): Date {
+  const approxUtc = new Date(
+    Date.UTC(year, month1Based - 1, day, hour, minute, 0)
+  );
+  const firstOffset = getTimeZoneOffsetMinutes(approxUtc, timeZone);
+  const candidate = new Date(approxUtc.getTime() - firstOffset * 60000);
+  // Second pass ensures exact conversion across DST transitions
+  const secondOffset = getTimeZoneOffsetMinutes(candidate, timeZone);
+  if (secondOffset !== firstOffset) {
+    return new Date(approxUtc.getTime() - secondOffset * 60000);
+  }
+  return candidate;
+}
+
+export function getZonedYmd(
+  date: Date,
+  timeZone = STUDIO_TIMEZONE
+): ZonedYmd {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    weekday: "short",
+  }).formatToParts(date);
+
+  const map: Record<string, string> = {};
+  for (const p of parts) {
+    if (p.type !== "literal") map[p.type] = p.value;
+  }
+
+  const weekdayMap: Record<string, number> = {
+    Sun: 0,
+    Mon: 1,
+    Tue: 2,
+    Wed: 3,
+    Thu: 4,
+    Fri: 5,
+    Sat: 6,
+  };
+
+  return {
+    year: Number.parseInt(map.year, 10),
+    month: Number.parseInt(map.month, 10),
+    day: Number.parseInt(map.day, 10),
+    weekday: weekdayMap[map.weekday] ?? date.getDay(),
+  };
+}
+
+export function addDaysToYmd(
+  ymd: { year: number; month: number; day: number },
+  deltaDays: number
+): { year: number; month: number; day: number } {
+  const d = new Date(Date.UTC(ymd.year, ymd.month - 1, ymd.day + deltaDays, 12, 0, 0));
+  return {
+    year: d.getUTCFullYear(),
+    month: d.getUTCMonth() + 1,
+    day: d.getUTCDate(),
+  };
+}
+
+export function getZonedClock(
+  date = new Date(),
+  timeZone = STUDIO_TIMEZONE
+): { ymdString: string; hhmm: string } {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(date);
+
+  const map: Record<string, string> = {};
+  for (const part of parts) {
+    if (part.type !== "literal") map[part.type] = part.value;
+  }
+  const hour = map.hour === "24" ? "00" : map.hour || "00";
+  const minute = map.minute || "00";
+  return {
+    ymdString: `${map.year}-${map.month}-${map.day}`,
+    hhmm: `${hour}:${minute}`,
+  };
+}
+
+/**
+ * Parses date/datetime strings from HTML inputs (`YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`)
+ * in the studio timezone (Europe/Berlin) rather than the server's UTC timezone.
+ */
+export function parseStudioDateInput(
+  raw: string | null | undefined,
+  timeZone = STUDIO_TIMEZONE
+): Date | null {
+  const trimmed = raw?.trim();
+  if (!trimmed) return null;
+
+  // Already carries explicit timezone offset or Z
+  if (/(Z|[+-]\d{2}:?\d{2})$/i.test(trimmed)) {
+    const parsed = new Date(trimmed);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  // Date + time without timezone: YYYY-MM-DDTHH:mm[:ss] or YYYY-MM-DD HH:mm[:ss]
+  const dtMatch = trimmed.match(
+    /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?$/
+  );
+  if (dtMatch) {
+    const year = Number.parseInt(dtMatch[1], 10);
+    const month = Number.parseInt(dtMatch[2], 10);
+    const day = Number.parseInt(dtMatch[3], 10);
+    const hour = Number.parseInt(dtMatch[4], 10);
+    const minute = Number.parseInt(dtMatch[5], 10);
+    const second = dtMatch[6] ? Number.parseInt(dtMatch[6], 10) : 0;
+    const base = makeZonedDate(year, month, day, hour, minute, timeZone);
+    return second > 0 ? new Date(base.getTime() + second * 1000) : base;
+  }
+
+  // Date-only input: YYYY-MM-DD -> anchor at noon studio time so UTC shifts never change the calendar day
+  const dateOnlyMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (dateOnlyMatch) {
+    const year = Number.parseInt(dateOnlyMatch[1], 10);
+    const month = Number.parseInt(dateOnlyMatch[2], 10);
+    const day = Number.parseInt(dateOnlyMatch[3], 10);
+    return makeZonedDate(year, month, day, 12, 0, timeZone);
+  }
+
+  const fallback = new Date(trimmed);
+  return Number.isNaN(fallback.getTime()) ? null : fallback;
+}

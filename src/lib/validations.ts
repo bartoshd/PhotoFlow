@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseStudioDateInput } from "@/lib/timezone";
 
 export const currencySchema = z.enum(["EUR", "UAH", "USD"]);
 export const clientTypeSchema = z.enum(["INDIVIDUAL", "COMPANY"]);
@@ -67,10 +68,10 @@ const optionalDate = z
   .string()
   .trim()
   .optional()
-  .refine((v) => !v || !Number.isNaN(new Date(v).getTime()), {
+  .refine((v) => !v || parseStudioDateInput(v) !== null, {
     message: "Некоректна дата",
   })
-  .transform((v) => (v && v.length > 0 ? new Date(v) : null));
+  .transform((v) => (v && v.length > 0 ? parseStudioDateInput(v) : null));
 
 export const clientInputSchema = z.object({
   type: clientTypeSchema.default("INDIVIDUAL"),
@@ -136,8 +137,8 @@ export const convertLeadToShootSchema = z.object({
     .string()
     .trim()
     .min(1, "Дата початку обов'язкова")
-    .refine((v) => !Number.isNaN(new Date(v).getTime()), "Некоректна дата")
-    .transform((v) => new Date(v)),
+    .refine((v) => parseStudioDateInput(v) !== null, "Некоректна дата")
+    .transform((v) => parseStudioDateInput(v)!),
   endTime: optionalDate,
   deliveryDeadline: optionalDate,
   locationName: optionalString,
@@ -155,8 +156,8 @@ export const shootInputSchema = z.object({
     .string()
     .trim()
     .min(1, "Дата початку обов'язкова")
-    .refine((v) => !Number.isNaN(new Date(v).getTime()), "Некоректна дата")
-    .transform((v) => new Date(v)),
+    .refine((v) => parseStudioDateInput(v) !== null, "Некоректна дата")
+    .transform((v) => parseStudioDateInput(v)!),
   endTime: optionalDate,
   deliveryDeadline: optionalDate,
   locationName: optionalString,
@@ -188,7 +189,7 @@ export const expenseInputSchema = z.object({
     .string()
     .trim()
     .optional()
-    .transform((v) => (v && v.length > 0 ? new Date(v) : new Date())),
+    .transform((v) => (v && v.length > 0 ? parseStudioDateInput(v) ?? new Date() : new Date())),
 });
 
 export const contractorInputSchema = z.object({

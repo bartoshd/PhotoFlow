@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { db } from "@/lib/db";
 import { uk } from "@/lib/i18n/uk";
+import { addDaysToYmd, getZonedYmd, makeZonedDate } from "@/lib/timezone";
 import { cn, formatDateTimeUk, formatDateUk, formatMoney } from "@/lib/utils";
 import { ShootStatusBadge, LeadStatusBadge } from "@/components/shared/status-badge";
 import { ExportCsvButton } from "@/components/shared/export-csv-button";
@@ -25,9 +26,16 @@ const CURRENCIES: Currency[] = ["EUR", "UAH", "USD"];
 
 export default async function DashboardPage() {
   const now = new Date();
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+  const todayYmd = getZonedYmd(now);
+  const todayStart = makeZonedDate(todayYmd.year, todayYmd.month, todayYmd.day, 0, 0);
+  const monthStart = makeZonedDate(todayYmd.year, todayYmd.month, 1, 0, 0);
+  const nextMonthYmd =
+    todayYmd.month === 12
+      ? { year: todayYmd.year + 1, month: 1, day: 1 }
+      : { year: todayYmd.year, month: todayYmd.month + 1, day: 1 };
+  const nextMonthStart = makeZonedDate(nextMonthYmd.year, nextMonthYmd.month, 1, 0, 0);
+  const monthEnd = new Date(nextMonthStart.getTime() - 1);
+  void addDaysToYmd;
 
   const [
     monthShoots,

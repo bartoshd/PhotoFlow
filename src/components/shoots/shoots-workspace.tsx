@@ -27,7 +27,13 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { uk } from "@/lib/i18n/uk";
-import { cn, formatDateTimeUk, formatDateUk, formatMoney } from "@/lib/utils";
+import {
+  cn,
+  formatDateTimeUk,
+  formatDateUk,
+  formatMoney,
+  toDateInputValue,
+} from "@/lib/utils";
 
 export interface ShootListItem {
   id: string;
@@ -111,7 +117,7 @@ export function ShootsWorkspace({
   const shootsByDay = useMemo(() => {
     const map = new Map<string, ShootListItem[]>();
     for (const s of filteredShoots) {
-      const k = dayKey(new Date(s.startTime));
+      const k = toDateInputValue(s.startTime);
       const existing = map.get(k);
       if (existing) existing.push(s);
       else map.set(k, [s]);
@@ -129,14 +135,14 @@ export function ShootsWorkspace({
     year: "numeric",
   }).format(new Date(cursor.year, cursor.month, 1));
 
+  const monthPrefix = `${cursor.year}-${String(cursor.month + 1).padStart(2, "0")}`;
   const monthShoots = useMemo(() => {
-    return filteredShoots.filter((s) => {
-      const d = new Date(s.startTime);
-      return d.getFullYear() === cursor.year && d.getMonth() === cursor.month;
-    });
-  }, [filteredShoots, cursor.year, cursor.month]);
+    return filteredShoots.filter((s) =>
+      toDateInputValue(s.startTime).startsWith(monthPrefix)
+    );
+  }, [filteredShoots, monthPrefix]);
 
-  const todayKey = dayKey(now);
+  const todayKey = toDateInputValue(now);
 
   function shiftMonth(delta: number) {
     const next = new Date(cursor.year, cursor.month + delta, 1);
