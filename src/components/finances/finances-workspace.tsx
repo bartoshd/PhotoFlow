@@ -78,6 +78,8 @@ export interface StudioSettingsValues {
   taxId: string | null;
   iban: string | null;
   bic: string | null;
+  invoiceLocale?: "de" | "uk";
+  paymentUrl?: string | null;
   email: string | null;
   phone: string | null;
   isKleinunternehmer: boolean;
@@ -970,7 +972,29 @@ export function FinancesWorkspace({
                         <Button asChild size="sm" variant="outline" className="h-8 gap-1 text-xs">
                           <a href={`/api/shoots/${s.id}/invoice`} download>
                             <FileText className="h-3.5 w-3.5" />
-                            <span>PDF</span>
+                            <span>
+                              PDF ({studioSettings.invoiceLocale === "uk" ? "UA" : "DE"})
+                            </span>
+                          </a>
+                        </Button>
+                        <Button
+                          asChild
+                          size="sm"
+                          variant="ghost"
+                          className="h-8 px-2 text-xs text-muted-foreground"
+                          title={
+                            studioSettings.invoiceLocale === "uk"
+                              ? "Рахунок німецькою (DE)"
+                              : "Рахунок українською (UA)"
+                          }
+                        >
+                          <a
+                            href={`/api/shoots/${s.id}/invoice?lang=${studioSettings.invoiceLocale === "uk" ? "de" : "uk"}`}
+                            download
+                          >
+                            <span>
+                              {studioSettings.invoiceLocale === "uk" ? "DE" : "UA"}
+                            </span>
                           </a>
                         </Button>
                       </div>

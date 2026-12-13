@@ -358,9 +358,14 @@ model StudioSettings {
   taxId              String?
   iban               String?
   bic                String?
-  email              String?
-  phone              String?
-  isKleinunternehmer Boolean  @default(true)
+  email                    String?
+  phone                    String?
+  invoiceLocale            String    @default("de")
+  bankName                 String?
+  mfo                      String?
+  fopGroupNote             String?
+  paymentUrl               String?
+  isKleinunternehmer       Boolean   @default(true)
   nextInvoiceNumber        Int      @default(1)
   webhookSecret            String?
   digestEnabled            Boolean  @default(true)

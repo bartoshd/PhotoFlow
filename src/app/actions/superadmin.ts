@@ -11,6 +11,7 @@ import {
 } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { requireSuperAdminSession } from "@/lib/server-auth";
+import { resolveDefaultInvoiceLocale } from "@/lib/studio-timezone";
 import {
   superAdminCreateStudioSchema,
   superAdminUpdateStudioSchema,
@@ -153,6 +154,7 @@ export async function createStudioManualAction(
         email,
         phone: parsed.data.phone ?? null,
         digestTimezone: parsed.data.digestTimezone,
+        invoiceLocale: resolveDefaultInvoiceLocale(parsed.data.digestTimezone),
         calendarToken: crypto.randomUUID(),
       },
     });

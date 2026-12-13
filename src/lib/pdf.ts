@@ -6,29 +6,35 @@ import QRCode from "qrcode";
 import type { Currency } from "@prisma/client";
 import { formatDateUk } from "@/lib/utils";
 
-function formatDateDe(date: Date | string | null | undefined): string {
+function formatDateLocale(
+  date: Date | string | null | undefined,
+  locale: "de" | "uk"
+): string {
   if (!date) return "—";
   const d = typeof date === "string" ? new Date(date) : date;
   if (Number.isNaN(d.getTime())) return "—";
-  return new Intl.DateTimeFormat("de-DE", {
+  return new Intl.DateTimeFormat(locale === "uk" ? "uk-UA" : "de-DE", {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
   }).format(d);
 }
 
-function formatMoneyDe(
+function formatMoneyLocale(
   amount: number | string,
-  currency: Currency = "EUR"
+  currency: Currency = "EUR",
+  locale: "de" | "uk" = "de"
 ): string {
   const numeric = typeof amount === "string" ? Number(amount) : amount;
   const safe = Number.isFinite(numeric) ? numeric : 0;
-  return new Intl.NumberFormat("de-DE", {
+  return new Intl.NumberFormat(locale === "uk" ? "uk-UA" : "de-DE", {
     style: "currency",
     currency,
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(safe);
+  })
+    .format(safe)
+    .replace(/[\u00A0\u202F]/g, " ");
 }
 
 const SHOOT_TYPE_DE: Record<string, string> = {
@@ -40,6 +46,51 @@ const SHOOT_TYPE_DE: Record<string, string> = {
   Graduation: "Abschlussalbum / Schulfotografie",
   Other: "Fotoproduktion",
 };
+
+const SHOOT_TYPE_UK: Record<string, string> = {
+  Portrait: "Портретна фотозйомка",
+  Wedding: "Весільна фотозйомка",
+  Reportage: "Репортажна / івент-фотозйомка",
+  Business: "Бізнес- та бренд-фотозйомка",
+  Family: "Сімейна фотозйомка",
+  Graduation: "Випускний альбом / Шкільна зйомка",
+  Other: "Фотопослуги",
+};
+
+/**
+ * Official National Bank of Ukraine (NBU Resolution №11, v002 UCT) QR link
+ * recognized by Monobank, Privat24, Sense Bank, PUMB, Oschad24/7, etc.
+ */
+function buildNbuQrPayload(params: {
+  beneficiary: string;
+  iban: string;
+  taxId?: string | null;
+  amount: number;
+  currency: Currency;
+  reference: string;
+}): string {
+  const cleanIban = params.iban.replace(/\s+/g, "").toUpperCase();
+  const beneficiary = params.beneficiary.slice(0, 70);
+  const amountStr = `${params.currency}${params.amount.toFixed(2)}`;
+  const taxCode = (params.taxId ?? "").replace(/[^\d]/g, "").slice(0, 10);
+  const ref = params.reference.slice(0, 140);
+
+  const raw = [
+    "BCD",
+    "002",
+    "1",
+    "UCT",
+    "",
+    beneficiary,
+    cleanIban,
+    amountStr,
+    taxCode,
+    "",
+    ref,
+  ].join("\n");
+
+  return `https://bank.gov.ua/qr/${Buffer.from(raw, "utf8").toString("base64url")}`;
+}
 
 let cachedRegularFont: Uint8Array | null = null;
 let cachedBoldFont: Uint8Array | null = null;
@@ -98,6 +149,7 @@ function buildEpcQrPayload(params: {
 }
 
 export interface InvoicePdfInput {
+  locale?: "de" | "uk";
   invoiceNumber: string;
   issueDate: Date;
   paymentDueDate?: Date | null;
@@ -124,11 +176,16 @@ export interface InvoicePdfInput {
     taxId: string | null;
     iban: string | null;
     bic: string | null;
+    bankName?: string | null;
+    mfo?: string | null;
+    fopGroupNote?: string | null;
+    paymentUrl?: string | null;
     email: string | null;
     phone: string | null;
     isKleinunternehmer: boolean;
     logoUrl?: string | null;
     brandColor?: string | null;
+    isDefaultStudio?: boolean;
   };
 }
 
@@ -169,9 +226,24 @@ export async function generateInvoicePdf(
     color: accent,
   });
 
+  const locale: "de" | "uk" = input.locale === "uk" ? "uk" : "de";
+  const isUk = locale === "uk";
+
+  const drawRight = (
+    text: string,
+    yPos: number,
+    font: typeof fontRegular,
+    size: number,
+    color: ReturnType<typeof rgb>,
+    rightX = 545
+  ) => {
+    const w = font.widthOfTextAtSize(text, size);
+    page.drawText(text, { x: rightX - w, y: yPos, size, font, color });
+  };
+
   let y = height - 52;
 
-  // Embedded logo (custom DataURL or default BARTOSH Photography PNG)
+  // Embedded logo (custom DataURL or default BARTOSH Photography PNG for default studio)
   try {
     let logoBytes: Buffer | null = null;
     let isPng = true;
@@ -182,7 +254,10 @@ export async function generateInvoicePdf(
         logoBytes = Buffer.from(b64, "base64");
         isPng = meta.includes("png");
       }
-    } else {
+    } else if (
+      input.studio.isDefaultStudio ||
+      input.studio.businessName.toUpperCase().includes("BARTOSH")
+    ) {
       const fallbackPath = path.join(
         process.cwd(),
         "public",
@@ -211,38 +286,38 @@ export async function generateInvoicePdf(
   }
 
   // Header
-  page.drawText("RECHNUNG", {
+  page.drawText(isUk ? "РАХУНОК-ФАКТУРА" : "RECHNUNG", {
     x: 50,
     y,
     size: 20,
     font: fontBold,
     color: dark,
   });
-  page.drawText(`Rechnungs-Nr.: ${input.invoiceNumber}`, {
-    x: 375,
-    y: y + 4,
-    size: 11,
-    font: fontBold,
-    color: dark,
-  });
+  drawRight(
+    isUk ? `Рахунок № ${input.invoiceNumber}` : `Rechnungs-Nr.: ${input.invoiceNumber}`,
+    y + 4,
+    fontBold,
+    11,
+    dark
+  );
   y -= 16;
-  page.drawText(`Rechnungsdatum: ${formatDateDe(input.issueDate)}`, {
-    x: 375,
+  drawRight(
+    `${isUk ? "Дата виставлення" : "Rechnungsdatum"}: ${formatDateLocale(input.issueDate, locale)}`,
     y,
-    size: 9.5,
-    font: fontRegular,
-    color: muted,
-  });
+    fontRegular,
+    9.5,
+    muted
+  );
   const dueDate =
     input.paymentDueDate ?? new Date(input.issueDate.getTime() + 14 * 86_400_000);
   y -= 13;
-  page.drawText(`Zahlbar bis: ${formatDateDe(dueDate)}`, {
-    x: 375,
+  drawRight(
+    `${isUk ? "Оплатити до" : "Zahlbar bis"}: ${formatDateLocale(dueDate, locale)}`,
     y,
-    size: 9.5,
-    font: fontRegular,
-    color: muted,
-  });
+    fontRegular,
+    9.5,
+    muted
+  );
 
   // Studio block
   y -= 16;
@@ -256,7 +331,9 @@ export async function generateInvoicePdf(
   const studioLines = [
     input.studio.ownerName,
     input.studio.address,
-    input.studio.taxId ? `Steuernummer: ${input.studio.taxId}` : null,
+    input.studio.taxId
+      ? `${isUk ? "ЄДРПОУ / РНОКПП" : "Steuernummer"}: ${input.studio.taxId}`
+      : null,
     input.studio.email,
     input.studio.phone,
   ].filter(Boolean) as string[];
@@ -267,8 +344,8 @@ export async function generateInvoicePdf(
   }
 
   // Client block
-  y -= 28;
-  page.drawText("Rechnungsempfänger:", {
+  y -= 26;
+  page.drawText(isUk ? "Платник / Замовник:" : "Rechnungsempfänger:", {
     x: 50,
     y,
     size: 10,
@@ -277,7 +354,9 @@ export async function generateInvoicePdf(
   });
   const clientLines = [
     input.client.companyName ?? input.client.name,
-    input.client.companyName ? `z. Hd. ${input.client.name}` : null,
+    input.client.companyName
+      ? `${isUk ? "Контактна особа:" : "z. Hd."} ${input.client.name}`
+      : null,
     input.client.billingAddress,
     input.client.email,
   ].filter(Boolean) as string[];
@@ -288,27 +367,21 @@ export async function generateInvoicePdf(
   }
 
   // Table Header
-  y -= 32;
+  y -= 30;
   page.drawLine({
     start: { x: 50, y: y + 14 },
     end: { x: 545, y: y + 14 },
     thickness: 1,
     color: line,
   });
-  page.drawText("Leistung / Beschreibung", {
+  page.drawText(isUk ? "Найменування послуги" : "Leistung / Beschreibung", {
     x: 50,
     y,
     size: 10,
     font: fontBold,
     color: dark,
   });
-  page.drawText("Betrag", {
-    x: 465,
-    y,
-    size: 10,
-    font: fontBold,
-    color: dark,
-  });
+  drawRight(isUk ? "Сума" : "Betrag", y, fontBold, 10, dark);
   page.drawLine({
     start: { x: 50, y: y - 8 },
     end: { x: 545, y: y - 8 },
@@ -325,25 +398,30 @@ export async function generateInvoicePdf(
     font: fontBold,
     color: dark,
   });
-  page.drawText(
-    formatMoneyDe(input.shoot.price, input.shoot.currency),
-    { x: 465, y, size: 11, font: fontBold, color: dark }
+  drawRight(
+    formatMoneyLocale(input.shoot.price, input.shoot.currency, locale),
+    y,
+    fontBold,
+    11,
+    dark
   );
   y -= 15;
   const shootTypeLabel = input.shoot.shootType
-    ? (SHOOT_TYPE_DE[input.shoot.shootType] ?? input.shoot.shootType)
+    ? ((isUk ? SHOOT_TYPE_UK[input.shoot.shootType] : SHOOT_TYPE_DE[input.shoot.shootType]) ??
+        input.shoot.shootType)
     : null;
   page.drawText(
-    `Leistungsdatum: ${formatDateDe(input.shoot.startTime)}${
-      shootTypeLabel ? ` • ${shootTypeLabel}` : ""
-    }`,
+    `${isUk ? "Дата надання послуги" : "Leistungsdatum"}: ${formatDateLocale(
+      input.shoot.startTime,
+      locale
+    )}${shootTypeLabel ? ` • ${shootTypeLabel}` : ""}`,
     { x: 50, y, size: 9.5, font: fontRegular, color: muted }
   );
 
   // Totals
   y -= 34;
   page.drawLine({
-    start: { x: 300, y: y + 12 },
+    start: { x: 270, y: y + 12 },
     end: { x: 545, y: y + 12 },
     thickness: 0.75,
     color: line,
@@ -355,47 +433,66 @@ export async function generateInvoicePdf(
     : Math.max(0, input.shoot.price - paidDeposit);
 
   if (paidDeposit > 0) {
-    page.drawText("Bereits geleistete Anzahlung:", {
-      x: 300,
+    page.drawText(isUk ? "Сплачений завдаток:" : "Bereits geleistete Anzahlung:", {
+      x: 270,
       y,
       size: 10,
       font: fontRegular,
       color: muted,
     });
-    page.drawText(
-      `- ${formatMoneyDe(paidDeposit, input.shoot.currency)}`,
-      { x: 465, y, size: 10, font: fontRegular, color: muted }
+    drawRight(
+      `- ${formatMoneyLocale(paidDeposit, input.shoot.currency, locale)}`,
+      y,
+      fontRegular,
+      10,
+      muted
     );
     y -= 18;
   }
 
-  page.drawText("Gesamtbetrag:", {
-    x: 300,
+  page.drawText(isUk ? "До сплати:" : "Gesamtbetrag:", {
+    x: 270,
     y,
     size: 12,
     font: fontBold,
     color: dark,
   });
-  page.drawText(formatMoneyDe(amountDue, input.shoot.currency), {
-    x: 465,
+  drawRight(
+    formatMoneyLocale(amountDue, input.shoot.currency, locale),
     y,
-    size: 12,
-    font: fontBold,
-    color: dark,
-  });
+    fontBold,
+    12,
+    dark
+  );
 
   if (input.shoot.isFullyPaid) {
     y -= 18;
-    page.drawText("Bereits vollständig beglichen. Vielen Dank!", {
-      x: 300,
-      y,
-      size: 9.5,
-      font: fontBold,
-      color: accent,
-    });
+    page.drawText(
+      isUk
+        ? "Рахунок повністю сплачено. Дякуємо!"
+        : "Bereits vollständig beglichen. Vielen Dank!",
+      {
+        x: 270,
+        y,
+        size: 9.5,
+        font: fontBold,
+        color: accent,
+      }
+    );
   }
 
-  if (input.studio.isKleinunternehmer) {
+  // Tax status line
+  if (isUk) {
+    const taxNote = input.studio.fopGroupNote?.trim()
+      ? input.studio.fopGroupNote.trim()
+      : input.studio.isKleinunternehmer
+        ? "Без ПДВ (спрощена система оподаткування / платник єдиного податку)."
+        : null;
+    if (taxNote) {
+      y -= 28;
+      page.drawText(taxNote, { x: 50, y, size: 9, font: fontRegular, color: muted });
+    }
+  } else if (input.studio.isKleinunternehmer) {
     y -= 30;
     page.drawText(
       "Gemäß § 19 UStG wird keine Umsatzsteuer berechnet (Kleinunternehmerregelung).",
@@ -403,10 +500,16 @@ export async function generateInvoicePdf(
     );
   }
 
-  // Bank & SEPA QR
-  if (input.studio.iban) {
-    y -= 36;
-    page.drawText("Bankverbindung:", {
+  // Bank & Payment QR (SEPA GiroCode for DE/EUR or NBU QR / MonoPay QR for UK)
+  const cleanIban = (input.studio.iban ?? "").replace(/\s+/g, "").toUpperCase();
+  const cleanPayUrl = input.studio.paymentUrl?.trim() || "";
+  const hasBankSection = Boolean(cleanIban || cleanPayUrl || input.studio.bankName);
+  let qrYBottom = y;
+
+  if (hasBankSection) {
+    y -= 34;
+    const sectionTopY = y;
+    page.drawText(isUk ? "Реквізити для оплати:" : "Bankverbindung:", {
       x: 50,
       y,
       size: 10,
@@ -415,18 +518,41 @@ export async function generateInvoicePdf(
     });
     y -= 15;
     page.drawText(
-      `Kontoinhaber: ${input.studio.ownerName || input.studio.businessName}`,
+      `${isUk ? "Отримувач" : "Kontoinhaber"}: ${input.studio.ownerName || input.studio.businessName}`,
       { x: 50, y, size: 9.5, font: fontRegular, color: dark }
     );
-    y -= 14;
-    page.drawText(`IBAN: ${input.studio.iban}`, {
-      x: 50,
-      y,
-      size: 9.5,
-      font: fontRegular,
-      color: dark,
-    });
-    if (input.studio.bic) {
+    if (isUk && input.studio.taxId) {
+      y -= 14;
+      page.drawText(`ЄДРПОУ / РНОКПП: ${input.studio.taxId}`, {
+        x: 50,
+        y,
+        size: 9.5,
+        font: fontRegular,
+        color: dark,
+      });
+    }
+    if (input.studio.bankName) {
+      y -= 14;
+      const mfoSuffix = input.studio.mfo ? ` (МФО ${input.studio.mfo})` : "";
+      page.drawText(`${isUk ? "Банк" : "Bank"}: ${input.studio.bankName}${mfoSuffix}`, {
+        x: 50,
+        y,
+        size: 9.5,
+        font: fontRegular,
+        color: dark,
+      });
+    }
+    if (input.studio.iban) {
+      y -= 14;
+      page.drawText(`IBAN: ${input.studio.iban}`, {
+        x: 50,
+        y,
+        size: 9.5,
+        font: fontRegular,
+        color: dark,
+      });
+    }
+    if (input.studio.bic && !isUk) {
       y -= 14;
       page.drawText(`BIC: ${input.studio.bic}`, {
         x: 50,
@@ -437,48 +563,92 @@ export async function generateInvoicePdf(
       });
     }
     y -= 14;
-    page.drawText(`Verwendungszweck: ${input.invoiceNumber}`, {
-      x: 50,
-      y,
-      size: 9.5,
-      font: fontRegular,
-      color: muted,
-    });
+    page.drawText(
+      isUk
+        ? `Призначення: Оплата за фотопослуги за рахунком ${input.invoiceNumber}`
+        : `Verwendungszweck: ${input.invoiceNumber}`,
+      { x: 50, y, size: 9.5, font: fontRegular, color: muted }
+    );
+    if (cleanPayUrl) {
+      y -= 14;
+      const shortUrl = cleanPayUrl.length > 52 ? `${cleanPayUrl.slice(0, 50)}…` : cleanPayUrl;
+      page.drawText(
+        `${isUk ? "Швидка онлайн-оплата" : "Online-Zahlung"}: ${shortUrl}`,
+        { x: 50, y, size: 8.5, font: fontRegular, color: accent }
+      );
+    }
 
-    if (input.shoot.currency === "EUR" && amountDue > 0) {
-      const payload = buildEpcQrPayload({
+    // Decide QR payload & caption
+    let qrPayload: string | null = null;
+    let qrLabel = "";
+
+    if (isUk) {
+      if (cleanIban.startsWith("UA") && amountDue > 0) {
+        qrPayload = buildNbuQrPayload({
+          beneficiary: input.studio.ownerName || input.studio.businessName,
+          iban: cleanIban,
+          taxId: input.studio.taxId,
+          amount: amountDue,
+          currency: input.shoot.currency,
+          reference: `Оплата за фотопослуги згідно рахунку ${input.invoiceNumber}${
+            input.studio.isKleinunternehmer || input.studio.fopGroupNote ? ", без ПДВ" : ""
+          }`,
+        });
+        qrLabel = "НБУ QR (Monobank / Приват24)";
+      } else if (cleanPayUrl && amountDue > 0) {
+        qrPayload = cleanPayUrl;
+        qrLabel = "Онлайн-оплата (Mono / Банка)";
+      } else if (cleanIban && input.shoot.currency === "EUR" && amountDue > 0) {
+        qrPayload = buildEpcQrPayload({
+          bic: input.studio.bic,
+          beneficiary: input.studio.ownerName || input.studio.businessName,
+          iban: cleanIban,
+          amountEur: amountDue,
+          reference: `Рахунок ${input.invoiceNumber}`,
+        });
+        qrLabel = "SEPA QR (EUR)";
+      }
+    } else if (cleanIban && input.shoot.currency === "EUR" && amountDue > 0) {
+      qrPayload = buildEpcQrPayload({
         bic: input.studio.bic,
         beneficiary: input.studio.ownerName || input.studio.businessName,
-        iban: input.studio.iban,
+        iban: cleanIban,
         amountEur: amountDue,
         reference: `Rechnung ${input.invoiceNumber}`,
       });
-      const qrPng = await QRCode.toBuffer(payload, {
+      qrLabel = "GiroCode (SEPA-QR)";
+    } else if (cleanPayUrl && amountDue > 0) {
+      qrPayload = cleanPayUrl;
+      qrLabel = "Online-Zahlung (QR)";
+    }
+
+    if (qrPayload) {
+      const qrPng = await QRCode.toBuffer(qrPayload, {
         type: "png",
         width: 140,
         margin: 1,
       });
       const qrImage = await pdfDoc.embedPng(qrPng);
+      const qrY = Math.max(76, Math.min(sectionTopY - 96, y - 36));
       page.drawImage(qrImage, {
-        x: 425,
-        y: y - 40,
+        x: 430,
+        y: qrY,
         width: 110,
         height: 110,
       });
-      page.drawText("GiroCode (SEPA-QR)", {
-        x: 432,
-        y: y - 53,
-        size: 8.5,
-        font: fontRegular,
-        color: muted,
-      });
+      drawRight(qrLabel, qrY - 12, fontRegular, 8, muted, 540);
+      qrYBottom = Math.min(y, qrY - 16);
+    } else {
+      qrYBottom = y;
     }
   }
 
-  y -= 68;
+  const footerY = Math.max(44, qrYBottom - 26);
   page.drawText(
-    "Vielen Dank für Ihr Vertrauen und die angenehme Zusammenarbeit!",
-    { x: 50, y: Math.max(50, y), size: 9.5, font: fontRegular, color: muted }
+    isUk
+      ? "Дякуємо за довіру та приємну співпрацю!"
+      : "Vielen Dank für Ihr Vertrauen und die angenehme Zusammenarbeit!",
+    { x: 50, y: footerY, size: 9.5, font: fontRegular, color: muted }
   );
 
   return pdfDoc.save();

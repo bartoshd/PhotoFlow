@@ -25,6 +25,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { uk } from "@/lib/i18n/uk";
+import { cn } from "@/lib/utils";
 import {
   POPULAR_STUDIO_TIMEZONES,
   getAllTimeZoneGroups,
@@ -41,6 +42,11 @@ export interface StudioSettingsFullValues {
   taxId: string | null;
   iban: string | null;
   bic: string | null;
+  invoiceLocale: "de" | "uk";
+  bankName: string | null;
+  mfo: string | null;
+  fopGroupNote: string | null;
+  paymentUrl: string | null;
   email: string | null;
   phone: string | null;
   isKleinunternehmer: boolean;
@@ -115,6 +121,9 @@ export function SettingsWorkspace({
 
   const [isKleinunternehmer, setIsKleinunternehmer] = useState(
     settings.isKleinunternehmer
+  );
+  const [invoiceLocale, setInvoiceLocale] = useState<"de" | "uk">(
+    settings.invoiceLocale === "uk" ? "uk" : "de"
   );
   const [logoUrl, setLogoUrl] = useState(settings.logoUrl ?? "");
   const [brandColor, setBrandColor] = useState(settings.brandColor || "#FF6600");
@@ -236,6 +245,7 @@ export function SettingsWorkspace({
     formData.set("deliveryReminderDaysBefore", deliveryReminderDaysBefore);
     formData.set("crewReminderDaysBefore", crewReminderDaysBefore);
     formData.set("isKleinunternehmer", String(isKleinunternehmer));
+    formData.set("invoiceLocale", invoiceLocale);
     formData.set("logoUrl", logoUrl);
     formData.set("brandColor", brandColor);
     formData.set("monthlyGoalCurrency", monthlyGoalCurrency);
@@ -706,13 +716,58 @@ export function SettingsWorkspace({
               </div>
             </div>
 
+            <div className="space-y-2 border border-border bg-secondary/40 p-3">
+              <Label>Формат та мова рахунків-фактур (PDF)</Label>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => setInvoiceLocale("uk")}
+                  className={cn(
+                    "border px-3 py-2 text-left text-xs transition-colors",
+                    invoiceLocale === "uk"
+                      ? "border-primary bg-primary/10 font-medium text-foreground"
+                      : "border-border bg-background text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <div>Україна (Українська)</div>
+                  <div className="mt-0.5 text-[11px] font-normal text-muted-foreground">
+                    НБУ QR (Monobank, Приват24), ФОП, ЄДРПОУ, грн/₴
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInvoiceLocale("de")}
+                  className={cn(
+                    "border px-3 py-2 text-left text-xs transition-colors",
+                    invoiceLocale === "de"
+                      ? "border-primary bg-primary/10 font-medium text-foreground"
+                      : "border-border bg-background text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <div>Німеччина / ЄС (Deutsch)</div>
+                  <div className="mt-0.5 text-[11px] font-normal text-muted-foreground">
+                    SEPA GiroCode QR, § 19 UStG, EUR
+                  </div>
+                </button>
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="st-iban">IBAN (для SEPA QR в інвойсі)</Label>
+                <Label htmlFor="st-iban">
+                  {invoiceLocale === "uk"
+                    ? "IBAN (UA... для НБУ QR — Монобанк, Приват24)"
+                    : "IBAN (для SEPA / НБУ QR в інвойсі)"}
+                </Label>
                 <Input
                   id="st-iban"
                   name="iban"
                   defaultValue={settings.iban ?? ""}
+                  placeholder={
+                    invoiceLocale === "uk"
+                      ? "UA213220010000026007233566001"
+                      : "DE69 1001 1001 2241 6473 29"
+                  }
                   className="font-mono text-xs"
                 />
               </div>
@@ -722,6 +777,54 @@ export function SettingsWorkspace({
                   id="st-bic"
                   name="bic"
                   defaultValue={settings.bic ?? ""}
+                  placeholder={invoiceLocale === "uk" ? "UNJSUAUKXXX" : "NTSBDEB1XXX"}
+                  className="font-mono text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="st-bank">Назва банку (Monobank / ПриватБанк)</Label>
+                <Input
+                  id="st-bank"
+                  name="bankName"
+                  defaultValue={settings.bankName ?? ""}
+                  placeholder="АТ «УНІВЕРСАЛ БАНК» (Monobank) або АТ КБ «ПРИВАТБАНК»"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="st-mfo">МФО / Код банку (опц.)</Label>
+                <Input
+                  id="st-mfo"
+                  name="mfo"
+                  defaultValue={settings.mfo ?? ""}
+                  placeholder="322001"
+                  className="font-mono text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="st-fop">Статус оподаткування (ФОП / ПДВ)</Label>
+                <Input
+                  id="st-fop"
+                  name="fopGroupNote"
+                  defaultValue={settings.fopGroupNote ?? ""}
+                  placeholder="ФОП 3-тя група, єдиний податок 5% (без ПДВ)"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="st-payurl">
+                  Посилання на онлайн-оплату (Монобанка / MonoPay / LiqPay)
+                </Label>
+                <Input
+                  id="st-payurl"
+                  name="paymentUrl"
+                  type="url"
+                  defaultValue={settings.paymentUrl ?? ""}
+                  placeholder="https://send.monobank.ua/jar/..."
                   className="font-mono text-xs"
                 />
               </div>
@@ -745,7 +848,11 @@ export function SettingsWorkspace({
                   onChange={(e) => setIsKleinunternehmer(e.target.checked)}
                   className="h-4 w-4"
                 />
-                <span>Kleinunternehmer (§ 19 UStG)</span>
+                <span>
+                  {invoiceLocale === "uk"
+                    ? "Без ПДВ (єдиний податок / Kleinunternehmer)"
+                    : "Kleinunternehmer (§ 19 UStG — без ПДВ)"}
+                </span>
               </label>
             </div>
           </CardContent>

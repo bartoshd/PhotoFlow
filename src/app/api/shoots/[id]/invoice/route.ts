@@ -4,7 +4,7 @@ import { generateInvoicePdf } from "@/lib/pdf";
 import { getAdminSession } from "@/lib/server-auth";
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   const session = await getAdminSession();
@@ -75,10 +75,19 @@ export async function GET(
     };
   });
 
+  const langParam = request.nextUrl.searchParams.get("lang");
+  const effectiveLocale: "de" | "uk" =
+    langParam === "uk" || langParam === "de"
+      ? langParam
+      : studio.invoiceLocale === "uk"
+        ? "uk"
+        : "de";
+
   const pdfBytes = await generateInvoicePdf({
     invoiceNumber,
     issueDate,
     paymentDueDate,
+    locale: effectiveLocale,
     shoot: {
       title: shoot.title,
       shootType: shoot.shootType,
@@ -102,11 +111,16 @@ export async function GET(
       taxId: studio.taxId,
       iban: studio.iban,
       bic: studio.bic,
+      bankName: studio.bankName,
+      mfo: studio.mfo,
+      fopGroupNote: studio.fopGroupNote,
+      paymentUrl: studio.paymentUrl,
       email: studio.email,
       phone: studio.phone,
       isKleinunternehmer: studio.isKleinunternehmer,
       logoUrl: studio.logoUrl,
       brandColor: studio.brandColor,
+      isDefaultStudio: shoot.studioId === "default",
     },
   });
 

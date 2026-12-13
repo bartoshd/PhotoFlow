@@ -66,6 +66,18 @@ export function reparseFormDate(
   return parsed ? parsed.toISOString() : str.trim();
 }
 
+export function resolveDefaultInvoiceLocale(timeZone: string): "uk" | "de" {
+  return [
+    "Europe/Kyiv",
+    "Europe/Kiev",
+    "Europe/Uzhgorod",
+    "Europe/Zaporozhye",
+    "Europe/Simferopol",
+  ].includes(timeZone.trim())
+    ? "uk"
+    : "de";
+}
+
 export function getStudioDayBounds(
   timeZone: string,
   now = new Date()

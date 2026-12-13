@@ -19,11 +19,13 @@ export function ShootDocumentsPanel({
   shootId,
   clientName,
   invoiceNumber,
+  defaultInvoiceLocale = "de",
   modelRelease,
 }: {
   shootId: string;
   clientName: string;
   invoiceNumber: string | null;
+  defaultInvoiceLocale?: "de" | "uk";
   modelRelease: { signerName: string; signedAt: string } | null;
 }) {
   const [signOpen, setSignOpen] = useState(false);
@@ -65,7 +67,28 @@ export function ShootDocumentsPanel({
           <Button asChild variant="outline" size="sm" className="gap-1.5">
             <a href={`/api/shoots/${shootId}/invoice`} download>
               <FileText className="h-4 w-4" />
-              <span>{uk.documents.downloadInvoice}</span>
+              <span>
+                {uk.documents.downloadInvoice} (
+                {defaultInvoiceLocale === "uk" ? "UA" : "DE"})
+              </span>
+            </a>
+          </Button>
+          <Button
+            asChild
+            variant="ghost"
+            size="sm"
+            className="gap-1 px-2 text-xs text-muted-foreground"
+            title={
+              defaultInvoiceLocale === "uk"
+                ? "Завантажити рахунок німецькою (DE)"
+                : "Завантажити рахунок українською (UA)"
+            }
+          >
+            <a
+              href={`/api/shoots/${shootId}/invoice?lang=${defaultInvoiceLocale === "uk" ? "de" : "uk"}`}
+              download
+            >
+              <span>{defaultInvoiceLocale === "uk" ? "DE" : "UA"}</span>
             </a>
           </Button>
 

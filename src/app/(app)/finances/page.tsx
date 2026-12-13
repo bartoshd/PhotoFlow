@@ -76,6 +76,8 @@ export default async function FinancesPage() {
         taxId: settings?.taxId ?? null,
         iban: settings?.iban ?? null,
         bic: settings?.bic ?? null,
+        invoiceLocale: settings?.invoiceLocale === "uk" ? "uk" : "de",
+        paymentUrl: settings?.paymentUrl ?? null,
         email: settings?.email ?? null,
         phone: settings?.phone ?? null,
         isKleinunternehmer: settings?.isKleinunternehmer ?? true,

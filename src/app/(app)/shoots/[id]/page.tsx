@@ -41,7 +41,7 @@ export default async function ShootDetailPage({
   const studioTz = await getStudioTimezone(studioId);
   void studioTz;
 
-  const [shoot, clients, contractors, gearPresets] = await Promise.all([
+  const [shoot, clients, contractors, gearPresets, studioSettings] = await Promise.all([
     db.shoot.findFirst({
       where: { id, studioId },
       include: {
@@ -78,6 +78,10 @@ export default async function ShootDetailPage({
     db.gearPreset.findMany({
       where: { studioId },
       orderBy: { name: "asc" },
+    }),
+    db.studioSettings.findUnique({
+      where: { studioId },
+      select: { invoiceLocale: true },
     }),
   ]);
 
@@ -360,6 +364,7 @@ export default async function ShootDetailPage({
               shootId={shoot.id}
               clientName={shoot.client.name}
               invoiceNumber={shoot.invoiceNumber}
+              defaultInvoiceLocale={studioSettings?.invoiceLocale === "uk" ? "uk" : "de"}
               modelRelease={
                 shoot.modelRelease
                   ? {

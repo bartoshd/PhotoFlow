@@ -18,6 +18,12 @@ export async function updateStudioSettingsAction(
     taxId: formData.get("taxId")?.toString(),
     iban: formData.get("iban")?.toString(),
     bic: formData.get("bic")?.toString(),
+    invoiceLocale:
+      formData.get("invoiceLocale")?.toString() === "uk" ? "uk" : "de",
+    bankName: formData.get("bankName")?.toString(),
+    mfo: formData.get("mfo")?.toString(),
+    fopGroupNote: formData.get("fopGroupNote")?.toString(),
+    paymentUrl: formData.get("paymentUrl")?.toString(),
     email: formData.get("email")?.toString(),
     phone: formData.get("phone")?.toString(),
     isKleinunternehmer:

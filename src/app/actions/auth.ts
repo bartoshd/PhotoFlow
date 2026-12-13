@@ -14,6 +14,7 @@ import {
   verifyPasswordHash,
 } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { resolveDefaultInvoiceLocale } from "@/lib/studio-timezone";
 import { notifyNewStudioRegistered } from "@/lib/telegram";
 import { registerStudioSchema } from "@/lib/validations";
 
@@ -281,6 +282,7 @@ export async function registerStudioAction(
         email,
         phone: parsed.data.phone ?? null,
         digestTimezone: parsed.data.digestTimezone,
+        invoiceLocale: resolveDefaultInvoiceLocale(parsed.data.digestTimezone),
         calendarToken: crypto.randomUUID(),
       },
     });
