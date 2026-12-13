@@ -11,6 +11,7 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/icon") ||
     pathname.startsWith("/apple-icon") ||
     pathname.startsWith("/icons") ||
+    pathname.startsWith("/brand/") ||
     pathname.startsWith("/fonts/") ||
     pathname.startsWith("/s/") ||
     pathname === "/api/briefs" ||

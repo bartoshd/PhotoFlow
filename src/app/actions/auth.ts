@@ -14,7 +14,6 @@ import {
   verifyPasswordHash,
 } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getDictionary } from "@/lib/i18n";
 import { notifyNewStudioRegistered } from "@/lib/telegram";
 import { registerStudioSchema } from "@/lib/validations";
 
@@ -126,8 +125,6 @@ export async function loginAction(
   _prevState: LoginActionState,
   formData: FormData
 ): Promise<LoginActionState> {
-  const dict = getDictionary("uk");
-
   const parsed = loginSchema.safeParse({
     email: formData.get("email")?.toString() || undefined,
     password: formData.get("password"),
@@ -135,7 +132,7 @@ export async function loginAction(
   });
 
   if (!parsed.success) {
-    return { error: "Введіть пароль (та Email, якщо входите як студія)" };
+    return { error: "Введіть Email та пароль" };
   }
 
   const email = parsed.data.email?.trim().toLowerCase();
@@ -143,12 +140,12 @@ export async function loginAction(
 
   if (!email) {
     if (!process.env.ADMIN_PASSWORD) {
-      return { error: dict.auth.missingConfig };
+      return { error: "Введіть Email студії та пароль" };
     }
 
     const isValidMaster = await verifyAdminPassword(password);
     if (!isValidMaster) {
-      return { error: dict.auth.invalidPassword };
+      return { error: "Невірний Email або пароль" };
     }
 
     const token = await createSessionToken({

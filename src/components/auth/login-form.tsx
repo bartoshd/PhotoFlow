@@ -18,7 +18,7 @@ export function LoginForm({ nextPath }: { nextPath?: string }) {
   return (
     <Card className="w-full max-w-md border shadow-none">
       <CardHeader className="space-y-4 text-center">
-        <div className="mx-auto flex flex-col items-center gap-1.5">
+        <div className="mx-auto flex flex-col items-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/brand/bartosh-logo_light-bg.svg"
@@ -31,16 +31,13 @@ export function LoginForm({ nextPath }: { nextPath?: string }) {
             alt="BARTOSH photography"
             className="hidden h-10 w-auto dark:block"
           />
-          <span className="text-[10px] font-medium uppercase tracking-[0.32em] text-muted-foreground">
-            Die Kunst echter Momente
-          </span>
         </div>
-          <div className="space-y-1">
+        <div className="space-y-1">
           <CardTitle className="text-xl font-light tracking-tight">
             {uk.auth.title}
           </CardTitle>
           <CardDescription>
-            Увійдіть по Email + паролю вашої студії або введіть майстер-пароль суперадміна
+            Увійдіть в акаунт вашої фотостудії
           </CardDescription>
         </div>
       </CardHeader>
@@ -48,14 +45,14 @@ export function LoginForm({ nextPath }: { nextPath?: string }) {
         <form action={formAction} className="space-y-4">
           {nextPath ? <input type="hidden" name="next" value={nextPath} /> : null}
           <div className="space-y-2">
-            <Label htmlFor="email">Email студії (опціонально для SuperAdmin)</Label>
+            <Label htmlFor="email">Email студії</Label>
             <div className="relative">
               <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 id="email"
                 name="email"
                 type="email"
-                placeholder="studio@example.com або залиште порожнім"
+                placeholder="studio@example.com"
                 className="h-11 pl-9"
                 autoComplete="email"
               />
