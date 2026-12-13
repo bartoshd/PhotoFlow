@@ -11,7 +11,12 @@ import {
 import { db } from "@/lib/db";
 import { uk } from "@/lib/i18n/uk";
 import { getStudioTimezone } from "@/lib/studio-timezone";
-import { cn, formatDateTimeUk, formatDateUk } from "@/lib/utils";
+import {
+  cn,
+  formatDateTimeUk,
+  formatDateUk,
+  resolveShootLocationDisplay,
+} from "@/lib/utils";
 import { ClientProofingGallery } from "@/components/magic/client-proofing-gallery";
 import { ModelReleasePad } from "@/components/magic/model-release-pad";
 import { ShootStatusBadge } from "@/components/shared/status-badge";
@@ -207,14 +212,22 @@ export default async function ClientMagicLinkPage({
               <div className="flex items-start gap-2.5">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
                 <div className="space-y-1">
-                  <p className="font-medium">
-                    {shoot.locationName ?? "Локація уточнюється"}
-                  </p>
-                  {shoot.locationAddress ? (
-                    <p className="text-muted-foreground">
-                      {shoot.locationAddress}
-                    </p>
-                  ) : null}
+                  {(() => {
+                    const loc = resolveShootLocationDisplay({
+                      locationName: shoot.locationName,
+                      locationAddress: shoot.locationAddress,
+                      locationMapsUrl: shoot.locationMapsUrl,
+                      emptyLabel: "Локація уточнюється",
+                    });
+                    return (
+                      <>
+                        <p className="font-medium">{loc.heading}</p>
+                        {loc.subline ? (
+                          <p className="text-muted-foreground">{loc.subline}</p>
+                        ) : null}
+                      </>
+                    );
+                  })()}
                   {shoot.locationMapsUrl ? (
                     <a
                       href={shoot.locationMapsUrl}

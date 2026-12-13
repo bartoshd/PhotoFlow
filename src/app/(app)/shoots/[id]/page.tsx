@@ -2,17 +2,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
   ArrowLeft,
-  Calendar,
-  Clock,
   ExternalLink,
   Link2,
-  MapPin,
   Pencil,
   User,
 } from "lucide-react";
 import { db } from "@/lib/db";
 import { uk } from "@/lib/i18n/uk";
-import { formatDateTimeUk, formatDateUk } from "@/lib/utils";
+import { getStudioTimezone } from "@/lib/studio-timezone";
 import { CopyLinkButton } from "@/components/shared/copy-link-button";
 import { ShootStatusBadge } from "@/components/shared/status-badge";
 import { ShootCrewPanel } from "@/components/shoots/shoot-crew-panel";
@@ -23,6 +20,7 @@ import { ShootFormDialog } from "@/components/shoots/shoot-form-dialog";
 import { ShootGearPanel } from "@/components/shoots/shoot-gear-panel";
 import { ShootProofingPanel } from "@/components/shoots/shoot-proofing-panel";
 import { ShootReferencesPanel } from "@/components/shoots/shoot-references-panel";
+import { ShootScheduleLocationCard } from "@/components/shoots/shoot-schedule-location-card";
 import { ShootAlbumCard } from "@/components/shoots/shoot-album-card";
 import { ShootStatusStepper } from "@/components/shoots/shoot-status-stepper";
 import { Badge } from "@/components/ui/badge";
@@ -37,6 +35,8 @@ export default async function ShootDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const studioTz = await getStudioTimezone();
+  void studioTz;
 
   const [shoot, clients, contractors, gearPresets] = await Promise.all([
     db.shoot.findUnique({
@@ -237,51 +237,19 @@ export default async function ShootDetailPage({
         proofingCount={shoot.proofingImages.length}
         overview={
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Дата, час та локація</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3 text-sm">
-                <div className="flex items-center gap-2">
-                  <Calendar className="h-4 w-4 shrink-0 text-muted-foreground" />
-                  <span>
-                    Початок: <strong>{formatDateTimeUk(shoot.startTime)}</strong>
-                    {shoot.endTime ? ` — ${formatDateTimeUk(shoot.endTime)}` : ""}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <Clock className="h-4 w-4 shrink-0 text-muted-foreground" />
-                  <span>
-                    {uk.shoots.fields.deliveryDeadline}:{" "}
-                    <strong>{formatDateUk(shoot.deliveryDeadline)}</strong>
-                  </span>
-                </div>
-
-                <div className="flex items-start gap-2">
-                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-                  <div className="space-y-1">
-                    <p>{shoot.locationName ?? "Локація не вказана"}</p>
-                    {shoot.locationAddress ? (
-                      <p className="text-xs text-muted-foreground">
-                        {shoot.locationAddress}
-                      </p>
-                    ) : null}
-                    {shoot.locationMapsUrl ? (
-                      <a
-                        href={shoot.locationMapsUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-xs font-medium text-sky-700 hover:underline dark:text-sky-400"
-                      >
-                        <span>Відкрити на карті</span>
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
-                    ) : null}
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+            <ShootScheduleLocationCard
+              shootId={shoot.id}
+              startTime={shoot.startTime.toISOString()}
+              endTime={shoot.endTime ? shoot.endTime.toISOString() : null}
+              deliveryDeadline={
+                shoot.deliveryDeadline
+                  ? shoot.deliveryDeadline.toISOString()
+                  : null
+              }
+              locationName={shoot.locationName}
+              locationAddress={shoot.locationAddress}
+              locationMapsUrl={shoot.locationMapsUrl}
+            />
 
             <Card>
               <CardHeader>

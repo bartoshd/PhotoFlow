@@ -172,6 +172,20 @@ export const shootInputSchema = z.object({
   currency: currencySchema.default("EUR"),
 });
 
+export const shootScheduleLocationSchema = z.object({
+  startTime: z
+    .string()
+    .trim()
+    .min(1, "Дата початку обов'язкова")
+    .refine((v) => parseStudioDateInput(v) !== null, "Некоректна дата")
+    .transform((v) => parseStudioDateInput(v)!),
+  endTime: optionalDate,
+  deliveryDeadline: optionalDate,
+  locationName: optionalString,
+  locationAddress: optionalString,
+  locationMapsUrl: optionalUrl,
+});
+
 export const expenseInputSchema = z.object({
   shootId: optionalString,
   title: z.string().trim().min(1, "Назва витрати обов'язкова"),

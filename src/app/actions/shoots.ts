@@ -9,6 +9,7 @@ import { getStudioTimezone, reparseFormDate } from "@/lib/studio-timezone";
 import {
   expenseInputSchema,
   shootInputSchema,
+  shootScheduleLocationSchema,
   shootStatusSchema,
   type ActionResult,
 } from "@/lib/validations";
@@ -97,6 +98,57 @@ export async function updateShootAction(
   revalidatePath("/shoots");
   revalidatePath(`/shoots/${id}`);
   revalidatePath("/clients");
+  revalidatePath("/");
+  return { ok: true };
+}
+
+export async function updateShootScheduleLocationAction(
+  id: string,
+  formData: FormData
+): Promise<ActionResult> {
+  await requireAdminSession();
+  const tz = await getStudioTimezone();
+
+  const parsed = shootScheduleLocationSchema.safeParse({
+    startTime: reparseFormDate(formData.get("startTime"), tz) ?? "",
+    endTime: reparseFormDate(formData.get("endTime"), tz),
+    deliveryDeadline: reparseFormDate(formData.get("deliveryDeadline"), tz),
+    locationName: formData.get("locationName")?.toString(),
+    locationAddress: formData.get("locationAddress")?.toString(),
+    locationMapsUrl: formData.get("locationMapsUrl")?.toString(),
+  });
+
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Помилка валідації",
+    };
+  }
+
+  const existing = await db.shoot.findUnique({
+    where: { id },
+    select: { startTime: true, clientId: true, clientToken: true },
+  });
+  if (!existing) {
+    return { ok: false, error: "Зйомку не знайдено" };
+  }
+
+  const startTimeChanged =
+    existing.startTime.getTime() !== parsed.data.startTime.getTime();
+
+  await db.shoot.update({
+    where: { id },
+    data: {
+      ...parsed.data,
+      ...(startTimeChanged ? { reminderSentAt: null } : {}),
+    },
+  });
+
+  await pushClientToGoogleSheets(existing.clientId);
+
+  revalidatePath("/shoots");
+  revalidatePath(`/shoots/${id}`);
+  revalidatePath(`/s/client/${existing.clientToken}`);
   revalidatePath("/");
   return { ok: true };
 }

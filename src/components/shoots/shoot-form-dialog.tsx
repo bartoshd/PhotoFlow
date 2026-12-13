@@ -140,7 +140,7 @@ export function ShootFormDialog({
       }}
     >
       {trigger ? <DialogTrigger asChild>{trigger}</DialogTrigger> : null}
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-h-[88dvh] overflow-y-auto p-5 sm:max-w-2xl sm:p-6">
         <DialogHeader>
           <DialogTitle>
             {isEdit ? uk.shoots.editShoot : uk.shoots.addShoot}
@@ -415,7 +415,7 @@ export function ShootFormDialog({
               </p>
             ) : null}
 
-            <DialogFooter>
+            <DialogFooter className="pt-2">
               <Button
                 type="button"
                 variant="outline"

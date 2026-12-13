@@ -80,3 +80,32 @@ export function toDateTimeLocalValue(
   const { ymdString, hhmm } = getZonedClock(d, tz);
   return `${ymdString}T${hhmm}`;
 }
+
+export function resolveShootLocationDisplay(params: {
+  locationName?: string | null;
+  locationAddress?: string | null;
+  locationMapsUrl?: string | null;
+  emptyLabel?: string;
+}): { heading: string; subline: string | null; hasAny: boolean } {
+  const name = params.locationName?.trim() || null;
+  const addr = params.locationAddress?.trim() || null;
+  const url = params.locationMapsUrl?.trim() || null;
+  if (name) {
+    return { heading: name, subline: addr, hasAny: true };
+  }
+  if (addr) {
+    return { heading: addr, subline: null, hasAny: true };
+  }
+  if (url) {
+    return {
+      heading: "Локація за посиланням Google Maps",
+      subline: null,
+      hasAny: true,
+    };
+  }
+  return {
+    heading: params.emptyLabel ?? "Локація не вказана",
+    subline: null,
+    hasAny: false,
+  };
+}

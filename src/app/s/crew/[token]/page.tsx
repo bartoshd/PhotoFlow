@@ -13,7 +13,11 @@ import {
 import { db } from "@/lib/db";
 import { uk } from "@/lib/i18n/uk";
 import { getStudioTimezone } from "@/lib/studio-timezone";
-import { formatDateTimeUk, formatMoney } from "@/lib/utils";
+import {
+  formatDateTimeUk,
+  formatMoney,
+  resolveShootLocationDisplay,
+} from "@/lib/utils";
 import { ConfirmAttendanceButton } from "@/components/magic/confirm-attendance-button";
 import { ShootStatusBadge } from "@/components/shared/status-badge";
 import { Badge } from "@/components/ui/badge";
@@ -174,14 +178,22 @@ export default async function CrewMagicLinkPage({
               <div className="flex items-start gap-2.5">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
                 <div className="space-y-1">
-                  <p className="font-medium">
-                    {assignment.shoot.locationName ?? "Локація уточнюється"}
-                  </p>
-                  {assignment.shoot.locationAddress ? (
-                    <p className="text-muted-foreground">
-                      {assignment.shoot.locationAddress}
-                    </p>
-                  ) : null}
+                  {(() => {
+                    const loc = resolveShootLocationDisplay({
+                      locationName: assignment.shoot.locationName,
+                      locationAddress: assignment.shoot.locationAddress,
+                      locationMapsUrl: assignment.shoot.locationMapsUrl,
+                      emptyLabel: "Локація уточнюється",
+                    });
+                    return (
+                      <>
+                        <p className="font-medium">{loc.heading}</p>
+                        {loc.subline ? (
+                          <p className="text-muted-foreground">{loc.subline}</p>
+                        ) : null}
+                      </>
+                    );
+                  })()}
                   {assignment.shoot.locationMapsUrl ? (
                     <a
                       href={assignment.shoot.locationMapsUrl}

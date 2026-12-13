@@ -1,0 +1,234 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Calendar, Check, Clock, ExternalLink, MapPin, Pencil, X } from "lucide-react";
+import { updateShootScheduleLocationAction } from "@/app/actions/shoots";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { uk } from "@/lib/i18n/uk";
+import {
+  formatDateTimeUk,
+  formatDateUk,
+  resolveShootLocationDisplay,
+  toDateInputValue,
+  toDateTimeLocalValue,
+} from "@/lib/utils";
+
+export function ShootScheduleLocationCard({
+  shootId,
+  startTime,
+  endTime,
+  deliveryDeadline,
+  locationName,
+  locationAddress,
+  locationMapsUrl,
+}: {
+  shootId: string;
+  startTime: string;
+  endTime: string | null;
+  deliveryDeadline: string | null;
+  locationName: string | null;
+  locationAddress: string | null;
+  locationMapsUrl: string | null;
+}) {
+  const router = useRouter();
+  const [editing, setEditing] = useState(false);
+  const [isPending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  const locationDisplay = resolveShootLocationDisplay({
+    locationName,
+    locationAddress,
+    locationMapsUrl,
+    emptyLabel: "Локація не вказана",
+  });
+
+  function handleSave(formData: FormData) {
+    setError(null);
+    startTransition(async () => {
+      const res = await updateShootScheduleLocationAction(shootId, formData);
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setEditing(false);
+      router.refresh();
+    });
+  }
+
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+        <CardTitle className="text-base">Дата, час та локація</CardTitle>
+        {!editing ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+            onClick={() => {
+              setError(null);
+              setEditing(true);
+            }}
+          >
+            <Pencil className="h-3.5 w-3.5" />
+            <span>Змінити</span>
+          </Button>
+        ) : null}
+      </CardHeader>
+
+      <CardContent className="text-sm">
+        {!editing ? (
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Calendar className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <span>
+                Початок: <strong>{formatDateTimeUk(startTime)}</strong>
+                {endTime ? ` — ${formatDateTimeUk(endTime)}` : ""}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Clock className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <span>
+                {uk.shoots.fields.deliveryDeadline}:{" "}
+                <strong>{formatDateUk(deliveryDeadline)}</strong>
+              </span>
+            </div>
+
+            <div className="flex items-start gap-2">
+              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+              <div className="space-y-1">
+                <p className={locationDisplay.hasAny ? "font-medium" : "text-muted-foreground"}>
+                  {locationDisplay.heading}
+                </p>
+                {locationDisplay.subline ? (
+                  <p className="text-xs text-muted-foreground">
+                    {locationDisplay.subline}
+                  </p>
+                ) : null}
+                {locationMapsUrl ? (
+                  <a
+                    href={locationMapsUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[var(--brand-orange-text)] hover:underline"
+                  >
+                    <span>Відкрити на карті</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <form action={handleSave} className="space-y-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label htmlFor="quick-start" className="text-xs">
+                  {uk.shoots.fields.startTime} *
+                </Label>
+                <Input
+                  id="quick-start"
+                  name="startTime"
+                  type="datetime-local"
+                  required
+                  defaultValue={toDateTimeLocalValue(startTime)}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="quick-end" className="text-xs">
+                  {uk.shoots.fields.endTime}
+                </Label>
+                <Input
+                  id="quick-end"
+                  name="endTime"
+                  type="datetime-local"
+                  defaultValue={toDateTimeLocalValue(endTime)}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label htmlFor="quick-deadline" className="text-xs">
+                  {uk.shoots.fields.deliveryDeadline}
+                </Label>
+                <Input
+                  id="quick-deadline"
+                  name="deliveryDeadline"
+                  type="date"
+                  defaultValue={toDateInputValue(deliveryDeadline)}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="quick-loc-name" className="text-xs">
+                  {uk.shoots.fields.locationName}
+                </Label>
+                <Input
+                  id="quick-loc-name"
+                  name="locationName"
+                  defaultValue={locationName ?? ""}
+                  placeholder="Напр. Театр у Кельні / Парк"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label htmlFor="quick-loc-addr" className="text-xs">
+                  {uk.shoots.fields.locationAddress}
+                </Label>
+                <Input
+                  id="quick-loc-addr"
+                  name="locationAddress"
+                  defaultValue={locationAddress ?? ""}
+                  placeholder="Вулиця, місто"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="quick-loc-maps" className="text-xs">
+                  {uk.shoots.fields.locationMapsUrl}
+                </Label>
+                <Input
+                  id="quick-loc-maps"
+                  name="locationMapsUrl"
+                  type="url"
+                  defaultValue={locationMapsUrl ?? ""}
+                  placeholder="https://maps.app.goo.gl/..."
+                />
+              </div>
+            </div>
+
+            {error ? (
+              <p className="text-xs text-destructive" role="alert">
+                {error}
+              </p>
+            ) : null}
+
+            <div className="flex justify-end gap-2 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-1"
+                onClick={() => setEditing(false)}
+                disabled={isPending}
+              >
+                <X className="h-3.5 w-3.5" />
+                <span>{uk.common.cancel}</span>
+              </Button>
+              <Button type="submit" size="sm" className="gap-1" disabled={isPending}>
+                <Check className="h-3.5 w-3.5" />
+                <span>{isPending ? uk.common.saving : uk.common.save}</span>
+              </Button>
+            </div>
+          </form>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
