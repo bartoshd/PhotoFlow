@@ -5,6 +5,7 @@ import type { ShootStatus } from "@prisma/client";
 import { db } from "@/lib/db";
 import { pushClientToGoogleSheets } from "@/lib/google-sheets";
 import { requireAdminSession } from "@/lib/server-auth";
+import { getStudioTimezone, reparseFormDate } from "@/lib/studio-timezone";
 import {
   expenseInputSchema,
   shootInputSchema,
@@ -12,15 +13,15 @@ import {
   type ActionResult,
 } from "@/lib/validations";
 
-function extractShootData(formData: FormData) {
+function extractShootData(formData: FormData, timeZone: string) {
   return {
     title: formData.get("title")?.toString() ?? "",
     shootType: formData.get("shootType")?.toString(),
     status: formData.get("status")?.toString() || "PLANNED",
     clientId: formData.get("clientId")?.toString() ?? "",
-    startTime: formData.get("startTime")?.toString() ?? "",
-    endTime: formData.get("endTime")?.toString(),
-    deliveryDeadline: formData.get("deliveryDeadline")?.toString(),
+    startTime: reparseFormDate(formData.get("startTime"), timeZone) ?? "",
+    endTime: reparseFormDate(formData.get("endTime"), timeZone),
+    deliveryDeadline: reparseFormDate(formData.get("deliveryDeadline"), timeZone),
     locationName: formData.get("locationName")?.toString(),
     locationAddress: formData.get("locationAddress")?.toString(),
     locationMapsUrl: formData.get("locationMapsUrl")?.toString(),
@@ -38,8 +39,9 @@ export async function createShootAction(
   formData: FormData
 ): Promise<ActionResult<{ id: string }>> {
   await requireAdminSession();
+  const tz = await getStudioTimezone();
 
-  const parsed = shootInputSchema.safeParse(extractShootData(formData));
+  const parsed = shootInputSchema.safeParse(extractShootData(formData, tz));
   if (!parsed.success) {
     return {
       ok: false,
@@ -65,8 +67,9 @@ export async function updateShootAction(
   formData: FormData
 ): Promise<ActionResult> {
   await requireAdminSession();
+  const tz = await getStudioTimezone();
 
-  const parsed = shootInputSchema.safeParse(extractShootData(formData));
+  const parsed = shootInputSchema.safeParse(extractShootData(formData, tz));
   if (!parsed.success) {
     return {
       ok: false,

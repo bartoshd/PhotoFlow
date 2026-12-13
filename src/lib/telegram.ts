@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { db } from "@/lib/db";
+import { getStudioTimezone } from "@/lib/studio-timezone";
 import {
   STUDIO_TIMEZONE,
   addDaysToYmd,
@@ -15,9 +16,33 @@ export { getZonedClock };
 
 const TELEGRAM_API_BASE = "https://api.telegram.org";
 const DEFAULT_TIMEZONE = STUDIO_TIMEZONE;
-const QUIET_HOURS_START = "21:30";
-const QUIET_HOURS_END = "08:00";
-const EVENING_PREVIEW_START = "18:00";
+
+function isTimeInQuietHours(hhmm: string, start: string, end: string): boolean {
+  if (start === end) return false;
+  if (start > end) {
+    return hhmm >= start || hhmm < end;
+  }
+  return hhmm >= start && hhmm < end;
+}
+
+function isTimeInEveningWindow(
+  hhmm: string,
+  eveningStart: string,
+  quietEnabled: boolean,
+  quietStart: string,
+  quietEnd: string
+): boolean {
+  if (quietEnabled && isTimeInQuietHours(hhmm, quietStart, quietEnd)) {
+    return false;
+  }
+  if (!quietEnabled) {
+    return hhmm >= eveningStart;
+  }
+  if (quietStart > eveningStart) {
+    return hhmm >= eveningStart && hhmm < quietStart;
+  }
+  return hhmm >= eveningStart;
+}
 
 export interface TelegramConfig {
   botToken: string;
@@ -437,9 +462,13 @@ const WEEKDAY_PATTERNS: Array<{ regex: RegExp; weekday: number }> = [
   { regex: /(?:^|\s)(?:у\s+|в\s+|на\s+)?(?:субот[уа]|сб|saturday|sat)(?=\s|,|$)/i, weekday: 6 },
 ];
 
-function deterministicParseQuickAdd(rawInput: string, now = new Date()): ParsedQuickAddShoot {
+function deterministicParseQuickAdd(
+  rawInput: string,
+  now = new Date(),
+  timeZone = DEFAULT_TIMEZONE
+): ParsedQuickAddShoot {
   let remaining = rawInput.trim();
-  const baseYmd = getZonedYmd(now);
+  const baseYmd = getZonedYmd(now, timeZone);
   let targetYmd: { year: number; month: number; day: number } = {
     year: baseYmd.year,
     month: baseYmd.month,
@@ -551,7 +580,14 @@ function deterministicParseQuickAdd(rawInput: string, now = new Date()): ParsedQ
         ? `Зйомка — ${clientName}`
         : "Нова зйомка";
 
-  const startTime = makeZonedDate(targetYmd.year, targetYmd.month, targetYmd.day, hour, minute);
+  const startTime = makeZonedDate(
+    targetYmd.year,
+    targetYmd.month,
+    targetYmd.day,
+    hour,
+    minute,
+    timeZone
+  );
   const endTime = new Date(startTime.getTime() + 2 * 60 * 60 * 1000);
 
   return {
@@ -568,9 +604,11 @@ function deterministicParseQuickAdd(rawInput: string, now = new Date()): ParsedQ
 
 export async function parseQuickAddShootText(
   rawInput: string,
-  now = new Date()
+  now = new Date(),
+  explicitTimeZone?: string
 ): Promise<ParsedQuickAddShoot> {
-  const fallback = deterministicParseQuickAdd(rawInput, now);
+  const timeZone = explicitTimeZone || (await getStudioTimezone());
+  const fallback = deterministicParseQuickAdd(rawInput, now, timeZone);
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
 
   if (!geminiKey) {
@@ -578,9 +616,9 @@ export async function parseQuickAddShootText(
   }
 
   try {
-    const prompt = `Extract photoshoot booking fields as strict JSON from this Ukrainian/English message. Today (Europe/Berlin) is ${now.toISOString()}.
+    const prompt = `Extract photoshoot booking fields as strict JSON from this Ukrainian/English message. Today (${timeZone}) is ${now.toISOString()}.
 Input: ${JSON.stringify(rawInput)}
-Return JSON object with keys: title (string), clientName (string), locationName (string), startIso (ISO 8601 with timezone offset), price (number), currency ("EUR" | "UAH" | "USD"), shootType (string).`;
+Return JSON object with keys: title (string), clientName (string), locationName (string), startIso (ISO 8601 with timezone offset for ${timeZone}), price (number), currency ("EUR" | "UAH" | "USD"), shootType (string).`;
 
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
@@ -613,7 +651,7 @@ Return JSON object with keys: title (string), clientName (string), locationName 
     }>;
 
     const parsedStart = parsed.startIso
-      ? parseStudioDateInput(parsed.startIso) ?? fallback.startTime
+      ? parseStudioDateInput(parsed.startIso, timeZone) ?? fallback.startTime
       : fallback.startTime;
     const validStart = Number.isNaN(parsedStart.getTime()) ? fallback.startTime : parsedStart;
 
@@ -1114,18 +1152,27 @@ function formatZonedDateTimeUk(date: Date, timeZone = DEFAULT_TIMEZONE): string 
 
 export async function buildDailyDigestHtml(
   now = new Date(),
-  timeZone = DEFAULT_TIMEZONE
+  timeZone = DEFAULT_TIMEZONE,
+  digestPrefs?: {
+    deliveryReminderEnabled?: boolean;
+    deliveryReminderDaysBefore?: number;
+    crewReminderDaysBefore?: number;
+  }
 ): Promise<string> {
   const { appUrl } = getTelegramConfig();
+  const deliveryEnabled = digestPrefs?.deliveryReminderEnabled ?? true;
+  const deliveryDays = Math.max(0, digestPrefs?.deliveryReminderDaysBefore ?? 2);
+  const crewDays = Math.max(1, digestPrefs?.crewReminderDaysBefore ?? 3);
+
   const todayYmd = getZonedYmd(now, timeZone);
   const startOfToday = makeZonedDate(todayYmd.year, todayYmd.month, todayYmd.day, 0, 0, timeZone);
   const tomorrowYmd = addDaysToYmd(todayYmd, 1);
   const endOfToday = makeZonedDate(tomorrowYmd.year, tomorrowYmd.month, tomorrowYmd.day, 0, 0, timeZone);
   const dayAfterYmd = addDaysToYmd(todayYmd, 2);
   const endOfTomorrow = makeZonedDate(dayAfterYmd.year, dayAfterYmd.month, dayAfterYmd.day, 0, 0, timeZone);
-  const inTwoDaysYmd = addDaysToYmd(todayYmd, 3);
-  const deadlineCutoff = makeZonedDate(inTwoDaysYmd.year, inTwoDaysYmd.month, inTwoDaysYmd.day, 0, 0, timeZone);
-  const crewCutoffYmd = addDaysToYmd(todayYmd, 4);
+  const deadlineYmd = addDaysToYmd(todayYmd, deliveryDays + 1);
+  const deadlineCutoff = makeZonedDate(deadlineYmd.year, deadlineYmd.month, deadlineYmd.day, 0, 0, timeZone);
+  const crewCutoffYmd = addDaysToYmd(todayYmd, crewDays + 1);
   const crewCutoff = makeZonedDate(crewCutoffYmd.year, crewCutoffYmd.month, crewCutoffYmd.day, 0, 0, timeZone);
 
   const [todayShoots, tomorrowShoots, dueShoots, unconfirmedCrew, dueLeads] = await Promise.all([
@@ -1145,15 +1192,17 @@ export async function buildDailyDigestHtml(
       orderBy: { startTime: "asc" },
       include: { client: { select: { name: true } } },
     }),
-    db.shoot.findMany({
-      where: {
-        deliveryDeadline: { lte: deadlineCutoff },
-        status: { notIn: ["DELIVERED", "CANCELLED"] },
-      },
-      orderBy: { deliveryDeadline: "asc" },
-      take: 8,
-      include: { client: { select: { name: true } } },
-    }),
+    deliveryEnabled
+      ? db.shoot.findMany({
+          where: {
+            deliveryDeadline: { lte: deadlineCutoff },
+            status: { notIn: ["DELIVERED", "CANCELLED"] },
+          },
+          orderBy: { deliveryDeadline: "asc" },
+          take: 8,
+          include: { client: { select: { name: true } } },
+        })
+      : Promise.resolve([]),
     db.shootContractor.findMany({
       where: {
         isConfirmed: false,
@@ -1282,6 +1331,13 @@ export async function runTelegramSchedulerTick(options?: {
       lastDigestDate: true,
       shootReminderEnabled: true,
       shootReminderHoursBefore: true,
+      quietHoursEnabled: true,
+      quietHoursStart: true,
+      quietHoursEnd: true,
+      eveningReminderStart: true,
+      deliveryReminderEnabled: true,
+      deliveryReminderDaysBefore: true,
+      crewReminderDaysBefore: true,
     },
   });
 
@@ -1309,7 +1365,11 @@ export async function runTelegramSchedulerTick(options?: {
     settings.lastDigestDate !== ymdString;
 
   if (options?.forceDigest || shouldSendScheduledDigest) {
-    const html = await buildDailyDigestHtml(now, timeZone);
+    const html = await buildDailyDigestHtml(now, timeZone, {
+      deliveryReminderEnabled: settings.deliveryReminderEnabled,
+      deliveryReminderDaysBefore: settings.deliveryReminderDaysBefore,
+      crewReminderDaysBefore: settings.crewReminderDaysBefore,
+    });
     const sent = await sendTelegramMessage(html, {
       replyMarkup: {
         inline_keyboard: [
@@ -1342,9 +1402,16 @@ export async function runTelegramSchedulerTick(options?: {
   }
 
   let remindersSent = 0;
-  const isQuietHours = hhmm < QUIET_HOURS_END || hhmm >= QUIET_HOURS_START;
-  const isEveningWindow =
-    hhmm >= EVENING_PREVIEW_START && hhmm < QUIET_HOURS_START;
+  const isQuietHours =
+    settings.quietHoursEnabled &&
+    isTimeInQuietHours(hhmm, settings.quietHoursStart, settings.quietHoursEnd);
+  const isEveningWindow = isTimeInEveningWindow(
+    hhmm,
+    settings.eveningReminderStart,
+    settings.quietHoursEnabled,
+    settings.quietHoursStart,
+    settings.quietHoursEnd
+  );
 
   if (!options?.forceDigest && settings.shootReminderEnabled && !isQuietHours) {
     const baseWindowEnd = new Date(

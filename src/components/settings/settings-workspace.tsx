@@ -1,0 +1,877 @@
+"use client";
+
+import { useEffect, useMemo, useState, useTransition } from "react";
+import {
+  Bell,
+  Bot,
+  Building2,
+  Clock,
+  Globe,
+  Link2,
+  MoonStar,
+  Palette,
+  Save,
+  Send,
+  Sparkles,
+} from "lucide-react";
+import type { Currency } from "@prisma/client";
+import { updateStudioSettingsAction } from "@/app/actions/studio";
+import { CopyLinkButton } from "@/components/shared/copy-link-button";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { uk } from "@/lib/i18n/uk";
+import {
+  POPULAR_STUDIO_TIMEZONES,
+  isValidIanaTimeZone,
+  setRuntimeStudioTimezone,
+} from "@/lib/timezone";
+
+export interface StudioSettingsFullValues {
+  businessName: string;
+  ownerName: string | null;
+  address: string | null;
+  taxId: string | null;
+  iban: string | null;
+  bic: string | null;
+  email: string | null;
+  phone: string | null;
+  isKleinunternehmer: boolean;
+  nextInvoiceNumber: number;
+  webhookSecret: string | null;
+  digestEnabled: boolean;
+  digestTime: string;
+  digestTimezone: string;
+  shootReminderEnabled: boolean;
+  shootReminderHoursBefore: number;
+  quietHoursEnabled: boolean;
+  quietHoursStart: string;
+  quietHoursEnd: string;
+  eveningReminderStart: string;
+  deliveryReminderEnabled: boolean;
+  deliveryReminderDaysBefore: number;
+  crewReminderDaysBefore: number;
+  logoUrl: string | null;
+  brandColor: string;
+  monthlyGoal: number | null;
+  monthlyGoalCurrency: Currency;
+}
+
+const CUSTOM_TZ_OPTION = "__custom__";
+
+export function SettingsWorkspace({
+  settings,
+}: {
+  settings: StudioSettingsFullValues;
+}) {
+  const isPresetTz = POPULAR_STUDIO_TIMEZONES.some(
+    (item) => item.value === settings.digestTimezone
+  );
+  const [selectedTzOption, setSelectedTzOption] = useState<string>(
+    isPresetTz ? settings.digestTimezone : CUSTOM_TZ_OPTION
+  );
+  const [customTz, setCustomTz] = useState<string>(
+    isPresetTz ? "" : settings.digestTimezone
+  );
+
+  const [digestEnabled, setDigestEnabled] = useState(settings.digestEnabled);
+  const [digestTime, setDigestTime] = useState(settings.digestTime);
+  const [shootReminderEnabled, setShootReminderEnabled] = useState(
+    settings.shootReminderEnabled
+  );
+  const [shootReminderHoursBefore, setShootReminderHoursBefore] = useState(
+    String(settings.shootReminderHoursBefore)
+  );
+  const [quietHoursEnabled, setQuietHoursEnabled] = useState(
+    settings.quietHoursEnabled
+  );
+  const [quietHoursStart, setQuietHoursStart] = useState(
+    settings.quietHoursStart
+  );
+  const [quietHoursEnd, setQuietHoursEnd] = useState(settings.quietHoursEnd);
+  const [eveningReminderStart, setEveningReminderStart] = useState(
+    settings.eveningReminderStart
+  );
+  const [deliveryReminderEnabled, setDeliveryReminderEnabled] = useState(
+    settings.deliveryReminderEnabled
+  );
+  const [deliveryReminderDaysBefore, setDeliveryReminderDaysBefore] = useState(
+    String(settings.deliveryReminderDaysBefore)
+  );
+  const [crewReminderDaysBefore, setCrewReminderDaysBefore] = useState(
+    String(settings.crewReminderDaysBefore)
+  );
+
+  const [isKleinunternehmer, setIsKleinunternehmer] = useState(
+    settings.isKleinunternehmer
+  );
+  const [logoUrl, setLogoUrl] = useState(settings.logoUrl ?? "");
+  const [brandColor, setBrandColor] = useState(settings.brandColor || "#FF6600");
+  const [monthlyGoalCurrency, setMonthlyGoalCurrency] = useState<Currency>(
+    settings.monthlyGoalCurrency ?? "EUR"
+  );
+
+  const [isPending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [nowTick, setNowTick] = useState<Date>(() => new Date());
+
+  const [tgStatus, setTgStatus] = useState<{
+    hasBotToken: boolean;
+    hasChatId: boolean;
+    hasThreadId: boolean;
+    hasCronSecret: boolean;
+    botUsername: string | null;
+  } | null>(null);
+  const [tgNotice, setTgNotice] = useState<{
+    type: "ok" | "err";
+    text: string;
+  } | null>(null);
+  const [tgBusy, setTgBusy] = useState<string | null>(null);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowTick(new Date()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    async function loadTg() {
+      try {
+        const res = await fetch("/api/telegram/register", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          hasBotToken: boolean;
+          hasChatId: boolean;
+          hasThreadId: boolean;
+          hasCronSecret: boolean;
+          botUsername: string | null;
+        };
+        setTgStatus(data);
+      } catch {
+        // ignore
+      }
+    }
+    void loadTg();
+  }, []);
+
+  const effectiveTimezone =
+    selectedTzOption === CUSTOM_TZ_OPTION
+      ? customTz.trim() || "Europe/Berlin"
+      : selectedTzOption;
+
+  const liveZonePreview = useMemo(() => {
+    if (!isValidIanaTimeZone(effectiveTimezone)) {
+      return "Невідомий IANA часовий пояс";
+    }
+    try {
+      return new Intl.DateTimeFormat("uk-UA", {
+        timeZone: effectiveTimezone,
+        weekday: "short",
+        day: "2-digit",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      }).format(nowTick);
+    } catch {
+      return "—";
+    }
+  }, [effectiveTimezone, nowTick]);
+
+  async function runTelegramAction(action: "register" | "test" | "digest") {
+    setTgBusy(action);
+    setTgNotice(null);
+    try {
+      const res = await fetch("/api/telegram/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        message?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        setTgNotice({ type: "err", text: data.error || "Помилка Telegram API" });
+      } else {
+        setTgNotice({ type: "ok", text: data.message || "Готово" });
+      }
+    } catch {
+      setTgNotice({ type: "err", text: "Мережева помилка" });
+    } finally {
+      setTgBusy(null);
+    }
+  }
+
+  function handleSubmit(formData: FormData) {
+    setError(null);
+    setSavedNotice(null);
+
+    if (!isValidIanaTimeZone(effectiveTimezone)) {
+      setError("Вкажіть коректний IANA часовий пояс (напр. Europe/Kyiv або Europe/Berlin).");
+      return;
+    }
+
+    formData.set("digestEnabled", String(digestEnabled));
+    formData.set("digestTime", digestTime);
+    formData.set("digestTimezone", effectiveTimezone);
+    formData.set("shootReminderEnabled", String(shootReminderEnabled));
+    formData.set("shootReminderHoursBefore", shootReminderHoursBefore);
+    formData.set("quietHoursEnabled", String(quietHoursEnabled));
+    formData.set("quietHoursStart", quietHoursStart);
+    formData.set("quietHoursEnd", quietHoursEnd);
+    formData.set("eveningReminderStart", eveningReminderStart);
+    formData.set("deliveryReminderEnabled", String(deliveryReminderEnabled));
+    formData.set("deliveryReminderDaysBefore", deliveryReminderDaysBefore);
+    formData.set("crewReminderDaysBefore", crewReminderDaysBefore);
+    formData.set("isKleinunternehmer", String(isKleinunternehmer));
+    formData.set("logoUrl", logoUrl);
+    formData.set("brandColor", brandColor);
+    formData.set("monthlyGoalCurrency", monthlyGoalCurrency);
+
+    startTransition(async () => {
+      const res = await updateStudioSettingsAction(formData);
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setRuntimeStudioTimezone(effectiveTimezone);
+      setSavedNotice(
+        `Налаштування збережено. Часовий пояс студії: ${effectiveTimezone}`
+      );
+    });
+  }
+
+  return (
+    <form action={handleSubmit} className="space-y-6">
+      <div className="flex flex-col gap-3 border-b pb-5 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-[11px] font-medium uppercase tracking-[0.26em] text-muted-foreground">
+            Конфігурація студії · Локація · Сповіщення
+          </p>
+          <h1 className="font-display text-2xl font-light tracking-tight sm:text-3xl">
+            Налаштування
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Часовий пояс, тихі години, правила нагадувань про зйомки та дедлайни, реквізити й інтеграції.
+          </p>
+        </div>
+
+        <Button type="submit" disabled={isPending} className="gap-2">
+          <Save className="h-4 w-4" />
+          <span>{isPending ? uk.common.saving : "Зберегти зміни"}</span>
+        </Button>
+      </div>
+
+      {savedNotice ? (
+        <div className="border border-emerald-600/40 bg-emerald-600/10 px-4 py-3 text-sm text-emerald-800 dark:text-emerald-300">
+          {savedNotice}
+        </div>
+      ) : null}
+      {error ? (
+        <div className="border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          {error}
+        </div>
+      ) : null}
+
+      {/* SECTION 1: TIMEZONE & SCHEDULE */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg font-light">
+              <Globe className="h-5 w-5 text-primary" />
+              <span>Часовий пояс студії</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="st-tz-select">Локація / часовий пояс</Label>
+              <select
+                id="st-tz-select"
+                value={selectedTzOption}
+                onChange={(e) => setSelectedTzOption(e.target.value)}
+                className="flex h-10 w-full border border-input bg-background px-3 py-1 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              >
+                {POPULAR_STUDIO_TIMEZONES.map((tz) => (
+                  <option key={tz.value} value={tz.value}>
+                    {tz.label}
+                  </option>
+                ))}
+                <option value={CUSTOM_TZ_OPTION}>
+                  Інший IANA часовий пояс (ввести вручну)...
+                </option>
+              </select>
+            </div>
+
+            {selectedTzOption === CUSTOM_TZ_OPTION ? (
+              <div className="space-y-1.5">
+                <Label htmlFor="st-tz-custom">IANA назва поясу</Label>
+                <Input
+                  id="st-tz-custom"
+                  value={customTz}
+                  onChange={(e) => setCustomTz(e.target.value)}
+                  placeholder="Напр. Europe/Kyiv, America/Chicago, Asia/Tokyo"
+                  className="font-mono text-sm"
+                />
+              </div>
+            ) : null}
+
+            <div className="flex items-center justify-between border bg-muted/40 px-3.5 py-2.5 text-xs">
+              <span className="flex items-center gap-1.5 text-muted-foreground">
+                <Clock className="h-3.5 w-3.5 text-primary" />
+                <span>Зараз у вибраному поясі:</span>
+              </span>
+              <span className="font-mono font-medium text-foreground">
+                {liveZonePreview}
+              </span>
+            </div>
+
+            <p className="text-xs text-muted-foreground">
+              У цьому поясі інтерпретується час початку зйомок, відображається календар, розклад для клієнтів і команди, а також працюють усі нагадування та тихі години.
+            </p>
+          </CardContent>
+        </Card>
+
+        {/* QUIET HOURS & EVENING PREVIEW */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg font-light">
+              <MoonStar className="h-5 w-5 text-primary" />
+              <span>Тихі години та вечірній анонс</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium">
+              <input
+                type="checkbox"
+                checked={quietHoursEnabled}
+                onChange={(e) => setQuietHoursEnabled(e.target.checked)}
+                className="h-4 w-4"
+              />
+              <span>Увімкнути тихі години (нічний режим без нагадувань)</span>
+            </label>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="st-quiet-start" className="text-xs">
+                  Початок тиші (вечір)
+                </Label>
+                <Input
+                  id="st-quiet-start"
+                  type="time"
+                  value={quietHoursStart}
+                  onChange={(e) => setQuietHoursStart(e.target.value)}
+                  disabled={!quietHoursEnabled}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="st-quiet-end" className="text-xs">
+                  Кінець тиші (ранок)
+                </Label>
+                <Input
+                  id="st-quiet-end"
+                  type="time"
+                  value={quietHoursEnd}
+                  onChange={(e) => setQuietHoursEnd(e.target.value)}
+                  disabled={!quietHoursEnabled}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5 border-t pt-3">
+              <Label htmlFor="st-evening-start" className="text-xs">
+                З котрої години нагадувати ввечері про завтрашні зйомки
+              </Label>
+              <Input
+                id="st-evening-start"
+                type="time"
+                value={eveningReminderStart}
+                onChange={(e) => setEveningReminderStart(e.target.value)}
+                className="max-w-44"
+              />
+              <p className="text-[11px] text-muted-foreground">
+                У проміжку від <strong>{eveningReminderStart}</strong> до{" "}
+                <strong>{quietHoursEnabled ? quietHoursStart : "півночі"}</strong>{" "}
+                бот заздалегідь попереджає про всі зйомки завтрашнього дня, а в тихі години спить і нікого не будить.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* SECTION 2: REMINDERS & TELEGRAM */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg font-light">
+            <Bell className="h-5 w-5 text-primary" />
+            <span>Правила попереджень, дедлайни та Telegram</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+            {/* Daily Digest */}
+            <div className="space-y-2 border p-3.5">
+              <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={digestEnabled}
+                  onChange={(e) => setDigestEnabled(e.target.checked)}
+                  className="h-4 w-4"
+                />
+                <span>Щоденний дайджест</span>
+              </label>
+              <div className="space-y-1">
+                <Label htmlFor="st-digest-time" className="text-xs text-muted-foreground">
+                  Час ранкового дайджесту
+                </Label>
+                <Input
+                  id="st-digest-time"
+                  type="time"
+                  value={digestTime}
+                  onChange={(e) => setDigestTime(e.target.value)}
+                  disabled={!digestEnabled}
+                />
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Включає зйомки сьогодні, план на завтра, дедлайни й CRM контакти.
+              </p>
+            </div>
+
+            {/* Shoot Reminder */}
+            <div className="space-y-2 border p-3.5">
+              <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={shootReminderEnabled}
+                  onChange={(e) => setShootReminderEnabled(e.target.checked)}
+                  className="h-4 w-4"
+                />
+                <span>Попередження про зйомку</span>
+              </label>
+              <div className="space-y-1">
+                <Label htmlFor="st-remind-hours" className="text-xs text-muted-foreground">
+                  За скільки годин до старту
+                </Label>
+                <select
+                  id="st-remind-hours"
+                  value={shootReminderHoursBefore}
+                  onChange={(e) => setShootReminderHoursBefore(e.target.value)}
+                  disabled={!shootReminderEnabled}
+                  className="flex h-9 w-full border border-input bg-background px-2.5 text-sm"
+                >
+                  <option value="1">За 1 годину</option>
+                  <option value="2">За 2 години</option>
+                  <option value="3">За 3 години</option>
+                  <option value="6">За 6 годин</option>
+                  <option value="12">За 12 годин</option>
+                  <option value="24">За 24 години (за добу)</option>
+                  <option value="48">За 48 годин (за 2 доби)</option>
+                  <option value="72">За 72 години (за 3 доби)</option>
+                </select>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Поза тихими годинами (+ автоматичний анонс завтрашніх зйомок увечері).
+              </p>
+            </div>
+
+            {/* Delivery Deadline */}
+            <div className="space-y-2 border p-3.5">
+              <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={deliveryReminderEnabled}
+                  onChange={(e) => setDeliveryReminderEnabled(e.target.checked)}
+                  className="h-4 w-4"
+                />
+                <span>Дедлайн здачі результату</span>
+              </label>
+              <div className="space-y-1">
+                <Label htmlFor="st-delivery-days" className="text-xs text-muted-foreground">
+                  За скільки днів попереджати
+                </Label>
+                <select
+                  id="st-delivery-days"
+                  value={deliveryReminderDaysBefore}
+                  onChange={(e) => setDeliveryReminderDaysBefore(e.target.value)}
+                  disabled={!deliveryReminderEnabled}
+                  className="flex h-9 w-full border border-input bg-background px-2.5 text-sm"
+                >
+                  <option value="0">У день здачі (0 дн)</option>
+                  <option value="1">За 1 день</option>
+                  <option value="2">За 2 дні</option>
+                  <option value="3">За 3 дні</option>
+                  <option value="5">За 5 днів</option>
+                  <option value="7">За 7 днів (за тиждень)</option>
+                  <option value="14">За 14 днів</option>
+                </select>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Відображається в дайджесті та при команді <span className="font-mono">/deadlines</span>.
+              </p>
+            </div>
+
+            {/* Crew Confirmation */}
+            <div className="space-y-2 border p-3.5">
+              <p className="text-sm font-medium">Підтвердження команди</p>
+              <div className="space-y-1">
+                <Label htmlFor="st-crew-days" className="text-xs text-muted-foreground">
+                  За скільки днів до зйомки перевіряти
+                </Label>
+                <select
+                  id="st-crew-days"
+                  value={crewReminderDaysBefore}
+                  onChange={(e) => setCrewReminderDaysBefore(e.target.value)}
+                  className="flex h-9 w-full border border-input bg-background px-2.5 text-sm"
+                >
+                  <option value="1">За 1 день</option>
+                  <option value="2">За 2 дні</option>
+                  <option value="3">За 3 дні</option>
+                  <option value="5">За 5 днів</option>
+                  <option value="7">За 7 днів</option>
+                </select>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Підсвічує підрядників, які ще не підтвердили виїзд через Call Sheet.
+              </p>
+            </div>
+          </div>
+
+          {/* Telegram Bot Bar */}
+          <div className="space-y-3 border bg-muted/40 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-medium">
+                <Bot className="h-4 w-4 text-primary" />
+                <span>Telegram-бот (спільна група та команди)</span>
+              </div>
+              {tgStatus ? (
+                <div className="flex flex-wrap gap-1.5 text-[11px]">
+                  <Badge variant={tgStatus.hasBotToken ? "default" : "secondary"}>
+                    {tgStatus.hasBotToken ? "Token ✓" : "Немає Token"}
+                  </Badge>
+                  <Badge variant={tgStatus.hasChatId ? "default" : "secondary"}>
+                    {tgStatus.hasChatId ? "Chat ID ✓" : "Немає Chat ID"}
+                  </Badge>
+                  {tgStatus.hasThreadId ? <Badge variant="outline">Topic ✓</Badge> : null}
+                  {tgStatus.hasCronSecret ? <Badge variant="outline">Cron Secret ✓</Badge> : null}
+                </div>
+              ) : null}
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={tgBusy !== null}
+                onClick={() => void runTelegramAction("register")}
+              >
+                {tgBusy === "register" ? "Підключення..." : "Підключити Webhook"}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={tgBusy !== null}
+                onClick={() => void runTelegramAction("test")}
+                className="gap-1.5"
+              >
+                <Send className="h-3.5 w-3.5" />
+                <span>{tgBusy === "test" ? "Надсилання..." : "Тест у групу"}</span>
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={tgBusy !== null}
+                onClick={() => void runTelegramAction("digest")}
+              >
+                {tgBusy === "digest" ? "Надсилання..." : "Тест дайджесту зараз"}
+              </Button>
+            </div>
+
+            {tgNotice ? (
+              <p
+                className={
+                  tgNotice.type === "ok"
+                    ? "text-xs text-emerald-700 dark:text-emerald-400"
+                    : "text-xs text-destructive"
+                }
+              >
+                {tgNotice.text}
+              </p>
+            ) : null}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* SECTION 3: STUDIO DETAILS & INVOICING */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg font-light">
+              <Building2 className="h-5 w-5 text-primary" />
+              <span>Реквізити студії та інвойси</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="st-business">Назва студії / ФОП *</Label>
+                <Input
+                  id="st-business"
+                  name="businessName"
+                  required
+                  defaultValue={settings.businessName}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="st-owner">Ім’я власника</Label>
+                <Input
+                  id="st-owner"
+                  name="ownerName"
+                  defaultValue={settings.ownerName ?? ""}
+                  placeholder="Dmytro Bartosh"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="st-address">Юридична адреса</Label>
+              <Textarea
+                id="st-address"
+                name="address"
+                rows={2}
+                defaultValue={settings.address ?? ""}
+                placeholder="Musterstraße 12, 50667 Köln"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="st-tax">Steuernummer / ЄДРПОУ</Label>
+                <Input
+                  id="st-tax"
+                  name="taxId"
+                  defaultValue={settings.taxId ?? ""}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="st-email">Email</Label>
+                <Input
+                  id="st-email"
+                  name="email"
+                  type="email"
+                  defaultValue={settings.email ?? ""}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="st-phone">Телефон</Label>
+                <Input
+                  id="st-phone"
+                  name="phone"
+                  defaultValue={settings.phone ?? ""}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="st-iban">IBAN (для SEPA QR в інвойсі)</Label>
+                <Input
+                  id="st-iban"
+                  name="iban"
+                  defaultValue={settings.iban ?? ""}
+                  className="font-mono text-xs"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="st-bic">BIC / SWIFT</Label>
+                <Input
+                  id="st-bic"
+                  name="bic"
+                  defaultValue={settings.bic ?? ""}
+                  className="font-mono text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="st-inv">Наступний № інвойсу</Label>
+                <Input
+                  id="st-inv"
+                  name="nextInvoiceNumber"
+                  type="number"
+                  min={1}
+                  defaultValue={settings.nextInvoiceNumber}
+                />
+              </div>
+              <label className="flex cursor-pointer items-center gap-2 pt-5 text-sm">
+                <input
+                  type="checkbox"
+                  checked={isKleinunternehmer}
+                  onChange={(e) => setIsKleinunternehmer(e.target.checked)}
+                  className="h-4 w-4"
+                />
+                <span>Kleinunternehmer (§ 19 UStG)</span>
+              </label>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* SECTION 4: BRANDING, GOALS, WEBHOOKS & BRIEF LINKS */}
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-lg font-light">
+                <Palette className="h-5 w-5 text-primary" />
+                <span>Брендинг та фінансова ціль</span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="st-brand-color">Акцентний колір бренду</Label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="st-brand-color"
+                      type="color"
+                      value={brandColor}
+                      onChange={(e) => setBrandColor(e.target.value)}
+                      className="h-9 w-12 cursor-pointer border bg-background p-0.5"
+                    />
+                    <Input
+                      value={brandColor}
+                      onChange={(e) => setBrandColor(e.target.value)}
+                      className="h-9 bg-background font-mono text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="st-goal">Фінансова ціль місяця</Label>
+                  <div className="flex gap-1.5">
+                    <Input
+                      id="st-goal"
+                      name="monthlyGoal"
+                      type="number"
+                      step="10"
+                      min="0"
+                      defaultValue={settings.monthlyGoal ?? ""}
+                      placeholder="3000"
+                      className="h-9 bg-background font-mono text-xs"
+                    />
+                    <select
+                      value={monthlyGoalCurrency}
+                      onChange={(e) =>
+                        setMonthlyGoalCurrency(e.target.value as Currency)
+                      }
+                      className="h-9 border border-input bg-background px-2 text-xs"
+                    >
+                      <option value="EUR">EUR</option>
+                      <option value="UAH">UAH</option>
+                      <option value="USD">USD</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="st-logo">
+                  Логотип студії (URL або PNG/JPG до 250 КБ)
+                </Label>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <Input
+                    id="st-logo"
+                    value={logoUrl}
+                    onChange={(e) => setLogoUrl(e.target.value)}
+                    placeholder="https://... (порожньо = логотип BARTOSH v2)"
+                    className="h-9 flex-1 text-xs"
+                  />
+                  <Input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      if (file.size > 260_000) {
+                        setError("Логотип має бути до 250 КБ");
+                        return;
+                      }
+                      const reader = new FileReader();
+                      reader.onload = () => {
+                        if (typeof reader.result === "string") {
+                          setLogoUrl(reader.result);
+                        }
+                      };
+                      reader.readAsDataURL(file);
+                    }}
+                    className="h-9 w-full cursor-pointer text-xs sm:w-48"
+                  />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-lg font-light">
+                <Link2 className="h-5 w-5 text-primary" />
+                <span>Webhook, Бріфи та Cron</span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="st-webhook">
+                  Webhook Secret (<span className="font-mono">POST /api/webhooks/leads</span>)
+                </Label>
+                <Input
+                  id="st-webhook"
+                  name="webhookSecret"
+                  defaultValue={settings.webhookSecret ?? ""}
+                  placeholder="Секретний ключ для заявок з сайту"
+                  className="font-mono text-xs"
+                />
+              </div>
+
+              <div className="space-y-2 border-t pt-3">
+                <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                  <Sparkles className="h-3.5 w-3.5 text-primary" />
+                  <span>Публічні бріфи на зйомку (завжди світла тема):</span>
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <CopyLinkButton path="/s/brief?lang=uk" label="Бріф (UA)" variant="outline" />
+                  <CopyLinkButton path="/s/brief?lang=de" label="Бріф (DE)" variant="outline" />
+                  <CopyLinkButton path="/s/brief?lang=en" label="Бріф (EN)" variant="outline" />
+                </div>
+              </div>
+
+              <div className="space-y-1 border-t pt-3 text-xs text-muted-foreground">
+                <p>
+                  Автоматичний Cron URL:{" "}
+                  <code className="bg-muted px-1.5 py-0.5 font-mono text-foreground">
+                    GET /api/cron/telegram-digest
+                  </code>
+                </p>
+                <p>
+                  Для вечірніх нагадувань о {eveningReminderStart} напередодні підключіть погодинний пінг цього URL із заголовком{" "}
+                  <code className="font-mono">Authorization: Bearer &lt;CRON_SECRET&gt;</code>.
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+
+      <div className="flex justify-end border-t pt-4">
+        <Button type="submit" disabled={isPending} className="gap-2">
+          <Save className="h-4 w-4" />
+          <span>{isPending ? uk.common.saving : "Зберегти всі налаштування"}</span>
+        </Button>
+      </div>
+    </form>
+  );
+}

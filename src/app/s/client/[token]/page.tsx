@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { db } from "@/lib/db";
 import { uk } from "@/lib/i18n/uk";
+import { getStudioTimezone } from "@/lib/studio-timezone";
 import { cn, formatDateTimeUk, formatDateUk } from "@/lib/utils";
 import { ClientProofingGallery } from "@/components/magic/client-proofing-gallery";
 import { ModelReleasePad } from "@/components/magic/model-release-pad";
@@ -33,7 +34,8 @@ export default async function ClientMagicLinkPage({
 }) {
   const { token } = await params;
 
-  const [shoot, settings] = await Promise.all([
+  const [studioTz, shoot, settings] = await Promise.all([
+    getStudioTimezone(),
     db.shoot.findUnique({
       where: { clientToken: token },
       select: {
@@ -83,6 +85,7 @@ export default async function ClientMagicLinkPage({
   if (!shoot) {
     notFound();
   }
+  void studioTz;
 
   const activeIdx = PROGRESS_STEPS.indexOf(shoot.status);
   const brandName = settings?.businessName || "BARTOSH Photography";

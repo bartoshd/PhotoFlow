@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { parseStudioDateInput } from "@/lib/timezone";
+import { isValidIanaTimeZone, parseStudioDateInput } from "@/lib/timezone";
 
 export const currencySchema = z.enum(["EUR", "UAH", "USD"]);
 export const clientTypeSchema = z.enum(["INDIVIDUAL", "COMPANY"]);
@@ -282,10 +282,33 @@ export const studioSettingsSchema = z.object({
     .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Час дайджесту має бути у форматі ГГ:ХХ")
     .default("08:00"),
   digestTimezone: z
-    .enum(["Europe/Berlin", "Europe/Kyiv", "Europe/Warsaw", "Europe/London", "UTC"])
-    .default("Europe/Berlin"),
+    .string()
+    .trim()
+    .default("Europe/Berlin")
+    .refine((v) => isValidIanaTimeZone(v), {
+      message: "Некоректний IANA часовий пояс (напр. Europe/Kyiv або Europe/Berlin)",
+    }),
   shootReminderEnabled: z.boolean().default(true),
   shootReminderHoursBefore: z.coerce.number().int().min(1).max(168).default(24),
+  quietHoursEnabled: z.boolean().default(true),
+  quietHoursStart: z
+    .string()
+    .trim()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Початок тихих годин у форматі ГГ:ХХ")
+    .default("21:30"),
+  quietHoursEnd: z
+    .string()
+    .trim()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Кінець тихих годин у форматі ГГ:ХХ")
+    .default("08:00"),
+  eveningReminderStart: z
+    .string()
+    .trim()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Час вечірнього анонсу у форматі ГГ:ХХ")
+    .default("18:00"),
+  deliveryReminderEnabled: z.boolean().default(true),
+  deliveryReminderDaysBefore: z.coerce.number().int().min(0).max(30).default(2),
+  crewReminderDaysBefore: z.coerce.number().int().min(1).max(30).default(3),
   logoUrl: z
     .string()
     .trim()

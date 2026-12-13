@@ -1,5 +1,45 @@
 export const STUDIO_TIMEZONE = "Europe/Berlin";
 
+export const POPULAR_STUDIO_TIMEZONES: Array<{ value: string; label: string }> = [
+  { value: "Europe/Berlin", label: "Europe/Berlin (Німеччина · CET/CEST)" },
+  { value: "Europe/Kyiv", label: "Europe/Kyiv (Україна · EET/EEST)" },
+  { value: "Europe/Warsaw", label: "Europe/Warsaw (Польща · CET/CEST)" },
+  { value: "Europe/Vienna", label: "Europe/Vienna (Австрія · CET/CEST)" },
+  { value: "Europe/Prague", label: "Europe/Prague (Чехія · CET/CEST)" },
+  { value: "Europe/Zurich", label: "Europe/Zurich (Швейцарія · CET/CEST)" },
+  { value: "Europe/Paris", label: "Europe/Paris (Франція · CET/CEST)" },
+  { value: "Europe/London", label: "Europe/London (Велика Британія · GMT/BST)" },
+  { value: "Europe/Madrid", label: "Europe/Madrid (Іспанія · CET/CEST)" },
+  { value: "America/New_York", label: "America/New_York (Східне узбережжя США)" },
+  { value: "America/Toronto", label: "America/Toronto (Канада · ET)" },
+  { value: "America/Los_Angeles", label: "America/Los_Angeles (Захід США · PT)" },
+  { value: "Asia/Dubai", label: "Asia/Dubai (ОАЕ · GST)" },
+  { value: "UTC", label: "UTC (Всесвітній час)" },
+];
+
+export function isValidIanaTimeZone(timeZone: string): boolean {
+  const trimmed = timeZone.trim();
+  if (!trimmed) return false;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: trimmed }).format(new Date());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+let runtimeStudioTimezone = STUDIO_TIMEZONE;
+
+export function setRuntimeStudioTimezone(timeZone: string | null | undefined): void {
+  if (timeZone && isValidIanaTimeZone(timeZone)) {
+    runtimeStudioTimezone = timeZone.trim();
+  }
+}
+
+export function getRuntimeStudioTimezone(): string {
+  return runtimeStudioTimezone;
+}
+
 export interface ZonedYmd {
   year: number;
   month: number; // 1..12
@@ -9,7 +49,7 @@ export interface ZonedYmd {
 
 export function getTimeZoneOffsetMinutes(
   date: Date,
-  timeZone = STUDIO_TIMEZONE
+  timeZone = getRuntimeStudioTimezone()
 ): number {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
@@ -46,14 +86,13 @@ export function makeZonedDate(
   day: number,
   hour: number,
   minute: number,
-  timeZone = STUDIO_TIMEZONE
+  timeZone = getRuntimeStudioTimezone()
 ): Date {
   const approxUtc = new Date(
     Date.UTC(year, month1Based - 1, day, hour, minute, 0)
   );
   const firstOffset = getTimeZoneOffsetMinutes(approxUtc, timeZone);
   const candidate = new Date(approxUtc.getTime() - firstOffset * 60000);
-  // Second pass ensures exact conversion across DST transitions
   const secondOffset = getTimeZoneOffsetMinutes(candidate, timeZone);
   if (secondOffset !== firstOffset) {
     return new Date(approxUtc.getTime() - secondOffset * 60000);
@@ -63,7 +102,7 @@ export function makeZonedDate(
 
 export function getZonedYmd(
   date: Date,
-  timeZone = STUDIO_TIMEZONE
+  timeZone = getRuntimeStudioTimezone()
 ): ZonedYmd {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
@@ -110,7 +149,7 @@ export function addDaysToYmd(
 
 export function getZonedClock(
   date = new Date(),
-  timeZone = STUDIO_TIMEZONE
+  timeZone = getRuntimeStudioTimezone()
 ): { ymdString: string; hhmm: string } {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone,
@@ -134,24 +173,18 @@ export function getZonedClock(
   };
 }
 
-/**
- * Parses date/datetime strings from HTML inputs (`YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`)
- * in the studio timezone (Europe/Berlin) rather than the server's UTC timezone.
- */
 export function parseStudioDateInput(
   raw: string | null | undefined,
-  timeZone = STUDIO_TIMEZONE
+  timeZone = getRuntimeStudioTimezone()
 ): Date | null {
   const trimmed = raw?.trim();
   if (!trimmed) return null;
 
-  // Already carries explicit timezone offset or Z
   if (/(Z|[+-]\d{2}:?\d{2})$/i.test(trimmed)) {
     const parsed = new Date(trimmed);
     return Number.isNaN(parsed.getTime()) ? null : parsed;
   }
 
-  // Date + time without timezone: YYYY-MM-DDTHH:mm[:ss] or YYYY-MM-DD HH:mm[:ss]
   const dtMatch = trimmed.match(
     /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?$/
   );
@@ -166,7 +199,6 @@ export function parseStudioDateInput(
     return second > 0 ? new Date(base.getTime() + second * 1000) : base;
   }
 
-  // Date-only input: YYYY-MM-DD -> anchor at noon studio time so UTC shifts never change the calendar day
   const dateOnlyMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (dateOnlyMatch) {
     const year = Number.parseInt(dateOnlyMatch[1], 10);

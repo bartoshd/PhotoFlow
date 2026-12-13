@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { listPublicDriveFolderImages } from "@/lib/google-drive";
 import { deleteR2Objects } from "@/lib/r2";
 import { requireAdminSession } from "@/lib/server-auth";
+import { getStudioTimezone } from "@/lib/studio-timezone";
 import { notifyAlbumStudentConfirmed } from "@/lib/telegram";
 import {
   albumChoiceInputSchema,
@@ -31,6 +32,7 @@ export async function createAlbumProjectAction(
 ): Promise<ActionResult<{ id: string }>> {
   try {
     await requireAdminSession();
+    await getStudioTimezone();
     const parsed = albumProjectInputSchema.safeParse(input);
     if (!parsed.success) {
       return {
@@ -73,6 +75,7 @@ export async function updateAlbumProjectAction(
 ): Promise<ActionResult> {
   try {
     await requireAdminSession();
+    await getStudioTimezone();
     const parsed = albumProjectInputSchema.safeParse(input);
     if (!parsed.success) {
       return {

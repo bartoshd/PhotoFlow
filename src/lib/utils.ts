@@ -1,6 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
-import { STUDIO_TIMEZONE, getZonedClock } from "@/lib/timezone";
+import { getRuntimeStudioTimezone, getZonedClock } from "@/lib/timezone";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -26,13 +26,14 @@ export function formatMoney(
 
 export function formatDateUk(
   date: Date | string | null | undefined,
-  timeZone = STUDIO_TIMEZONE
+  timeZone?: string
 ): string {
   if (!date) return "—";
   const d = typeof date === "string" ? new Date(date) : date;
   if (Number.isNaN(d.getTime())) return "—";
+  const tz = timeZone || getRuntimeStudioTimezone();
   return new Intl.DateTimeFormat("uk-UA", {
-    timeZone,
+    timeZone: tz,
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -41,13 +42,14 @@ export function formatDateUk(
 
 export function formatDateTimeUk(
   date: Date | string | null | undefined,
-  timeZone = STUDIO_TIMEZONE
+  timeZone?: string
 ): string {
   if (!date) return "—";
   const d = typeof date === "string" ? new Date(date) : date;
   if (Number.isNaN(d.getTime())) return "—";
+  const tz = timeZone || getRuntimeStudioTimezone();
   return new Intl.DateTimeFormat("uk-UA", {
-    timeZone,
+    timeZone: tz,
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -58,21 +60,23 @@ export function formatDateTimeUk(
 
 export function toDateInputValue(
   date: Date | string | null | undefined,
-  timeZone = STUDIO_TIMEZONE
+  timeZone?: string
 ): string {
   if (!date) return "";
   const d = typeof date === "string" ? new Date(date) : date;
   if (Number.isNaN(d.getTime())) return "";
-  return getZonedClock(d, timeZone).ymdString;
+  const tz = timeZone || getRuntimeStudioTimezone();
+  return getZonedClock(d, tz).ymdString;
 }
 
 export function toDateTimeLocalValue(
   date: Date | string | null | undefined,
-  timeZone = STUDIO_TIMEZONE
+  timeZone?: string
 ): string {
   if (!date) return "";
   const d = typeof date === "string" ? new Date(date) : date;
   if (Number.isNaN(d.getTime())) return "";
-  const { ymdString, hhmm } = getZonedClock(d, timeZone);
+  const tz = timeZone || getRuntimeStudioTimezone();
+  const { ymdString, hhmm } = getZonedClock(d, tz);
   return `${ymdString}T${hhmm}`;
 }

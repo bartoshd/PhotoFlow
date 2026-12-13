@@ -16,6 +16,7 @@ import {
   Package,
   Plus,
   Search,
+  Settings,
   Sun,
   Users,
   Wallet,
@@ -25,6 +26,7 @@ import { logoutAction } from "@/app/actions/auth";
 import { CommandPalette } from "@/components/layout/command-palette";
 import { Button } from "@/components/ui/button";
 import { uk } from "@/lib/i18n/uk";
+import { setRuntimeStudioTimezone } from "@/lib/timezone";
 import { cn } from "@/lib/utils";
 
 const DESKTOP_NAV_ITEMS = [
@@ -37,6 +39,7 @@ const DESKTOP_NAV_ITEMS = [
   { href: "/finances", label: uk.nav.finances, icon: Wallet },
   { href: "/contractors", label: uk.nav.contractors, icon: Briefcase },
   { href: "/gear", label: uk.nav.gear, icon: Package },
+  { href: "/settings", label: uk.nav.settings, icon: Settings },
 ] as const;
 
 const MOBILE_PRIMARY_ITEMS = [
@@ -52,14 +55,27 @@ const MOBILE_MORE_ITEMS = [
   { href: "/finances", label: uk.nav.finances, icon: Wallet },
   { href: "/contractors", label: uk.nav.contractors, icon: Briefcase },
   { href: "/gear", label: uk.nav.gear, icon: Package },
+  { href: "/settings", label: uk.nav.settings, icon: Settings },
 ] as const;
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({
+  children,
+  studioTimezone,
+}: {
+  children: React.ReactNode;
+  studioTimezone?: string;
+}) {
+  setRuntimeStudioTimezone(studioTimezone);
+
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [isDark, setIsDark] = useState(false);
+
+  useEffect(() => {
+    setRuntimeStudioTimezone(studioTimezone);
+  }, [studioTimezone]);
 
   useEffect(() => {
     setIsDark(document.documentElement.classList.contains("dark"));

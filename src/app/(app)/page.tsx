@@ -13,7 +13,8 @@ import {
 } from "lucide-react";
 import { db } from "@/lib/db";
 import { uk } from "@/lib/i18n/uk";
-import { addDaysToYmd, getZonedYmd, makeZonedDate } from "@/lib/timezone";
+import { getStudioTimezone } from "@/lib/studio-timezone";
+import { getZonedYmd, makeZonedDate } from "@/lib/timezone";
 import { cn, formatDateTimeUk, formatDateUk, formatMoney } from "@/lib/utils";
 import { ShootStatusBadge, LeadStatusBadge } from "@/components/shared/status-badge";
 import { ExportCsvButton } from "@/components/shared/export-csv-button";
@@ -25,17 +26,17 @@ export const dynamic = "force-dynamic";
 const CURRENCIES: Currency[] = ["EUR", "UAH", "USD"];
 
 export default async function DashboardPage() {
+  const studioTz = await getStudioTimezone();
   const now = new Date();
-  const todayYmd = getZonedYmd(now);
-  const todayStart = makeZonedDate(todayYmd.year, todayYmd.month, todayYmd.day, 0, 0);
-  const monthStart = makeZonedDate(todayYmd.year, todayYmd.month, 1, 0, 0);
+  const todayYmd = getZonedYmd(now, studioTz);
+  const todayStart = makeZonedDate(todayYmd.year, todayYmd.month, todayYmd.day, 0, 0, studioTz);
+  const monthStart = makeZonedDate(todayYmd.year, todayYmd.month, 1, 0, 0, studioTz);
   const nextMonthYmd =
     todayYmd.month === 12
       ? { year: todayYmd.year + 1, month: 1, day: 1 }
       : { year: todayYmd.year, month: todayYmd.month + 1, day: 1 };
-  const nextMonthStart = makeZonedDate(nextMonthYmd.year, nextMonthYmd.month, 1, 0, 0);
+  const nextMonthStart = makeZonedDate(nextMonthYmd.year, nextMonthYmd.month, 1, 0, 0, studioTz);
   const monthEnd = new Date(nextMonthStart.getTime() - 1);
-  void addDaysToYmd;
 
   const [
     monthShoots,

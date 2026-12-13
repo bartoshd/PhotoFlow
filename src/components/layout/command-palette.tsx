@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   Package,
   Search,
+  Settings,
   User,
   Users,
   Wallet,
@@ -52,6 +53,7 @@ const NAV_SHORTCUTS = [
   { href: "/finances", label: "Фінанси та інтеграції", icon: Wallet },
   { href: "/contractors", label: "Команда підрядників", icon: Briefcase },
   { href: "/gear", label: "Список техніки", icon: Package },
+  { href: "/settings", label: "Налаштування студії та нагадувань", icon: Settings },
 ];
 
 export function CommandPalette({

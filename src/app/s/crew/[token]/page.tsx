@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { db } from "@/lib/db";
 import { uk } from "@/lib/i18n/uk";
+import { getStudioTimezone } from "@/lib/studio-timezone";
 import { formatDateTimeUk, formatMoney } from "@/lib/utils";
 import { ConfirmAttendanceButton } from "@/components/magic/confirm-attendance-button";
 import { ShootStatusBadge } from "@/components/shared/status-badge";
@@ -27,7 +28,8 @@ export default async function CrewMagicLinkPage({
 }) {
   const { token } = await params;
 
-  const [assignment, settings] = await Promise.all([
+  const [studioTz, assignment, settings] = await Promise.all([
+    getStudioTimezone(),
     db.shootContractor.findUnique({
       where: { accessToken: token },
       include: {
@@ -76,6 +78,7 @@ export default async function CrewMagicLinkPage({
   if (!assignment) {
     notFound();
   }
+  void studioTz;
 
   const otherCrew = assignment.shoot.crew.filter(
     (m) => m.id !== assignment.id

@@ -5,6 +5,7 @@ import type { LeadStatus } from "@prisma/client";
 import { uk } from "@/lib/i18n/uk";
 import { db } from "@/lib/db";
 import { requireAdminSession } from "@/lib/server-auth";
+import { getStudioTimezone, reparseFormDate } from "@/lib/studio-timezone";
 import {
   convertLeadToShootSchema,
   leadInputSchema,
@@ -12,7 +13,7 @@ import {
   type ActionResult,
 } from "@/lib/validations";
 
-function extractLeadData(formData: FormData) {
+function extractLeadData(formData: FormData, timeZone: string) {
   return {
     title: formData.get("title")?.toString() ?? "",
     clientId: formData.get("clientId")?.toString(),
@@ -21,8 +22,8 @@ function extractLeadData(formData: FormData) {
     source: formData.get("source")?.toString(),
     estimatedPrice: formData.get("estimatedPrice")?.toString(),
     currency: formData.get("currency")?.toString() || "EUR",
-    desiredDate: formData.get("desiredDate")?.toString(),
-    nextActionAt: formData.get("nextActionAt")?.toString(),
+    desiredDate: reparseFormDate(formData.get("desiredDate"), timeZone),
+    nextActionAt: reparseFormDate(formData.get("nextActionAt"), timeZone),
     nextActionNote: formData.get("nextActionNote")?.toString(),
     notes: formData.get("notes")?.toString(),
   };
@@ -32,8 +33,9 @@ export async function createLeadAction(
   formData: FormData
 ): Promise<ActionResult<{ id: string }>> {
   await requireAdminSession();
+  const tz = await getStudioTimezone();
 
-  const parsed = leadInputSchema.safeParse(extractLeadData(formData));
+  const parsed = leadInputSchema.safeParse(extractLeadData(formData, tz));
   if (!parsed.success) {
     return {
       ok: false,
@@ -85,8 +87,9 @@ export async function updateLeadAction(
   formData: FormData
 ): Promise<ActionResult> {
   await requireAdminSession();
+  const tz = await getStudioTimezone();
 
-  const parsed = leadInputSchema.safeParse(extractLeadData(formData));
+  const parsed = leadInputSchema.safeParse(extractLeadData(formData, tz));
   if (!parsed.success) {
     return {
       ok: false,
@@ -195,6 +198,7 @@ export async function convertLeadToShootAction(
   formData: FormData
 ): Promise<ActionResult<{ shootId: string }>> {
   await requireAdminSession();
+  const tz = await getStudioTimezone();
 
   const parsed = convertLeadToShootSchema.safeParse({
     leadId: formData.get("leadId")?.toString() ?? "",
@@ -202,9 +206,9 @@ export async function convertLeadToShootAction(
     clientId: formData.get("clientId")?.toString(),
     newClientName: formData.get("newClientName")?.toString(),
     shootType: formData.get("shootType")?.toString(),
-    startTime: formData.get("startTime")?.toString() ?? "",
-    endTime: formData.get("endTime")?.toString(),
-    deliveryDeadline: formData.get("deliveryDeadline")?.toString(),
+    startTime: reparseFormDate(formData.get("startTime"), tz) ?? "",
+    endTime: reparseFormDate(formData.get("endTime"), tz),
+    deliveryDeadline: reparseFormDate(formData.get("deliveryDeadline"), tz),
     locationName: formData.get("locationName")?.toString(),
     price: formData.get("price")?.toString() ?? "0",
     deposit: formData.get("deposit")?.toString() ?? "0",

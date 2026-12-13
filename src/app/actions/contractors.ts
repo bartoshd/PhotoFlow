@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireAdminSession } from "@/lib/server-auth";
+import { getStudioTimezone, reparseFormDate } from "@/lib/studio-timezone";
 import { resolveClientAvatarUrl } from "@/lib/social-avatar";
 import { notifyCrewConfirmed } from "@/lib/telegram";
 import {
@@ -160,12 +161,13 @@ export async function assignCrewToShootAction(
   formData: FormData
 ): Promise<ActionResult<{ id: string }>> {
   await requireAdminSession();
+  const tz = await getStudioTimezone();
 
   const parsed = shootContractorInputSchema.safeParse({
     shootId: formData.get("shootId")?.toString() ?? "",
     contractorId: formData.get("contractorId")?.toString() ?? "",
     role: formData.get("role")?.toString() ?? "",
-    callTime: formData.get("callTime")?.toString(),
+    callTime: reparseFormDate(formData.get("callTime"), tz),
     fee: formData.get("fee")?.toString() ?? "0",
     currency: formData.get("currency")?.toString() || "EUR",
     isPaid:

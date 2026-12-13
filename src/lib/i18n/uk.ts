@@ -12,6 +12,7 @@ export const uk = {
     finances: "Фінанси",
     contractors: "Команда",
     gear: "Техніка",
+    settings: "Налаштування",
     more: "Більше",
     logout: "Вийти",
   },

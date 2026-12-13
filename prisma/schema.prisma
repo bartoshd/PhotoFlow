@@ -283,6 +283,13 @@ model StudioSettings {
   lastDigestDate           String?
   shootReminderEnabled     Boolean  @default(true)
   shootReminderHoursBefore Int      @default(24)
+  quietHoursEnabled        Boolean  @default(true)
+  quietHoursStart          String   @default("21:30")
+  quietHoursEnd            String   @default("08:00")
+  eveningReminderStart     String   @default("18:00")
+  deliveryReminderEnabled  Boolean  @default(true)
+  deliveryReminderDaysBefore Int    @default(2)
+  crewReminderDaysBefore   Int      @default(3)
   googleSheetsEnabled      Boolean  @default(false)
   googleSheetsWebAppUrl    String?
   googleSheetsSyncSecret   String?

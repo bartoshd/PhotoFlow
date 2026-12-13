@@ -4,6 +4,7 @@ import { parseScatteredCrmText } from "@/lib/crm-text-parser";
 import { db } from "@/lib/db";
 import { pushClientToGoogleSheets } from "@/lib/google-sheets";
 import { resolveClientAvatarUrl } from "@/lib/social-avatar";
+import { getStudioDayBounds, getStudioTimezone } from "@/lib/studio-timezone";
 import { formatDateTimeUk, formatDateUk, formatMoney } from "@/lib/utils";
 import {
   answerTelegramCallbackQuery,
@@ -30,47 +31,6 @@ import {
 } from "@/lib/telegram";
 
 export const runtime = "nodejs";
-
-function getBerlinDayBounds(now = new Date()): { start: Date; end: Date } {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "Europe/Berlin",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(now);
-
-  const map: Record<string, number> = {};
-  for (const p of parts) {
-    if (p.type !== "literal") map[p.type] = Number.parseInt(p.value, 10);
-  }
-
-  const approxStart = new Date(Date.UTC(map.year, map.month - 1, map.day, 0, 0, 0));
-  const localParts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "Europe/Berlin",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).formatToParts(approxStart);
-  const lp: Record<string, number> = {};
-  for (const p of localParts) {
-    if (p.type !== "literal") lp[p.type] = Number.parseInt(p.value, 10);
-  }
-  const asUtc = Date.UTC(
-    lp.year,
-    lp.month - 1,
-    lp.day,
-    lp.hour === 24 ? 0 : lp.hour,
-    lp.minute,
-    0
-  );
-  const offsetMs = asUtc - approxStart.getTime();
-  const start = new Date(approxStart.getTime() - offsetMs);
-  const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
-  return { start, end };
-}
 
 function isUserAllowedInChat(message: TelegramMessage): boolean {
   const config = getTelegramConfig();
@@ -185,7 +145,8 @@ async function handleCallbackQuery(update: TelegramUpdate): Promise<void> {
   }
 
   if (cb.data === "dg:deadlines") {
-    const { start } = getBerlinDayBounds();
+    const tz = await getStudioTimezone();
+    const { start } = getStudioDayBounds(tz);
     const shoots = await db.shoot.findMany({
       where: {
         deliveryDeadline: { not: null },
@@ -666,7 +627,8 @@ export async function POST(request: Request) {
   }
 
   if (cmdInfo?.command === "/today") {
-    const { start, end } = getBerlinDayBounds();
+    const tz = await getStudioTimezone();
+    const { start, end } = getStudioDayBounds(tz);
     const shoots = await db.shoot.findMany({
       where: {
         startTime: { gte: start, lt: end },
@@ -678,12 +640,12 @@ export async function POST(request: Request) {
 
     const msg =
       shoots.length === 0
-        ? `🎬 <b>Сьогодні (${escapeTelegramHtml(formatDateUk(new Date()))})</b> зйомок немає.`
+        ? `🎬 <b>Сьогодні (${escapeTelegramHtml(formatDateUk(new Date(), tz))})</b> зйомок немає.`
         : [
             `🎬 <b>Зйомки сьогодні (${shoots.length}):</b>`,
             ...shoots.map(
               (s) =>
-                `• <a href="${config.appUrl}/shoots/${s.id}">${escapeTelegramHtml(s.title)}</a> — ${escapeTelegramHtml(formatDateTimeUk(s.startTime))} (${escapeTelegramHtml(s.client.name)})`
+                `• <a href="${config.appUrl}/shoots/${s.id}">${escapeTelegramHtml(s.title)}</a> — ${escapeTelegramHtml(formatDateTimeUk(s.startTime, tz))} (${escapeTelegramHtml(s.client.name)})`
             ),
           ].join("\n");
 
@@ -696,7 +658,8 @@ export async function POST(request: Request) {
   }
 
   if (cmdInfo?.command === "/deadlines") {
-    const { start } = getBerlinDayBounds();
+    const tz = await getStudioTimezone();
+    const { start } = getStudioDayBounds(tz);
     const shoots = await db.shoot.findMany({
       where: {
         deliveryDeadline: { not: null },
@@ -715,7 +678,7 @@ export async function POST(request: Request) {
             ...shoots.map((s) => {
               const overdue = s.deliveryDeadline && s.deliveryDeadline < start;
               const badge = overdue ? "🔴" : "🟡";
-              return `${badge} <a href="${config.appUrl}/shoots/${s.id}">${escapeTelegramHtml(s.title)}</a> (${escapeTelegramHtml(s.client.name)}) — до ${escapeTelegramHtml(formatDateUk(s.deliveryDeadline))}`;
+              return `${badge} <a href="${config.appUrl}/shoots/${s.id}">${escapeTelegramHtml(s.title)}</a> (${escapeTelegramHtml(s.client.name)}) — до ${escapeTelegramHtml(formatDateUk(s.deliveryDeadline, tz))}`;
             }),
           ].join("\n");
 

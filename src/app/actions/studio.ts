@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireAdminSession } from "@/lib/server-auth";
+import { setRuntimeStudioTimezone } from "@/lib/timezone";
 import { studioSettingsSchema, type ActionResult } from "@/lib/validations";
 
 export async function updateStudioSettingsAction(
@@ -34,6 +35,20 @@ export async function updateStudioSettingsAction(
       formData.get("shootReminderEnabled") === "true",
     shootReminderHoursBefore:
       formData.get("shootReminderHoursBefore")?.toString() ?? "24",
+    quietHoursEnabled:
+      formData.get("quietHoursEnabled") === "on" ||
+      formData.get("quietHoursEnabled") === "true",
+    quietHoursStart: formData.get("quietHoursStart")?.toString() || "21:30",
+    quietHoursEnd: formData.get("quietHoursEnd")?.toString() || "08:00",
+    eveningReminderStart:
+      formData.get("eveningReminderStart")?.toString() || "18:00",
+    deliveryReminderEnabled:
+      formData.get("deliveryReminderEnabled") === "on" ||
+      formData.get("deliveryReminderEnabled") === "true",
+    deliveryReminderDaysBefore:
+      formData.get("deliveryReminderDaysBefore")?.toString() ?? "2",
+    crewReminderDaysBefore:
+      formData.get("crewReminderDaysBefore")?.toString() ?? "3",
     logoUrl: formData.get("logoUrl")?.toString(),
     brandColor: formData.get("brandColor")?.toString() || "#18181b",
     monthlyGoal: formData.get("monthlyGoal")?.toString(),
@@ -66,9 +81,15 @@ export async function updateStudioSettingsAction(
     },
   });
 
+  setRuntimeStudioTimezone(parsed.data.digestTimezone);
+
+  revalidatePath("/settings");
   revalidatePath("/finances");
   revalidatePath("/shoots");
+  revalidatePath("/leads");
+  revalidatePath("/clients");
   revalidatePath("/offers");
+  revalidatePath("/albums");
   revalidatePath("/");
   return { ok: true };
 }

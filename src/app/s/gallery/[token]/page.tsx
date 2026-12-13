@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { db } from "@/lib/db";
+import { getStudioTimezone } from "@/lib/studio-timezone";
 import { formatDateUk } from "@/lib/utils";
 import { ClientProofingGallery } from "@/components/magic/client-proofing-gallery";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,8 @@ export default async function ClientShowcaseGalleryPage({
 }) {
   const { token } = await params;
 
-  const [shoot, settings] = await Promise.all([
+  const [studioTz, shoot, settings] = await Promise.all([
+    getStudioTimezone(),
     db.shoot.findUnique({
       where: { clientToken: token },
       select: {
@@ -50,6 +52,7 @@ export default async function ClientShowcaseGalleryPage({
   if (!shoot) {
     notFound();
   }
+  void studioTz;
 
   return (
     <main className="min-h-screen bg-background px-4 py-8 text-foreground">
