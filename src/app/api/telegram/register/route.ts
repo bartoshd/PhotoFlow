@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { isAuthenticatedAdmin } from "@/lib/server-auth";
+import { db } from "@/lib/db";
+import { getAdminSession } from "@/lib/server-auth";
 import {
   getTelegramConfig,
   registerTelegramWebhookAndCommands,
@@ -9,18 +10,35 @@ import {
 
 export const runtime = "nodejs";
 
+async function resolveStudioTarget(studioId: string) {
+  const config = getTelegramConfig();
+  const settings = await db.studioSettings.findUnique({
+    where: { studioId },
+    select: { telegramChatId: true, telegramThreadId: true },
+  });
+  const chatId =
+    settings?.telegramChatId?.trim() ||
+    (studioId === "default" ? config.chatId : "");
+  const threadId = settings?.telegramChatId?.trim()
+    ? settings.telegramThreadId ?? undefined
+    : studioId === "default"
+      ? config.threadId
+      : undefined;
+  return { config, chatId, threadId };
+}
+
 export async function GET() {
-  const isAdmin = await isAuthenticatedAdmin();
-  if (!isAdmin) {
+  const session = await getAdminSession();
+  if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const config = getTelegramConfig();
+  const { config, chatId, threadId } = await resolveStudioTarget(session.studioId);
   return NextResponse.json({
     ok: true,
     hasBotToken: Boolean(config.botToken),
-    hasChatId: Boolean(config.chatId),
-    hasThreadId: Boolean(config.threadId),
+    hasChatId: Boolean(chatId),
+    hasThreadId: Boolean(threadId),
     hasCronSecret: Boolean(config.cronSecret),
     botUsername: config.botUsername || null,
     webhookUrl: `${config.appUrl}/api/telegram/webhook`,
@@ -28,8 +46,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const isAdmin = await isAuthenticatedAdmin();
-  if (!isAdmin) {
+  const session = await getAdminSession();
+  if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -41,17 +59,21 @@ export async function POST(request: Request) {
   }
 
   const action = body.action || "register";
-  const config = getTelegramConfig();
+  const { config, chatId, threadId } = await resolveStudioTarget(session.studioId);
 
   if (action === "test") {
-    if (!config.configured) {
+    if (!config.botToken || !chatId) {
       return NextResponse.json(
-        { ok: false, error: "Додайте TELEGRAM_BOT_TOKEN та TELEGRAM_CHAT_ID у Vercel Env Vars." },
+        {
+          ok: false,
+          error: "Вкажіть Telegram Chat ID у налаштуваннях вище та збережіть перед тестом.",
+        },
         { status: 400 }
       );
     }
     const sent = await sendTelegramMessage(
-      `✅ <b>PhotoFlow підключено до цієї групи!</b>\nБот ігноруватиме сторонні повідомлення для контент-бота та реагуватиме лише на свої команди (/today, /deadlines, /leads, /shoot).`
+      `✅ <b>PhotoFlow (${session.studioName}) підключено до цієї групи!</b>\nБот ігноруватиме сторонні повідомлення та реагуватиме лише на свої команди (/today, /deadlines, /leads, /shoot).`,
+      { chatId, threadId }
     );
     if (!sent.ok) {
       return NextResponse.json(
@@ -63,13 +85,19 @@ export async function POST(request: Request) {
   }
 
   if (action === "digest") {
-    if (!config.configured) {
+    if (!config.botToken || !chatId) {
       return NextResponse.json(
-        { ok: false, error: "Додайте TELEGRAM_BOT_TOKEN та TELEGRAM_CHAT_ID у Vercel Env Vars." },
+        {
+          ok: false,
+          error: "Вкажіть Telegram Chat ID у налаштуваннях вище та збережіть перед тестом.",
+        },
         { status: 400 }
       );
     }
-    const tick = await runTelegramSchedulerTick({ forceDigest: true });
+    const tick = await runTelegramSchedulerTick({
+      forceDigest: true,
+      studioId: session.studioId,
+    });
     if (!tick.ok) {
       return NextResponse.json(
         { ok: false, error: tick.error || "Не вдалося надіслати дайджест" },

@@ -12,13 +12,14 @@ export default async function PublicDirectStudentAlbumPage({
 }) {
   const { studentToken } = await params;
 
-  const [studentRecord, portal, settings] = await Promise.all([
+  const [studentRecord, portal] = await Promise.all([
     db.albumStudent.findUnique({
       where: { accessToken: studentToken },
       select: {
         project: {
           select: {
             id: true,
+            studioId: true,
             classToken: true,
             title: true,
             schoolName: true,
@@ -32,10 +33,6 @@ export default async function PublicDirectStudentAlbumPage({
       },
     }),
     loadStudentPortalData(studentToken),
-    db.studioSettings.findUnique({
-      where: { id: "default" },
-      select: { businessName: true, logoUrl: true, brandColor: true },
-    }),
   ]);
 
   if (!studentRecord || !portal) {
@@ -43,6 +40,10 @@ export default async function PublicDirectStudentAlbumPage({
   }
 
   const p = studentRecord.project;
+  const settings = await db.studioSettings.findUnique({
+    where: { studioId: p.studioId },
+    select: { businessName: true, logoUrl: true, brandColor: true },
+  });
   return (
     <ParentAlbumPortal
       studio={{

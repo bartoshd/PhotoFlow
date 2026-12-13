@@ -121,7 +121,7 @@ function findMatchingClientId(
 export async function previewClientImportAction(
   formData: FormData
 ): Promise<ActionResult<ClientImportPreview>> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) {
@@ -140,6 +140,7 @@ export async function previewClientImportAction(
   }
 
   const existing = await db.client.findMany({
+    where: { studioId: session.studioId },
     select: {
       id: true,
       name: true,
@@ -225,7 +226,7 @@ export async function previewMappedTableImportAction(input: {
   matrixJson: string;
   mappingJson: string;
 }): Promise<ActionResult<{ rows: SmartImportPreviewRow[]; errors: ImportRowError[] }>> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
   let matrix: string[][];
   let mapping: Record<number, ImportFieldKey | "ignore">;
@@ -242,6 +243,7 @@ export async function previewMappedTableImportAction(input: {
   }
 
   const existing = await db.client.findMany({
+    where: { studioId: session.studioId },
     select: { id: true, name: true, companyName: true, email: true, phone: true },
   });
 
@@ -274,7 +276,7 @@ export async function previewMappedTableImportAction(input: {
 export async function previewVCardImportAction(
   formData: FormData
 ): Promise<ActionResult<{ rows: SmartImportPreviewRow[] }>> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) {
@@ -291,6 +293,7 @@ export async function previewVCardImportAction(
   }
 
   const existing = await db.client.findMany({
+    where: { studioId: session.studioId },
     select: { id: true, name: true, companyName: true, email: true, phone: true },
   });
 
@@ -331,7 +334,7 @@ export async function previewVCardImportAction(
 export async function previewScatteredTextImportAction(
   rawText: string
 ): Promise<ActionResult<{ rows: SmartImportPreviewRow[] }>> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
   if (!rawText.trim()) {
     return { ok: false, error: "Вставте текст із переписки чи нотаток" };
@@ -343,6 +346,7 @@ export async function previewScatteredTextImportAction(
   }
 
   const existing = await db.client.findMany({
+    where: { studioId: session.studioId },
     select: { id: true, name: true, companyName: true, email: true, phone: true },
   });
 
@@ -395,7 +399,7 @@ export async function commitSmartClientImportAction(input: {
   duplicateMode: "skip" | "update";
   createShoots: boolean;
 }): Promise<ActionResult<ClientImportSummary>> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
   let rawRows: unknown;
   try {
@@ -421,6 +425,7 @@ export async function commitSmartClientImportAction(input: {
 
   const summary = await db.$transaction(async (tx) => {
     const existing = await tx.client.findMany({
+      where: { studioId: session.studioId },
       select: {
         id: true,
         name: true,
@@ -457,6 +462,7 @@ export async function commitSmartClientImportAction(input: {
       } else {
         const inserted = await tx.client.create({
           data: {
+            studioId: session.studioId,
             ...clientFields,
             syncUpdatedAt: now,
             activities: {
@@ -491,6 +497,7 @@ export async function commitSmartClientImportAction(input: {
 
         await tx.shoot.create({
           data: {
+            studioId: session.studioId,
             title: shootTitle || `Зйомка — ${clientFields.name}`,
             clientId: targetClientId,
             status: isPast ? "DELIVERED" : "PLANNED",
@@ -515,7 +522,7 @@ export async function commitSmartClientImportAction(input: {
       await pushClientToGoogleSheets(id);
     }
   } else if (touchedIds.length > 5) {
-    await pushAllClientsToGoogleSheets();
+    await pushAllClientsToGoogleSheets(session.studioId);
   }
 
   revalidatePath("/clients");
@@ -534,7 +541,7 @@ export async function commitClientImportAction(
   rowsJson: string,
   duplicateMode: "skip" | "update"
 ): Promise<ActionResult<ClientImportSummary>> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
   let rawRows: unknown;
   try {
@@ -557,6 +564,7 @@ export async function commitClientImportAction(
 
   const summary = await db.$transaction(async (tx) => {
     const existing = await tx.client.findMany({
+      where: { studioId: session.studioId },
       select: {
         id: true,
         name: true,
@@ -584,7 +592,7 @@ export async function commitClientImportAction(
         updated++;
       } else {
         const inserted = await tx.client.create({
-          data: row,
+          data: { studioId: session.studioId, ...row },
           select: {
             id: true,
             name: true,

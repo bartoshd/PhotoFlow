@@ -31,8 +31,8 @@ export async function createAlbumProjectAction(
   input: unknown
 ): Promise<ActionResult<{ id: string }>> {
   try {
-    await requireAdminSession();
-    await getStudioTimezone();
+    const session = await requireAdminSession();
+    await getStudioTimezone(session.studioId);
     const parsed = albumProjectInputSchema.safeParse(input);
     if (!parsed.success) {
       return {
@@ -43,6 +43,7 @@ export async function createAlbumProjectAction(
 
     const project = await db.albumProject.create({
       data: {
+        studioId: session.studioId,
         title: parsed.data.title,
         schoolName: parsed.data.schoolName ?? null,
         className: parsed.data.className ?? null,
@@ -74,8 +75,8 @@ export async function updateAlbumProjectAction(
   input: unknown
 ): Promise<ActionResult> {
   try {
-    await requireAdminSession();
-    await getStudioTimezone();
+    const session = await requireAdminSession();
+    await getStudioTimezone(session.studioId);
     const parsed = albumProjectInputSchema.safeParse(input);
     if (!parsed.success) {
       return {
@@ -83,6 +84,12 @@ export async function updateAlbumProjectAction(
         error: parsed.error.issues[0]?.message || "Некоректні дані проєкту",
       };
     }
+
+    const owned = await db.albumProject.findFirst({
+      where: { id: projectId, studioId: session.studioId },
+      select: { id: true },
+    });
+    if (!owned) return { ok: false, error: "Проєкт не знайдено" };
 
     const updated = await db.albumProject.update({
       where: { id: projectId },
@@ -119,7 +126,13 @@ export async function deleteAlbumProjectAction(
   projectId: string
 ): Promise<ActionResult> {
   try {
-    await requireAdminSession();
+    const session = await requireAdminSession();
+    const owned = await db.albumProject.findFirst({
+      where: { id: projectId, studioId: session.studioId },
+      select: { id: true },
+    });
+    if (!owned) return { ok: false, error: "Проєкт не знайдено" };
+
     const photos = await db.albumPhoto.findMany({
       where: { projectId, storageKey: { not: null } },
       select: { storageKey: true },
@@ -151,7 +164,7 @@ export async function addAlbumStudentAction(
   input: unknown
 ): Promise<ActionResult<{ id: string }>> {
   try {
-    await requireAdminSession();
+    const session = await requireAdminSession();
     const parsed = albumStudentInputSchema.safeParse(input);
     if (!parsed.success) {
       return {
@@ -159,6 +172,12 @@ export async function addAlbumStudentAction(
         error: parsed.error.issues[0]?.message || "Некоректні дані учня",
       };
     }
+
+    const owned = await db.albumProject.findFirst({
+      where: { id: parsed.data.projectId, studioId: session.studioId },
+      select: { id: true },
+    });
+    if (!owned) return { ok: false, error: "Проєкт не знайдено" };
 
     const existing = await db.albumStudent.findMany({
       where: { projectId: parsed.data.projectId },
@@ -196,7 +215,12 @@ export async function bulkAddAlbumStudentsAction(
   rawNames: string
 ): Promise<ActionResult<{ addedCount: number }>> {
   try {
-    await requireAdminSession();
+    const session = await requireAdminSession();
+    const owned = await db.albumProject.findFirst({
+      where: { id: projectId, studioId: session.studioId },
+      select: { id: true },
+    });
+    if (!owned) return { ok: false, error: "Проєкт не знайдено" };
     const lines = rawNames
       .split(/\r?\n/)
       .map((l) => l.trim().replace(/^\d+[.)]\s*/, ""))
@@ -244,9 +268,9 @@ export async function deleteAlbumStudentAction(
   studentId: string
 ): Promise<ActionResult> {
   try {
-    await requireAdminSession();
-    const student = await db.albumStudent.findUnique({
-      where: { id: studentId },
+    const session = await requireAdminSession();
+    const student = await db.albumStudent.findFirst({
+      where: { id: studentId, project: { studioId: session.studioId } },
       include: {
         photos: { select: { storageKey: true } },
       },
@@ -282,13 +306,19 @@ export async function updateAlbumStudentMetaAction(
   }
 ): Promise<ActionResult> {
   try {
-    await requireAdminSession();
+    const session = await requireAdminSession();
     const trimmedName = data.name.trim();
     if (!trimmedName) return { ok: false, error: "Ім’я не може бути порожнім" };
     const cleanPin = data.pinCode?.trim();
     if (cleanPin && !/^\d{4}$/.test(cleanPin)) {
       return { ok: false, error: "PIN має складатись із 4 цифр" };
     }
+
+    const ownedStudent = await db.albumStudent.findFirst({
+      where: { id: studentId, project: { studioId: session.studioId } },
+      select: { id: true },
+    });
+    if (!ownedStudent) return { ok: false, error: "Учня не знайдено" };
 
     const updated = await db.albumStudent.update({
       where: { id: studentId },
@@ -320,7 +350,7 @@ export async function addAlbumPhotosBatchAction(
   items: unknown[]
 ): Promise<ActionResult<{ addedCount: number }>> {
   try {
-    await requireAdminSession();
+    const session = await requireAdminSession();
     const valid: Array<{
       projectId: string;
       studentId: string | null;
@@ -354,8 +384,14 @@ export async function addAlbumPhotosBatchAction(
 
     if (valid.length === 0) return { ok: false, error: "Немає фото для збереження" };
 
-    await db.albumPhoto.createMany({ data: valid });
     const projectId = valid[0].projectId;
+    const owned = await db.albumProject.findFirst({
+      where: { id: projectId, studioId: session.studioId },
+      select: { id: true },
+    });
+    if (!owned) return { ok: false, error: "Проєкт не знайдено" };
+
+    await db.albumPhoto.createMany({ data: valid });
     revalidatePath(`/albums/${projectId}`);
     return { ok: true, data: { addedCount: valid.length } };
   } catch (err) {
@@ -372,9 +408,9 @@ export async function importDriveToAlbumAction(params: {
   studentId?: string | null;
 }): Promise<ActionResult<{ importedCount: number; skippedCount: number }>> {
   try {
-    await requireAdminSession();
-    const project = await db.albumProject.findUnique({
-      where: { id: params.projectId },
+    const session = await requireAdminSession();
+    const project = await db.albumProject.findFirst({
+      where: { id: params.projectId, studioId: session.studioId },
       select: { id: true },
     });
     if (!project) return { ok: false, error: "Проєкт не знайдено" };
@@ -440,9 +476,9 @@ export async function deleteAlbumPhotoAction(
   photoId: string
 ): Promise<ActionResult> {
   try {
-    await requireAdminSession();
-    const photo = await db.albumPhoto.findUnique({
-      where: { id: photoId },
+    const session = await requireAdminSession();
+    const photo = await db.albumPhoto.findFirst({
+      where: { id: photoId, project: { studioId: session.studioId } },
       select: { projectId: true, storageKey: true },
     });
     if (!photo) return { ok: false, error: "Фото не знайдено" };
@@ -710,7 +746,7 @@ export async function confirmAlbumSelectionAction(
     const student = await db.albumStudent.findUnique({
       where: { accessToken: parsed.data.studentToken },
       include: {
-        project: { select: { id: true, title: true, classToken: true } },
+        project: { select: { id: true, studioId: true, title: true, classToken: true } },
         choices: {
           include: {
             photo: { select: { id: true, filename: true, kind: true } },
@@ -742,6 +778,7 @@ export async function confirmAlbumSelectionAction(
     );
 
     await notifyAlbumStudentConfirmed({
+      studioId: student.project.studioId,
       projectId: student.project.id,
       projectTitle: student.project.title,
       studentName: student.name,

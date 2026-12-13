@@ -1,12 +1,15 @@
 import { db } from "@/lib/db";
+import { requireAdminSession } from "@/lib/server-auth";
 import { LeadsKanban } from "@/components/leads/leads-kanban";
 import type { LeadItem, SimpleClientOption } from "@/components/leads/lead-form-dialog";
 
 export const dynamic = "force-dynamic";
 
 export default async function LeadsPage() {
+  const session = await requireAdminSession();
   const [leads, clients] = await Promise.all([
     db.lead.findMany({
+      where: { studioId: session.studioId },
       include: {
         client: {
           select: {
@@ -42,6 +45,7 @@ export default async function LeadsPage() {
       orderBy: { updatedAt: "desc" },
     }),
     db.client.findMany({
+      where: { studioId: session.studioId },
       select: { id: true, name: true, companyName: true },
       orderBy: { name: "asc" },
     }),

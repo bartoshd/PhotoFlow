@@ -45,6 +45,24 @@ export async function POST(request: NextRequest) {
   }
 
   const d = parsed.data;
+  const targetStudio = d.studioSlug?.trim()
+    ? await db.studio.findUnique({
+        where: { slug: d.studioSlug.trim().toLowerCase() },
+        select: { id: true, status: true },
+      })
+    : await db.studio.findUnique({
+        where: { id: "default" },
+        select: { id: true, status: true },
+      });
+
+  if (!targetStudio || targetStudio.status === "SUSPENDED") {
+    return NextResponse.json(
+      { error: "Studio not found or inactive" },
+      { status: 404 }
+    );
+  }
+  const studioId = targetStudio.id;
+
   const normalizedIg = d.instagram
     ? d.instagram.replace(/^@/, "").trim()
     : null;
@@ -83,6 +101,7 @@ export async function POST(request: NextRequest) {
   const result = await db.$transaction(async (tx) => {
     const existingClient = await tx.client.findFirst({
       where: {
+        studioId,
         OR: [
           ...(d.email ? [{ email: { equals: d.email, mode: "insensitive" as const } }] : []),
           ...(d.phone ? [{ phone: d.phone }] : []),
@@ -119,6 +138,7 @@ export async function POST(request: NextRequest) {
     } else {
       const createdClient = await tx.client.create({
         data: {
+          studioId,
           name: d.clientName,
           type: "INDIVIDUAL",
           email: d.email,
@@ -137,6 +157,7 @@ export async function POST(request: NextRequest) {
 
     const lead = await tx.lead.create({
       data: {
+        studioId,
         title: leadTitle,
         clientId,
         status: "NEW",
@@ -151,6 +172,7 @@ export async function POST(request: NextRequest) {
 
     await tx.shootBrief.create({
       data: {
+        studioId,
         language: d.language,
         clientName: d.clientName,
         email: d.email,
@@ -183,6 +205,7 @@ export async function POST(request: NextRequest) {
 
   await pushClientToGoogleSheets(result.clientId);
   await notifyBriefSubmitted({
+    studioId,
     clientName: d.clientName,
     language: d.language,
     shootType: d.shootType,

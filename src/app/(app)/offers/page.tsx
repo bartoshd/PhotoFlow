@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { requireAdminSession } from "@/lib/server-auth";
 import type { PublicQuoteItem } from "@/components/magic/client-quote-view";
 import {
   OffersWorkspace,
@@ -8,20 +9,28 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function OffersPage() {
+  const session = await requireAdminSession();
+  const studioId = session.studioId;
+
   const [packages, quotes, clients, leads] = await Promise.all([
-    db.servicePackage.findMany({ orderBy: { price: "asc" } }),
+    db.servicePackage.findMany({
+      where: { studioId },
+      orderBy: { price: "asc" },
+    }),
     db.quote.findMany({
+      where: { studioId },
       include: {
         lead: { select: { title: true } },
       },
       orderBy: { createdAt: "desc" },
     }),
     db.client.findMany({
+      where: { studioId },
       select: { id: true, name: true, companyName: true },
       orderBy: { name: "asc" },
     }),
     db.lead.findMany({
-      where: { status: { notIn: ["COMPLETED", "LOST"] } },
+      where: { studioId, status: { notIn: ["COMPLETED", "LOST"] } },
       include: { client: { select: { name: true } } },
       orderBy: { createdAt: "desc" },
     }),

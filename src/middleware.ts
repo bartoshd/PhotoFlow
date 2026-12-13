@@ -29,7 +29,7 @@ export async function middleware(request: NextRequest) {
   const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
   const isAuth = await verifySessionToken(token);
 
-  if (pathname === "/login") {
+  if (pathname === "/login" || pathname === "/register") {
     if (isAuth) {
       return NextResponse.redirect(new URL("/", request.url));
     }

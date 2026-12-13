@@ -16,42 +16,44 @@ export default async function ClientShowcaseGalleryPage({
 }) {
   const { token } = await params;
 
-  const [studioTz, shoot, settings] = await Promise.all([
-    getStudioTimezone(),
-    db.shoot.findUnique({
-      where: { clientToken: token },
-      select: {
-        title: true,
-        startTime: true,
-        locationName: true,
-        allowGalleryDownload: true,
-        galleryDriveUrl: true,
-        galleryArchiveUrl: true,
-        gallerySelectionSubmittedAt: true,
-        client: { select: { name: true } },
-        proofingImages: {
-          select: {
-            id: true,
-            filename: true,
-            previewUrl: true,
-            downloadUrl: true,
-            tags: true,
-            isFavorite: true,
-            comment: true,
-          },
-          orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+  const shoot = await db.shoot.findUnique({
+    where: { clientToken: token },
+    select: {
+      studioId: true,
+      title: true,
+      startTime: true,
+      locationName: true,
+      allowGalleryDownload: true,
+      galleryDriveUrl: true,
+      galleryArchiveUrl: true,
+      gallerySelectionSubmittedAt: true,
+      client: { select: { name: true } },
+      proofingImages: {
+        select: {
+          id: true,
+          filename: true,
+          previewUrl: true,
+          downloadUrl: true,
+          tags: true,
+          isFavorite: true,
+          comment: true,
         },
+        orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
       },
-    }),
-    db.studioSettings.findUnique({
-      where: { id: "default" },
-      select: { businessName: true, logoUrl: true },
-    }),
-  ]);
+    },
+  });
 
   if (!shoot) {
     notFound();
   }
+
+  const [studioTz, settings] = await Promise.all([
+    getStudioTimezone(shoot.studioId),
+    db.studioSettings.findUnique({
+      where: { studioId: shoot.studioId },
+      select: { businessName: true, logoUrl: true },
+    }),
+  ]);
   void studioTz;
 
   return (

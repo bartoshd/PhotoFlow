@@ -14,7 +14,7 @@ import {
 export async function createGearPresetAction(
   formData: FormData
 ): Promise<ActionResult<{ id: string }>> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
   const parsed = gearPresetInputSchema.safeParse({
     name: formData.get("name")?.toString() ?? "",
@@ -30,6 +30,7 @@ export async function createGearPresetAction(
 
   const created = await db.gearPreset.create({
     data: {
+      studioId: session.studioId,
       name: parsed.data.name,
       items: parsed.data.itemsText,
     },
@@ -42,8 +43,8 @@ export async function createGearPresetAction(
 }
 
 export async function deleteGearPresetAction(id: string): Promise<ActionResult> {
-  await requireAdminSession();
-  await db.gearPreset.delete({ where: { id } });
+  const session = await requireAdminSession();
+  await db.gearPreset.deleteMany({ where: { id, studioId: session.studioId } });
   revalidatePath("/shoots");
   revalidatePath("/gear");
   return { ok: true };
@@ -52,7 +53,7 @@ export async function deleteGearPresetAction(id: string): Promise<ActionResult> 
 export async function createGearItemAction(
   formData: FormData
 ): Promise<ActionResult<{ id: string }>> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
   const parsed = gearItemInputSchema.safeParse({
     name: formData.get("name")?.toString() ?? "",
@@ -71,7 +72,7 @@ export async function createGearItemAction(
   }
 
   const created = await db.gearItem.create({
-    data: parsed.data,
+    data: { studioId: session.studioId, ...parsed.data },
     select: { id: true },
   });
 
@@ -83,7 +84,7 @@ export async function updateGearItemAction(
   id: string,
   formData: FormData
 ): Promise<ActionResult> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
   const parsed = gearItemInputSchema.safeParse({
     name: formData.get("name")?.toString() ?? "",
@@ -101,8 +102,8 @@ export async function updateGearItemAction(
     };
   }
 
-  await db.gearItem.update({
-    where: { id },
+  await db.gearItem.updateMany({
+    where: { id, studioId: session.studioId },
     data: parsed.data,
   });
 
@@ -113,8 +114,8 @@ export async function updateGearItemAction(
 export async function deleteInventoryGearItemAction(
   id: string
 ): Promise<ActionResult> {
-  await requireAdminSession();
-  await db.gearItem.delete({ where: { id } });
+  const session = await requireAdminSession();
+  await db.gearItem.deleteMany({ where: { id, studioId: session.studioId } });
   revalidatePath("/gear");
   return { ok: true };
 }
@@ -123,13 +124,19 @@ export async function applyGearPresetAction(
   shootId: string,
   presetId: string
 ): Promise<ActionResult> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
-  const preset = await db.gearPreset.findUnique({
-    where: { id: presetId },
-    select: { items: true },
-  });
-  if (!preset || preset.items.length === 0) {
+  const [shoot, preset] = await Promise.all([
+    db.shoot.findFirst({
+      where: { id: shootId, studioId: session.studioId },
+      select: { id: true },
+    }),
+    db.gearPreset.findFirst({
+      where: { id: presetId, studioId: session.studioId },
+      select: { items: true },
+    }),
+  ]);
+  if (!shoot || !preset || preset.items.length === 0) {
     return { ok: false, error: "Пресет не знайдено або він порожній" };
   }
 
@@ -148,7 +155,7 @@ export async function applyGearPresetAction(
 export async function addGearItemAction(
   formData: FormData
 ): Promise<ActionResult<{ id: string }>> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
   const parsed = shootGearItemInputSchema.safeParse({
     shootId: formData.get("shootId")?.toString() ?? "",
@@ -161,6 +168,12 @@ export async function addGearItemAction(
       error: parsed.error.issues[0]?.message ?? "Помилка валідації",
     };
   }
+
+  const ownedShoot = await db.shoot.findFirst({
+    where: { id: parsed.data.shootId, studioId: session.studioId },
+    select: { id: true },
+  });
+  if (!ownedShoot) return { ok: false, error: "Зйомку не знайдено" };
 
   const created = await db.shootGearItem.create({
     data: {
@@ -179,10 +192,10 @@ export async function toggleGearItemAction(
   isChecked: boolean,
   shootId: string
 ): Promise<ActionResult> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
-  await db.shootGearItem.update({
-    where: { id: itemId },
+  await db.shootGearItem.updateMany({
+    where: { id: itemId, shoot: { studioId: session.studioId } },
     data: { isChecked },
   });
 
@@ -194,9 +207,11 @@ export async function deleteGearItemAction(
   itemId: string,
   shootId: string
 ): Promise<ActionResult> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
-  await db.shootGearItem.delete({ where: { id: itemId } });
+  await db.shootGearItem.deleteMany({
+    where: { id: itemId, shoot: { studioId: session.studioId } },
+  });
 
   revalidatePath(`/shoots/${shootId}`);
   return { ok: true };
@@ -205,7 +220,7 @@ export async function deleteGearItemAction(
 export async function addShootReferenceAction(
   formData: FormData
 ): Promise<ActionResult<{ id: string }>> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
   const parsed = shootReferenceInputSchema.safeParse({
     shootId: formData.get("shootId")?.toString() ?? "",
@@ -219,6 +234,12 @@ export async function addShootReferenceAction(
       error: parsed.error.issues[0]?.message ?? "Помилка валідації",
     };
   }
+
+  const ownedShoot = await db.shoot.findFirst({
+    where: { id: parsed.data.shootId, studioId: session.studioId },
+    select: { id: true },
+  });
+  if (!ownedShoot) return { ok: false, error: "Зйомку не знайдено" };
 
   const created = await db.shootReference.create({
     data: {
@@ -238,10 +259,10 @@ export async function toggleShootReferenceShotAction(
   isShot: boolean,
   shootId: string
 ): Promise<ActionResult> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
-  await db.shootReference.update({
-    where: { id: referenceId },
+  await db.shootReference.updateMany({
+    where: { id: referenceId, shoot: { studioId: session.studioId } },
     data: { isShot },
   });
 
@@ -253,9 +274,11 @@ export async function deleteShootReferenceAction(
   referenceId: string,
   shootId: string
 ): Promise<ActionResult> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
-  await db.shootReference.delete({ where: { id: referenceId } });
+  await db.shootReference.deleteMany({
+    where: { id: referenceId, shoot: { studioId: session.studioId } },
+  });
 
   revalidatePath(`/shoots/${shootId}`);
   return { ok: true };

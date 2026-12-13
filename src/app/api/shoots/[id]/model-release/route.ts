@@ -1,25 +1,25 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { generateModelReleasePdf } from "@/lib/pdf";
-import { isAuthenticatedAdmin } from "@/lib/server-auth";
+import { getAdminSession } from "@/lib/server-auth";
 
 export async function GET(
   _request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const isAuth = await isAuthenticatedAdmin();
-  if (!isAuth) {
+  const session = await getAdminSession();
+  if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const { id } = await context.params;
 
   const [shoot, settings] = await Promise.all([
-    db.shoot.findUnique({
-      where: { id },
+    db.shoot.findFirst({
+      where: { id, studioId: session.studioId },
       include: { modelRelease: true },
     }),
-    db.studioSettings.findUnique({ where: { id: "default" } }),
+    db.studioSettings.findUnique({ where: { studioId: session.studioId } }),
   ]);
 
   if (!shoot || !shoot.modelRelease) {

@@ -817,7 +817,66 @@ export function parseQuickAddLeadFromMessageText(text: string): ParsedQuickAddLe
   };
 }
 
+async function resolveStudioTelegramTarget(studioId = "default"): Promise<{
+  chatId: string;
+  threadId?: number;
+} | null> {
+  const config = getTelegramConfig();
+  if (!config.botToken) return null;
+
+  const settings = await db.studioSettings.findUnique({
+    where: { studioId },
+    select: { telegramChatId: true, telegramThreadId: true },
+  });
+
+  if (settings?.telegramChatId?.trim()) {
+    return {
+      chatId: settings.telegramChatId.trim(),
+      threadId: settings.telegramThreadId ?? undefined,
+    };
+  }
+
+  if (studioId === "default" && config.chatId) {
+    return { chatId: config.chatId, threadId: config.threadId };
+  }
+
+  return null;
+}
+
+export async function notifyNewStudioRegistered(params: {
+  studioId: string;
+  studioName: string;
+  slug: string;
+  ownerName: string;
+  email: string;
+  phone?: string | null;
+  telegramHandle?: string | null;
+  note?: string | null;
+}): Promise<void> {
+  try {
+    const { appUrl, configured } = getTelegramConfig();
+    if (!configured) return;
+
+    const lines = [
+      `🆕 <b>Нова заявка на реєстрацію студії!</b>`,
+      `🏢 <b>Студія:</b> ${escapeTelegramHtml(params.studioName)} (<code>${escapeTelegramHtml(params.slug)}</code>)`,
+      `👤 <b>Власник:</b> ${escapeTelegramHtml(params.ownerName)}`,
+      `✉️ <b>Email:</b> ${escapeTelegramHtml(params.email)}`,
+      params.phone ? `📞 <b>Телефон:</b> ${escapeTelegramHtml(params.phone)}` : null,
+      params.telegramHandle ? `💬 <b>Telegram:</b> ${escapeTelegramHtml(params.telegramHandle)}` : null,
+      params.note ? `📝 <b>Коментар:</b> ${escapeTelegramHtml(params.note)}` : null,
+      `\n⏳ Статус: <b>Очікує аппруву</b>`,
+      `<a href="${appUrl}/superadmin">Відкрити панель SuperAdmin →</a>`,
+    ].filter(Boolean);
+
+    await sendTelegramMessage(lines.join("\n"));
+  } catch (error) {
+    console.error("Telegram new studio alert failed:", error);
+  }
+}
+
 export async function notifyCrewConfirmed(params: {
+  studioId?: string;
   shootId: string;
   shootTitle: string;
   startTime: Date;
@@ -825,8 +884,9 @@ export async function notifyCrewConfirmed(params: {
   role: string;
 }): Promise<void> {
   try {
-    const { appUrl, configured } = getTelegramConfig();
-    if (!configured) return;
+    const { appUrl } = getTelegramConfig();
+    const target = await resolveStudioTelegramTarget(params.studioId);
+    if (!target) return;
 
     const msg = [
       `✅ <b>Підрядник підтвердив участь</b>`,
@@ -836,13 +896,14 @@ export async function notifyCrewConfirmed(params: {
       `<a href="${appUrl}/shoots/${params.shootId}">Відкрити зйомку →</a>`,
     ].join("\n");
 
-    await sendTelegramMessage(msg);
+    await sendTelegramMessage(msg, target);
   } catch (error) {
     console.error("Telegram crew confirmation alert failed:", error);
   }
 }
 
 export async function notifyProofingUpdated(params: {
+  studioId?: string;
   shootId: string;
   shootTitle: string;
   filename: string;
@@ -851,8 +912,9 @@ export async function notifyProofingUpdated(params: {
   totalFavorites: number;
 }): Promise<void> {
   try {
-    const { appUrl, configured } = getTelegramConfig();
-    if (!configured) return;
+    const { appUrl } = getTelegramConfig();
+    const target = await resolveStudioTelegramTarget(params.studioId);
+    if (!target) return;
 
     const lines = [
       `❤️ <b>Відбір кадрів клієнтом</b>`,
@@ -864,13 +926,14 @@ export async function notifyProofingUpdated(params: {
     }
     lines.push(`<a href="${appUrl}/shoots/${params.shootId}">Переглянути відбір →</a>`);
 
-    await sendTelegramMessage(lines.join("\n"));
+    await sendTelegramMessage(lines.join("\n"), target);
   } catch (error) {
     console.error("Telegram proofing alert failed:", error);
   }
 }
 
 export async function notifyProofingSubmitted(params: {
+  studioId?: string;
   shootId: string;
   shootTitle: string;
   clientName: string;
@@ -881,8 +944,9 @@ export async function notifyProofingSubmitted(params: {
   photobookCount: number;
 }): Promise<void> {
   try {
-    const { appUrl, configured } = getTelegramConfig();
-    if (!configured) return;
+    const { appUrl } = getTelegramConfig();
+    const target = await resolveStudioTelegramTarget(params.studioId);
+    if (!target) return;
 
     const lines = [
       `🎉 <b>Клієнт завершив відбір фото!</b>`,
@@ -895,20 +959,22 @@ export async function notifyProofingSubmitted(params: {
       `<a href="${appUrl}/shoots/${params.shootId}">Відкрити списки для Lightroom →</a>`,
     ];
 
-    await sendTelegramMessage(lines.join("\n"));
+    await sendTelegramMessage(lines.join("\n"), target);
   } catch (error) {
     console.error("Telegram proofing submitted alert failed:", error);
   }
 }
 
 export async function notifyModelReleaseSigned(params: {
+  studioId?: string;
   shootId: string;
   shootTitle: string;
   signerName: string;
 }): Promise<void> {
   try {
-    const { appUrl, configured } = getTelegramConfig();
-    if (!configured) return;
+    const { appUrl } = getTelegramConfig();
+    const target = await resolveStudioTelegramTarget(params.studioId);
+    if (!target) return;
 
     const msg = [
       `✍️ <b>Model Release підписано</b>`,
@@ -917,13 +983,14 @@ export async function notifyModelReleaseSigned(params: {
       `<a href="${appUrl}/shoots/${params.shootId}">Перевірити документ →</a>`,
     ].join("\n");
 
-    await sendTelegramMessage(msg);
+    await sendTelegramMessage(msg, target);
   } catch (error) {
     console.error("Telegram model release alert failed:", error);
   }
 }
 
 export async function notifyNewLead(params: {
+  studioId?: string;
   leadId: string;
   title: string;
   clientName: string;
@@ -932,8 +999,9 @@ export async function notifyNewLead(params: {
   currency: Currency;
 }): Promise<void> {
   try {
-    const { appUrl, configured } = getTelegramConfig();
-    if (!configured) return;
+    const { appUrl } = getTelegramConfig();
+    const target = await resolveStudioTelegramTarget(params.studioId);
+    if (!target) return;
 
     const budget =
       typeof params.estimatedPrice === "number" && params.estimatedPrice > 0
@@ -948,7 +1016,7 @@ export async function notifyNewLead(params: {
       `<a href="${appUrl}/leads">Відкрити воронку лідів →</a>`,
     ].join("\n");
 
-    await sendTelegramMessage(msg);
+    await sendTelegramMessage(msg, target);
   } catch (error) {
     console.error("Telegram new lead alert failed:", error);
   }
@@ -1066,6 +1134,7 @@ export async function transcribeTelegramVoice(
 }
 
 export async function notifyBriefSubmitted(params: {
+  studioId?: string;
   clientName: string;
   language: string;
   shootType?: string | null;
@@ -1075,8 +1144,9 @@ export async function notifyBriefSubmitted(params: {
   facebook?: string | null;
 }): Promise<void> {
   try {
-    const { appUrl, configured } = getTelegramConfig();
-    if (!configured) return;
+    const { appUrl } = getTelegramConfig();
+    const target = await resolveStudioTelegramTarget(params.studioId);
+    if (!target) return;
 
     const lines = [
       `📝 <b>Новий онлайн-бріф з сайту (${escapeTelegramHtml(params.language.toUpperCase())})!</b>`,
@@ -1091,13 +1161,14 @@ export async function notifyBriefSubmitted(params: {
       `<a href="${appUrl}/leads">Відкрити новий лід у CRM →</a>`,
     ].filter(Boolean);
 
-    await sendTelegramMessage(lines.join("\n"));
+    await sendTelegramMessage(lines.join("\n"), target);
   } catch (error) {
     console.error("Telegram brief alert failed:", error);
   }
 }
 
 export async function notifyQuoteAccepted(params: {
+  studioId?: string;
   quoteTitle: string;
   clientName: string;
   totalAmount: number;
@@ -1106,8 +1177,9 @@ export async function notifyQuoteAccepted(params: {
   comment?: string | null;
 }): Promise<void> {
   try {
-    const { appUrl, configured } = getTelegramConfig();
-    if (!configured) return;
+    const { appUrl } = getTelegramConfig();
+    const target = await resolveStudioTelegramTarget(params.studioId);
+    if (!target) return;
 
     const header = params.accepted
       ? "✅ <b>Клієнт підтвердив пропозицію!</b>"
@@ -1124,7 +1196,7 @@ export async function notifyQuoteAccepted(params: {
     }
     lines.push(`<a href="${appUrl}/offers">Відкрити пропозиції →</a>`);
 
-    await sendTelegramMessage(lines.join("\n"));
+    await sendTelegramMessage(lines.join("\n"), target);
   } catch (error) {
     console.error("Telegram quote alert failed:", error);
   }
@@ -1154,12 +1226,15 @@ export async function buildDailyDigestHtml(
   now = new Date(),
   timeZone = DEFAULT_TIMEZONE,
   digestPrefs?: {
+    studioId?: string;
+    studioName?: string;
     deliveryReminderEnabled?: boolean;
     deliveryReminderDaysBefore?: number;
     crewReminderDaysBefore?: number;
   }
 ): Promise<string> {
   const { appUrl } = getTelegramConfig();
+  const studioId = digestPrefs?.studioId ?? "default";
   const deliveryEnabled = digestPrefs?.deliveryReminderEnabled ?? true;
   const deliveryDays = Math.max(0, digestPrefs?.deliveryReminderDaysBefore ?? 2);
   const crewDays = Math.max(1, digestPrefs?.crewReminderDaysBefore ?? 3);
@@ -1178,6 +1253,7 @@ export async function buildDailyDigestHtml(
   const [todayShoots, tomorrowShoots, dueShoots, unconfirmedCrew, dueLeads] = await Promise.all([
     db.shoot.findMany({
       where: {
+        studioId,
         startTime: { gte: startOfToday, lt: endOfToday },
         status: { not: "CANCELLED" },
       },
@@ -1186,6 +1262,7 @@ export async function buildDailyDigestHtml(
     }),
     db.shoot.findMany({
       where: {
+        studioId,
         startTime: { gte: endOfToday, lt: endOfTomorrow },
         status: { not: "CANCELLED" },
       },
@@ -1195,6 +1272,7 @@ export async function buildDailyDigestHtml(
     deliveryEnabled
       ? db.shoot.findMany({
           where: {
+            studioId,
             deliveryDeadline: { lte: deadlineCutoff },
             status: { notIn: ["DELIVERED", "CANCELLED"] },
           },
@@ -1207,6 +1285,7 @@ export async function buildDailyDigestHtml(
       where: {
         isConfirmed: false,
         shoot: {
+          studioId,
           startTime: { gte: startOfToday, lte: crewCutoff },
           status: { not: "CANCELLED" },
         },
@@ -1218,6 +1297,7 @@ export async function buildDailyDigestHtml(
     }),
     db.lead.findMany({
       where: {
+        studioId,
         nextActionAt: { lte: endOfToday },
         status: { notIn: ["COMPLETED", "LOST"] },
       },
@@ -1227,8 +1307,11 @@ export async function buildDailyDigestHtml(
     }),
   ]);
 
+  const titlePrefix = digestPrefs?.studioName
+    ? `☀️ <b>Дайджест ${escapeTelegramHtml(digestPrefs.studioName)}</b>`
+    : `☀️ <b>Дайджест PhotoFlow</b>`;
   const sections: string[] = [
-    `☀️ <b>Дайджест PhotoFlow</b> (${escapeTelegramHtml(formatZonedDateUk(now, timeZone))})`,
+    `${titlePrefix} (${escapeTelegramHtml(formatZonedDateUk(now, timeZone))})`,
   ];
 
   if (todayShoots.length > 0) {
@@ -1309,6 +1392,7 @@ function formatTimeUntil(target: Date, now: Date): string {
 
 export async function runTelegramSchedulerTick(options?: {
   forceDigest?: boolean;
+  studioId?: string;
 }): Promise<{
   ok: boolean;
   digestSent: boolean;
@@ -1320,196 +1404,217 @@ export async function runTelegramSchedulerTick(options?: {
   error?: string;
 }> {
   const config = getTelegramConfig();
-  const settings = await db.studioSettings.upsert({
-    where: { id: "default" },
-    create: { id: "default" },
-    update: {},
-    select: {
-      digestEnabled: true,
-      digestTime: true,
-      digestTimezone: true,
-      lastDigestDate: true,
-      shootReminderEnabled: true,
-      shootReminderHoursBefore: true,
-      quietHoursEnabled: true,
-      quietHoursStart: true,
-      quietHoursEnd: true,
-      eveningReminderStart: true,
-      deliveryReminderEnabled: true,
-      deliveryReminderDaysBefore: true,
-      crewReminderDaysBefore: true,
-    },
-  });
-
-  const now = new Date();
-  const timeZone = settings.digestTimezone || DEFAULT_TIMEZONE;
-  const { ymdString, hhmm } = getZonedClock(now, timeZone);
-
-  if (!config.configured) {
+  if (!config.botToken) {
     return {
       ok: false,
       digestSent: false,
       remindersSent: 0,
-      localTime: hhmm,
-      ymd: ymdString,
-      digestTime: settings.digestTime,
-      digestTimezone: timeZone,
-      error: "TELEGRAM_BOT_TOKEN або TELEGRAM_CHAT_ID не налаштовані",
+      localTime: "00:00",
+      ymd: "",
+      digestTime: "08:00",
+      digestTimezone: DEFAULT_TIMEZONE,
+      error: "TELEGRAM_BOT_TOKEN не налаштовано",
     };
   }
 
-  let digestSent = false;
-  const shouldSendScheduledDigest =
-    settings.digestEnabled &&
-    hhmm >= settings.digestTime &&
-    settings.lastDigestDate !== ymdString;
+  const studios = options?.studioId
+    ? await db.studio.findMany({
+        where: { id: options.studioId },
+        include: { settings: true },
+      })
+    : await db.studio.findMany({
+        where: { status: "APPROVED" },
+        include: { settings: true },
+      });
 
-  if (options?.forceDigest || shouldSendScheduledDigest) {
-    const html = await buildDailyDigestHtml(now, timeZone, {
-      deliveryReminderEnabled: settings.deliveryReminderEnabled,
-      deliveryReminderDaysBefore: settings.deliveryReminderDaysBefore,
-      crewReminderDaysBefore: settings.crewReminderDaysBefore,
-    });
-    const sent = await sendTelegramMessage(html, {
-      replyMarkup: {
-        inline_keyboard: [
-          [
-            { text: "📋 Активні ліди", callback_data: "dg:leads" },
-            { text: "⏰ Дедлайни здачі", callback_data: "dg:deadlines" },
-          ],
-        ],
-      },
-    });
-    if (!sent.ok) {
-      return {
-        ok: false,
-        digestSent: false,
-        remindersSent: 0,
+  const now = new Date();
+  let totalDigestSent = false;
+  let totalRemindersSent = 0;
+  let primaryStats = {
+    localTime: getZonedClock(now, DEFAULT_TIMEZONE).hhmm,
+    ymd: getZonedClock(now, DEFAULT_TIMEZONE).ymdString,
+    digestTime: "08:00",
+    digestTimezone: DEFAULT_TIMEZONE,
+  };
+  let primaryError: string | undefined;
+
+  for (const studio of studios) {
+    const settings =
+      studio.settings ??
+      (await db.studioSettings.upsert({
+        where: { studioId: studio.id },
+        create: { studioId: studio.id, businessName: studio.name },
+        update: {},
+      }));
+
+    const timeZone = settings.digestTimezone || DEFAULT_TIMEZONE;
+    const { ymdString, hhmm } = getZonedClock(now, timeZone);
+    if (studio.id === (options?.studioId ?? "default")) {
+      primaryStats = {
         localTime: hhmm,
         ymd: ymdString,
         digestTime: settings.digestTime,
         digestTimezone: timeZone,
-        error: sent.description || "Не вдалося надіслати дайджест",
       };
     }
-    digestSent = true;
-    if (!options?.forceDigest) {
-      await db.studioSettings.update({
-        where: { id: "default" },
-        data: { lastDigestDate: ymdString },
-      });
+
+    const target = await resolveStudioTelegramTarget(studio.id);
+    if (!target) {
+      if (studio.id === (options?.studioId ?? "default")) {
+        primaryError = "Telegram Chat ID не налаштовано для студії";
+      }
+      continue;
     }
-  }
 
-  let remindersSent = 0;
-  const isQuietHours =
-    settings.quietHoursEnabled &&
-    isTimeInQuietHours(hhmm, settings.quietHoursStart, settings.quietHoursEnd);
-  const isEveningWindow = isTimeInEveningWindow(
-    hhmm,
-    settings.eveningReminderStart,
-    settings.quietHoursEnabled,
-    settings.quietHoursStart,
-    settings.quietHoursEnd
-  );
+    const shouldSendScheduledDigest =
+      settings.digestEnabled &&
+      hhmm >= settings.digestTime &&
+      settings.lastDigestDate !== ymdString;
 
-  if (!options?.forceDigest && settings.shootReminderEnabled && !isQuietHours) {
-    const baseWindowEnd = new Date(
-      now.getTime() + Math.max(1, settings.shootReminderHoursBefore) * 3600_000
-    );
-    const todayYmd = getZonedYmd(now, timeZone);
-    const tomorrowYmd = addDaysToYmd(todayYmd, 1);
-    const dayAfterYmd = addDaysToYmd(todayYmd, 2);
-    const tomorrowYmdStr = `${tomorrowYmd.year}-${String(tomorrowYmd.month).padStart(2, "0")}-${String(tomorrowYmd.day).padStart(2, "0")}`;
-    const endOfTomorrow = makeZonedDate(
-      dayAfterYmd.year,
-      dayAfterYmd.month,
-      dayAfterYmd.day,
-      0,
-      0,
-      timeZone
-    );
-
-    const windowEnd =
-      isEveningWindow && endOfTomorrow.getTime() > baseWindowEnd.getTime()
-        ? endOfTomorrow
-        : baseWindowEnd;
-
-    const upcomingShoots = await db.shoot.findMany({
-      where: {
-        status: { notIn: ["CANCELLED", "DELIVERED"] },
-        reminderSentAt: null,
-        startTime: { gte: now, lte: windowEnd },
-      },
-      orderBy: { startTime: "asc" },
-      take: 10,
-      include: {
-        client: { select: { name: true } },
-        crew: { select: { isConfirmed: true } },
-      },
-    });
-
-    for (const shoot of upcomingShoots) {
-      const crewTotal = shoot.crew.length;
-      const crewConfirmed = shoot.crew.filter((c) => c.isConfirmed).length;
-      const shootYmdStr = getZonedClock(shoot.startTime, timeZone).ymdString;
-      const isTomorrow = shootYmdStr === tomorrowYmdStr;
-      const headline = isTomorrow
-        ? `⏰ <b>Нагадування: завтра зйомка (${escapeTelegramHtml(formatTimeUntil(shoot.startTime, now))})</b>`
-        : `⏰ <b>Нагадування про зйомку (${escapeTelegramHtml(formatTimeUntil(shoot.startTime, now))})</b>`;
-
-      const lines = [
-        headline,
-        `🎬 <b>${escapeTelegramHtml(shoot.title)}</b>`,
-        `📅 ${escapeTelegramHtml(formatZonedDateTimeUk(shoot.startTime, timeZone))}`,
-        `👤 Клієнт: ${escapeTelegramHtml(shoot.client.name)}`,
-      ];
-      if (shoot.locationName) {
-        lines.push(`📍 Локація: ${escapeTelegramHtml(shoot.locationName)}`);
-      }
-      if (crewTotal > 0) {
-        lines.push(`👷 Команда: ${crewConfirmed}/${crewTotal} підтвердили`);
-      }
-      lines.push(`<a href="${config.appUrl}/shoots/${shoot.id}">Відкрити зйомку →</a>`);
-
-      const sent = await sendTelegramMessage(lines.join("\n"), {
+    if (options?.forceDigest || shouldSendScheduledDigest) {
+      const html = await buildDailyDigestHtml(now, timeZone, {
+        studioId: studio.id,
+        studioName: settings.businessName || studio.name,
+        deliveryReminderEnabled: settings.deliveryReminderEnabled,
+        deliveryReminderDaysBefore: settings.deliveryReminderDaysBefore,
+        crewReminderDaysBefore: settings.crewReminderDaysBefore,
+      });
+      const sent = await sendTelegramMessage(html, {
+        ...target,
         replyMarkup: {
           inline_keyboard: [
             [
-              { text: "✅ Відзнято", callback_data: `sh:shot:${shoot.id}` },
-              { text: "📦 Здано", callback_data: `sh:delivered:${shoot.id}` },
-            ],
-            [
-              {
-                text: "⏳ Дедлайн +2 дні",
-                callback_data: `sh:plus2d:${shoot.id}`,
-              },
+              { text: "📋 Активні ліди", callback_data: "dg:leads" },
+              { text: "⏰ Дедлайни здачі", callback_data: "dg:deadlines" },
             ],
           ],
         },
       });
-      if (sent.ok) {
-        remindersSent += 1;
-        await db.shoot.update({
-          where: { id: shoot.id },
-          data: { reminderSentAt: now },
+      if (!sent.ok) {
+        if (studio.id === (options?.studioId ?? "default")) {
+          primaryError = sent.description || "Не вдалося надіслати дайджест";
+        }
+        continue;
+      }
+      totalDigestSent = true;
+      if (!options?.forceDigest) {
+        await db.studioSettings.update({
+          where: { studioId: studio.id },
+          data: { lastDigestDate: ymdString },
         });
+      }
+    }
+
+    const isQuietHours =
+      settings.quietHoursEnabled &&
+      isTimeInQuietHours(hhmm, settings.quietHoursStart, settings.quietHoursEnd);
+    const isEveningWindow = isTimeInEveningWindow(
+      hhmm,
+      settings.eveningReminderStart,
+      settings.quietHoursEnabled,
+      settings.quietHoursStart,
+      settings.quietHoursEnd
+    );
+
+    if (!options?.forceDigest && settings.shootReminderEnabled && !isQuietHours) {
+      const baseWindowEnd = new Date(
+        now.getTime() + Math.max(1, settings.shootReminderHoursBefore) * 3600_000
+      );
+      const todayYmd = getZonedYmd(now, timeZone);
+      const tomorrowYmd = addDaysToYmd(todayYmd, 1);
+      const dayAfterYmd = addDaysToYmd(todayYmd, 2);
+      const tomorrowYmdStr = `${tomorrowYmd.year}-${String(tomorrowYmd.month).padStart(2, "0")}-${String(tomorrowYmd.day).padStart(2, "0")}`;
+      const endOfTomorrow = makeZonedDate(
+        dayAfterYmd.year,
+        dayAfterYmd.month,
+        dayAfterYmd.day,
+        0,
+        0,
+        timeZone
+      );
+
+      const windowEnd =
+        isEveningWindow && endOfTomorrow.getTime() > baseWindowEnd.getTime()
+          ? endOfTomorrow
+          : baseWindowEnd;
+
+      const upcomingShoots = await db.shoot.findMany({
+        where: {
+          studioId: studio.id,
+          status: { notIn: ["CANCELLED", "DELIVERED"] },
+          reminderSentAt: null,
+          startTime: { gte: now, lte: windowEnd },
+        },
+        orderBy: { startTime: "asc" },
+        take: 10,
+        include: {
+          client: { select: { name: true } },
+          crew: { select: { isConfirmed: true } },
+        },
+      });
+
+      for (const shoot of upcomingShoots) {
+        const crewTotal = shoot.crew.length;
+        const crewConfirmed = shoot.crew.filter((c) => c.isConfirmed).length;
+        const shootYmdStr = getZonedClock(shoot.startTime, timeZone).ymdString;
+        const isTomorrow = shootYmdStr === tomorrowYmdStr;
+        const headline = isTomorrow
+          ? `⏰ <b>Нагадування: завтра зйомка (${escapeTelegramHtml(formatTimeUntil(shoot.startTime, now))})</b>`
+          : `⏰ <b>Нагадування про зйомку (${escapeTelegramHtml(formatTimeUntil(shoot.startTime, now))})</b>`;
+
+        const lines = [
+          headline,
+          `🎬 <b>${escapeTelegramHtml(shoot.title)}</b>`,
+          `📅 ${escapeTelegramHtml(formatZonedDateTimeUk(shoot.startTime, timeZone))}`,
+          `👤 Клієнт: ${escapeTelegramHtml(shoot.client.name)}`,
+        ];
+        if (shoot.locationName) {
+          lines.push(`📍 Локація: ${escapeTelegramHtml(shoot.locationName)}`);
+        }
+        if (crewTotal > 0) {
+          lines.push(`👷 Команда: ${crewConfirmed}/${crewTotal} підтвердили`);
+        }
+        lines.push(`<a href="${config.appUrl}/shoots/${shoot.id}">Відкрити зйомку →</a>`);
+
+        const sent = await sendTelegramMessage(lines.join("\n"), {
+          ...target,
+          replyMarkup: {
+            inline_keyboard: [
+              [
+                { text: "✅ Відзнято", callback_data: `sh:shot:${shoot.id}` },
+                { text: "📦 Здано", callback_data: `sh:delivered:${shoot.id}` },
+              ],
+              [
+                {
+                  text: "⏳ Дедлайн +2 дні",
+                  callback_data: `sh:plus2d:${shoot.id}`,
+                },
+              ],
+            ],
+          },
+        });
+        if (sent.ok) {
+          totalRemindersSent += 1;
+          await db.shoot.update({
+            where: { id: shoot.id },
+            data: { reminderSentAt: now },
+          });
+        }
       }
     }
   }
 
   return {
-    ok: true,
-    digestSent,
-    remindersSent,
-    localTime: hhmm,
-    ymd: ymdString,
-    digestTime: settings.digestTime,
-    digestTimezone: timeZone,
+    ok: !primaryError || totalDigestSent || totalRemindersSent > 0,
+    digestSent: totalDigestSent,
+    remindersSent: totalRemindersSent,
+    ...primaryStats,
+    ...(primaryError ? { error: primaryError } : {}),
   };
 }
 
 export async function notifyAlbumStudentConfirmed(params: {
+  studioId?: string;
   projectId: string;
   projectTitle: string;
   studentName: string;
@@ -1520,8 +1625,9 @@ export async function notifyAlbumStudentConfirmed(params: {
   parentName?: string | null;
   parentComment?: string | null;
 }): Promise<void> {
-  const { configured, appUrl } = getTelegramConfig();
-  if (!configured) return;
+  const { appUrl } = getTelegramConfig();
+  const target = await resolveStudioTelegramTarget(params.studioId);
+  if (!target) return;
 
   const lines = [
     `🎓 <b>Батьки підтвердили вибір для випускного альбому</b>`,
@@ -1543,5 +1649,5 @@ export async function notifyAlbumStudentConfirmed(params: {
   }
   lines.push(`<a href="${appUrl}/albums/${params.projectId}">Відкрити проєкт альбому →</a>`);
 
-  await sendTelegramMessage(lines.join("\n"));
+  await sendTelegramMessage(lines.join("\n"), target);
 }

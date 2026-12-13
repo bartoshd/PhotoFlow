@@ -1,4 +1,5 @@
 import { AppShell } from "@/components/layout/app-shell";
+import { getAdminSession } from "@/lib/server-auth";
 import { getStudioTimezone } from "@/lib/studio-timezone";
 
 export default async function AppLayout({
@@ -6,6 +7,18 @@ export default async function AppLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const studioTimezone = await getStudioTimezone();
-  return <AppShell studioTimezone={studioTimezone}>{children}</AppShell>;
+  const session = await getAdminSession();
+  const studioTimezone = await getStudioTimezone(session?.studioId);
+
+  return (
+    <AppShell
+      studioTimezone={studioTimezone}
+      userRole={session?.role}
+      studioName={session?.studioName}
+      studioSlug={session?.studioSlug}
+      isImpersonating={session?.isImpersonating}
+    >
+      {children}
+    </AppShell>
+  );
 }

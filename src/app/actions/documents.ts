@@ -13,7 +13,7 @@ export async function signModelReleaseAdminAction(input: {
   signerDocument?: string;
   signatureDataUrl: string;
 }): Promise<ActionResult> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
   const parsed = modelReleaseInputSchema.safeParse(input);
   if (!parsed.success) {
@@ -23,8 +23,8 @@ export async function signModelReleaseAdminAction(input: {
     };
   }
 
-  const shoot = await db.shoot.findUnique({
-    where: { id: parsed.data.shootId },
+  const shoot = await db.shoot.findFirst({
+    where: { id: parsed.data.shootId, studioId: session.studioId },
     select: { id: true, clientToken: true },
   });
   if (!shoot) {
@@ -72,7 +72,7 @@ export async function signModelReleaseClientAction(input: {
 
   const shoot = await db.shoot.findUnique({
     where: { clientToken: parsed.data.clientToken },
-    select: { id: true, title: true },
+    select: { id: true, title: true, studioId: true },
   });
   if (!shoot) {
     return { ok: false, error: "Зйомку не знайдено" };
@@ -95,6 +95,7 @@ export async function signModelReleaseClientAction(input: {
   });
 
   await notifyModelReleaseSigned({
+    studioId: shoot.studioId,
     shootId: shoot.id,
     shootTitle: shoot.title,
     signerName: parsed.data.signerName,

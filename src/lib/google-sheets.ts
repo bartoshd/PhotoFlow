@@ -40,15 +40,16 @@ export interface IncomingGoogleSheetRow {
   updatedAt?: string;
 }
 
-export async function getOrCreateGoogleSheetsSettings() {
+export async function getOrCreateGoogleSheetsSettings(studioId = "default") {
   const existing = await db.studioSettings.upsert({
-    where: { id: "default" },
+    where: { studioId },
     create: {
-      id: "default",
+      studioId,
       googleSheetsSyncSecret: crypto.randomBytes(24).toString("hex"),
     },
     update: {},
     select: {
+      studioId: true,
       googleSheetsEnabled: true,
       googleSheetsWebAppUrl: true,
       googleSheetsSyncSecret: true,
@@ -59,9 +60,10 @@ export async function getOrCreateGoogleSheetsSettings() {
   if (!existing.googleSheetsSyncSecret) {
     const generated = crypto.randomBytes(24).toString("hex");
     return db.studioSettings.update({
-      where: { id: "default" },
+      where: { studioId },
       data: { googleSheetsSyncSecret: generated },
       select: {
+        studioId: true,
         googleSheetsEnabled: true,
         googleSheetsWebAppUrl: true,
         googleSheetsSyncSecret: true,
@@ -73,14 +75,21 @@ export async function getOrCreateGoogleSheetsSettings() {
   return existing;
 }
 
-export async function verifyGoogleSheetsSecret(headerSecret: string | null): Promise<boolean> {
-  if (!headerSecret) return false;
-  const settings = await db.studioSettings.findUnique({
-    where: { id: "default" },
-    select: { googleSheetsSyncSecret: true },
+export async function verifyGoogleSheetsSecret(
+  headerSecret: string | null
+): Promise<{ ok: boolean; studioId?: string }> {
+  if (!headerSecret) return { ok: false };
+  const secret = headerSecret.trim();
+  const candidates = await db.studioSettings.findMany({
+    where: { googleSheetsSyncSecret: { not: null } },
+    select: { studioId: true, googleSheetsSyncSecret: true },
   });
-  if (!settings?.googleSheetsSyncSecret) return false;
-  return constantTimeEqual(headerSecret.trim(), settings.googleSheetsSyncSecret);
+  for (const row of candidates) {
+    if (row.googleSheetsSyncSecret && constantTimeEqual(secret, row.googleSheetsSyncSecret)) {
+      return { ok: true, studioId: row.studioId };
+    }
+  }
+  return { ok: false };
 }
 
 export async function formatClientForGoogleSheet(clientId: string): Promise<GoogleSheetClientRow | null> {
@@ -123,8 +132,11 @@ export async function formatClientForGoogleSheet(clientId: string): Promise<Goog
   };
 }
 
-export async function listAllClientsForGoogleSheet(): Promise<GoogleSheetClientRow[]> {
+export async function listAllClientsForGoogleSheet(
+  studioId = "default"
+): Promise<GoogleSheetClientRow[]> {
   const clients = await db.client.findMany({
+    where: { studioId },
     orderBy: { createdAt: "asc" },
     include: {
       shoots: {
@@ -177,7 +189,8 @@ function parseTagsFromSheet(raw?: string): string[] {
 }
 
 export async function upsertClientFromGoogleSheetRow(
-  row: IncomingGoogleSheetRow
+  row: IncomingGoogleSheetRow,
+  studioId = "default"
 ): Promise<GoogleSheetClientRow | null> {
   const name = (row.name || "").trim();
   if (!name) return null;
@@ -205,8 +218,8 @@ export async function upsertClientFromGoogleSheetRow(
 
   let targetId = cleanOrNull(row.photoflowId);
   if (targetId) {
-    const byId = await db.client.findUnique({
-      where: { id: targetId },
+    const byId = await db.client.findFirst({
+      where: { id: targetId, studioId },
       select: { id: true },
     });
     if (!byId) targetId = null;
@@ -214,7 +227,7 @@ export async function upsertClientFromGoogleSheetRow(
 
   if (!targetId && payload.email) {
     const byEmail = await db.client.findFirst({
-      where: { email: { equals: payload.email, mode: "insensitive" } },
+      where: { studioId, email: { equals: payload.email, mode: "insensitive" } },
       select: { id: true },
     });
     if (byEmail) targetId = byEmail.id;
@@ -222,15 +235,15 @@ export async function upsertClientFromGoogleSheetRow(
 
   if (!targetId && payload.phone) {
     const byPhone = await db.client.findFirst({
-      where: { phone: payload.phone },
+      where: { studioId, phone: payload.phone },
       select: { id: true },
     });
     if (byPhone) targetId = byPhone.id;
   }
 
   if (targetId) {
-    const existing = await db.client.findUnique({
-      where: { id: targetId },
+    const existing = await db.client.findFirst({
+      where: { id: targetId, studioId },
       select: { updatedAt: true },
     });
     const sheetUpdated = row.updatedAt ? new Date(row.updatedAt) : null;
@@ -253,6 +266,7 @@ export async function upsertClientFromGoogleSheetRow(
 
   const created = await db.client.create({
     data: {
+      studioId,
       ...payload,
       activities: {
         create: {
@@ -269,8 +283,14 @@ export async function upsertClientFromGoogleSheetRow(
 
 export async function pushClientToGoogleSheets(clientId: string): Promise<void> {
   try {
+    const client = await db.client.findUnique({
+      where: { id: clientId },
+      select: { studioId: true },
+    });
+    if (!client) return;
+
     const settings = await db.studioSettings.findUnique({
-      where: { id: "default" },
+      where: { studioId: client.studioId },
       select: {
         googleSheetsEnabled: true,
         googleSheetsWebAppUrl: true,
@@ -303,13 +323,15 @@ export async function pushClientToGoogleSheets(clientId: string): Promise<void> 
   }
 }
 
-export async function pushAllClientsToGoogleSheets(): Promise<{
+export async function pushAllClientsToGoogleSheets(
+  studioId = "default"
+): Promise<{
   ok: boolean;
   count?: number;
   error?: string;
 }> {
   const settings = await db.studioSettings.findUnique({
-    where: { id: "default" },
+    where: { studioId },
     select: {
       googleSheetsEnabled: true,
       googleSheetsWebAppUrl: true,
@@ -324,7 +346,7 @@ export async function pushAllClientsToGoogleSheets(): Promise<{
     };
   }
 
-  const rows = await listAllClientsForGoogleSheet();
+  const rows = await listAllClientsForGoogleSheet(studioId);
   try {
     const res = await fetch(settings.googleSheetsWebAppUrl, {
       method: "POST",
@@ -347,7 +369,7 @@ export async function pushAllClientsToGoogleSheets(): Promise<{
     }
 
     await db.studioSettings.update({
-      where: { id: "default" },
+      where: { studioId },
       data: { googleSheetsLastSyncAt: new Date() },
     });
 

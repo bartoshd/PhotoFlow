@@ -31,6 +31,8 @@ import {
 } from "@/lib/timezone";
 
 export interface StudioSettingsFullValues {
+  studioSlug: string;
+  calendarToken: string;
   businessName: string;
   ownerName: string | null;
   address: string | null;
@@ -42,6 +44,8 @@ export interface StudioSettingsFullValues {
   isKleinunternehmer: boolean;
   nextInvoiceNumber: number;
   webhookSecret: string | null;
+  telegramChatId: string | null;
+  telegramThreadId: number | null;
   digestEnabled: boolean;
   digestTime: string;
   digestTimezone: string;
@@ -560,6 +564,35 @@ export function SettingsWorkspace({
               ) : null}
             </div>
 
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label htmlFor="st-tg-chat" className="text-xs">
+                  Telegram Chat ID студії (опціонально)
+                </Label>
+                <Input
+                  id="st-tg-chat"
+                  name="telegramChatId"
+                  defaultValue={settings.telegramChatId ?? ""}
+                  placeholder="Напр. -1001234567890"
+                  className="h-8 font-mono text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="st-tg-thread" className="text-xs">
+                  Telegram Topic / Thread ID (якщо група з гілками)
+                </Label>
+                <Input
+                  id="st-tg-thread"
+                  name="telegramThreadId"
+                  type="number"
+                  min={1}
+                  defaultValue={settings.telegramThreadId ?? ""}
+                  placeholder="Напр. 14"
+                  className="h-8 font-mono text-xs"
+                />
+              </div>
+            </div>
+
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
@@ -843,9 +876,26 @@ export function SettingsWorkspace({
                   <span>Публічні бріфи на зйомку (завжди світла тема):</span>
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  <CopyLinkButton path="/s/brief?lang=uk" label="Бріф (UA)" variant="outline" />
-                  <CopyLinkButton path="/s/brief?lang=de" label="Бріф (DE)" variant="outline" />
-                  <CopyLinkButton path="/s/brief?lang=en" label="Бріф (EN)" variant="outline" />
+                  <CopyLinkButton
+                    path={`/s/brief?studio=${encodeURIComponent(settings.studioSlug)}&lang=uk`}
+                    label="Бріф (UA)"
+                    variant="outline"
+                  />
+                  <CopyLinkButton
+                    path={`/s/brief?studio=${encodeURIComponent(settings.studioSlug)}&lang=de`}
+                    label="Бріф (DE)"
+                    variant="outline"
+                  />
+                  <CopyLinkButton
+                    path={`/s/brief?studio=${encodeURIComponent(settings.studioSlug)}&lang=en`}
+                    label="Бріф (EN)"
+                    variant="outline"
+                  />
+                  <CopyLinkButton
+                    path={`/api/calendar/${encodeURIComponent(settings.calendarToken)}.ics`}
+                    label="iCal Календар"
+                    variant="outline"
+                  />
                 </div>
               </div>
 

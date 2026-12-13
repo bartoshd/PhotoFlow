@@ -29,7 +29,7 @@ function extractContractorData(formData: FormData) {
 export async function createContractorAction(
   formData: FormData
 ): Promise<ActionResult<{ id: string }>> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
   const parsed = contractorInputSchema.safeParse(extractContractorData(formData));
   if (!parsed.success) {
@@ -49,6 +49,7 @@ export async function createContractorAction(
 
   const created = await db.contractor.create({
     data: {
+      studioId: session.studioId,
       ...parsed.data,
       avatarUrl,
     },
@@ -64,7 +65,15 @@ export async function updateContractorAction(
   id: string,
   formData: FormData
 ): Promise<ActionResult> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
+
+  const existing = await db.contractor.findFirst({
+    where: { id, studioId: session.studioId },
+    select: { id: true },
+  });
+  if (!existing) {
+    return { ok: false, error: "Підрядника не знайдено" };
+  }
 
   const parsed = contractorInputSchema.safeParse(extractContractorData(formData));
   if (!parsed.success) {
@@ -98,10 +107,10 @@ export async function updateContractorAction(
 export async function refreshContractorAvatarAction(
   id: string
 ): Promise<ActionResult<{ avatarUrl: string | null }>> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
-  const contractor = await db.contractor.findUnique({
-    where: { id },
+  const contractor = await db.contractor.findFirst({
+    where: { id, studioId: session.studioId },
     select: { instagram: true, facebook: true },
   });
   if (!contractor) {
@@ -138,7 +147,15 @@ export async function refreshContractorAvatarAction(
 }
 
 export async function deleteContractorAction(id: string): Promise<ActionResult> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
+
+  const existing = await db.contractor.findFirst({
+    where: { id, studioId: session.studioId },
+    select: { id: true },
+  });
+  if (!existing) {
+    return { ok: false, error: "Підрядника не знайдено" };
+  }
 
   const assignedCount = await db.shootContractor.count({
     where: { contractorId: id },
@@ -160,8 +177,8 @@ export async function deleteContractorAction(id: string): Promise<ActionResult> 
 export async function assignCrewToShootAction(
   formData: FormData
 ): Promise<ActionResult<{ id: string }>> {
-  await requireAdminSession();
-  const tz = await getStudioTimezone();
+  const session = await requireAdminSession();
+  const tz = await getStudioTimezone(session.studioId);
 
   const parsed = shootContractorInputSchema.safeParse({
     shootId: formData.get("shootId")?.toString() ?? "",
@@ -181,6 +198,20 @@ export async function assignCrewToShootAction(
     };
   }
 
+  const [shoot, contractor] = await Promise.all([
+    db.shoot.findFirst({
+      where: { id: parsed.data.shootId, studioId: session.studioId },
+      select: { id: true },
+    }),
+    db.contractor.findFirst({
+      where: { id: parsed.data.contractorId, studioId: session.studioId },
+      select: { id: true },
+    }),
+  ]);
+  if (!shoot || !contractor) {
+    return { ok: false, error: "Зйомку або підрядника не знайдено" };
+  }
+
   const created = await db.shootContractor.create({
     data: parsed.data,
     select: { id: true },
@@ -196,7 +227,15 @@ export async function toggleCrewPaidAction(
   isPaid: boolean,
   shootId: string
 ): Promise<ActionResult> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
+
+  const existing = await db.shootContractor.findFirst({
+    where: { id: shootContractorId, shoot: { studioId: session.studioId } },
+    select: { id: true },
+  });
+  if (!existing) {
+    return { ok: false, error: "Запис не знайдено" };
+  }
 
   await db.shootContractor.update({
     where: { id: shootContractorId },
@@ -211,7 +250,15 @@ export async function removeCrewFromShootAction(
   shootContractorId: string,
   shootId: string
 ): Promise<ActionResult> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
+
+  const existing = await db.shootContractor.findFirst({
+    where: { id: shootContractorId, shoot: { studioId: session.studioId } },
+    select: { id: true },
+  });
+  if (!existing) {
+    return { ok: false, error: "Запис не знайдено" };
+  }
 
   await db.shootContractor.delete({
     where: { id: shootContractorId },
@@ -241,7 +288,7 @@ export async function confirmCrewAttendanceAction(
       isConfirmed: true,
       confirmedAt: true,
       contractor: { select: { name: true } },
-      shoot: { select: { title: true, startTime: true } },
+      shoot: { select: { title: true, startTime: true, studioId: true } },
     },
   });
 
@@ -257,6 +304,7 @@ export async function confirmCrewAttendanceAction(
     });
 
     await notifyCrewConfirmed({
+      studioId: existing.shoot.studioId,
       shootId: existing.shootId,
       shootTitle: existing.shoot.title,
       startTime: existing.shoot.startTime,

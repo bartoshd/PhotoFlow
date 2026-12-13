@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
-import { isAuthenticatedAdmin } from "@/lib/server-auth";
+import { getAdminSession } from "@/lib/server-auth";
 
 export async function GET(request: NextRequest) {
   const imageId = request.nextUrl.searchParams.get("id")?.trim();
@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
       previewUrl: true,
       downloadUrl: true,
       shoot: {
-        select: { clientToken: true, allowGalleryDownload: true },
+        select: { studioId: true, clientToken: true, allowGalleryDownload: true },
       },
     },
   });
@@ -27,7 +27,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  const isAdmin = await isAuthenticatedAdmin();
+  const adminSession = await getAdminSession();
+  const isAdmin = Boolean(adminSession && adminSession.studioId === image.shoot.studioId);
   const tokenMatches = Boolean(token && token === image.shoot.clientToken);
   if (!isAdmin && !tokenMatches) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

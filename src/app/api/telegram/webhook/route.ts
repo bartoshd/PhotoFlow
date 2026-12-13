@@ -32,6 +32,51 @@ import {
 
 export const runtime = "nodejs";
 
+async function resolveTelegramStudio(
+  chatId: number,
+  chatType: string,
+  threadId: number | undefined,
+  fromUserId: number | undefined
+): Promise<{ studioId: string; matchedByDb: boolean } | null> {
+  const config = getTelegramConfig();
+
+  if (chatType === "private") {
+    if (config.adminIds.length > 0 && isAuthorizedAdminUser(fromUserId)) {
+      return { studioId: "default", matchedByDb: false };
+    }
+    return null;
+  }
+
+  const dbMatches = await db.studioSettings.findMany({
+    where: {
+      telegramChatId: String(chatId),
+      studio: { status: "APPROVED" },
+    },
+    select: { studioId: true, telegramThreadId: true },
+  });
+
+  const exactThread = dbMatches.find(
+    (m) => m.telegramThreadId !== null && m.telegramThreadId === threadId
+  );
+  if (exactThread) {
+    return { studioId: exactThread.studioId, matchedByDb: true };
+  }
+  const wholeGroup = dbMatches.find((m) => m.telegramThreadId === null);
+  if (wholeGroup) {
+    return { studioId: wholeGroup.studioId, matchedByDb: true };
+  }
+
+  if (
+    isAuthorizedTelegramChat(chatId) &&
+    isAuthorizedAdminUser(fromUserId) &&
+    (!config.threadId || threadId === config.threadId)
+  ) {
+    return { studioId: "default", matchedByDb: false };
+  }
+
+  return null;
+}
+
 function isUserAllowedInChat(message: TelegramMessage): boolean {
   const config = getTelegramConfig();
   if (!isAuthorizedAdminUser(message.from?.id)) {
@@ -88,19 +133,18 @@ async function handleCallbackQuery(update: TelegramUpdate): Promise<void> {
   if (!cb || !cb.message) return;
 
   const config = getTelegramConfig();
-  const chatAllowed =
-    (isAuthorizedTelegramChat(cb.message.chat.id) && isAuthorizedAdminUser(cb.from?.id)) ||
-    (cb.message.chat.type === "private" &&
-      config.adminIds.length > 0 &&
-      isAuthorizedAdminUser(cb.from?.id));
+  const ctx = await resolveTelegramStudio(
+    cb.message.chat.id,
+    cb.message.chat.type,
+    cb.message.message_thread_id,
+    cb.from?.id
+  );
 
-  if (
-    !chatAllowed ||
-    (cb.message.chat.type !== "private" && !isAllowedTelegramThread(cb.message))
-  ) {
+  if (!ctx) {
     await answerTelegramCallbackQuery(cb.id, "Недостатньо прав або інша гілка", true);
     return;
   }
+  const studioId = ctx.studioId;
 
   if (cb.data === "qa:cancel" || cb.data === "ld:cancel") {
     await editTelegramMessage(
@@ -117,7 +161,10 @@ async function handleCallbackQuery(update: TelegramUpdate): Promise<void> {
 
   if (cb.data === "dg:leads") {
     const leads = await db.lead.findMany({
-      where: { status: { in: ["NEW", "PRICE_SENT", "SCHEDULING", "AWAITING_DEPOSIT"] } },
+      where: {
+        studioId,
+        status: { in: ["NEW", "PRICE_SENT", "SCHEDULING", "AWAITING_DEPOSIT"] },
+      },
       orderBy: { createdAt: "desc" },
       take: 8,
       include: { client: { select: { name: true } } },
@@ -145,10 +192,11 @@ async function handleCallbackQuery(update: TelegramUpdate): Promise<void> {
   }
 
   if (cb.data === "dg:deadlines") {
-    const tz = await getStudioTimezone();
+    const tz = await getStudioTimezone(studioId);
     const { start } = getStudioDayBounds(tz);
     const shoots = await db.shoot.findMany({
       where: {
+        studioId,
         deliveryDeadline: { not: null },
         status: { notIn: ["DELIVERED", "CANCELLED"] },
       },
@@ -178,8 +226,8 @@ async function handleCallbackQuery(update: TelegramUpdate): Promise<void> {
   if (cb.data?.startsWith("sh:")) {
     const [, action, shootId] = cb.data.split(":");
     if (shootId) {
-      const shoot = await db.shoot.findUnique({
-        where: { id: shootId },
+      const shoot = await db.shoot.findFirst({
+        where: { id: shootId, studioId },
         select: { id: true, title: true, deliveryDeadline: true },
       });
       if (!shoot) {
@@ -246,20 +294,21 @@ async function handleCallbackQuery(update: TelegramUpdate): Promise<void> {
 
     const result = await db.$transaction(async (tx) => {
       const existingClient = await tx.client.findFirst({
-        where: { name: { equals: parsedDraft.clientName, mode: "insensitive" } },
+        where: { studioId, name: { equals: parsedDraft.clientName, mode: "insensitive" } },
         select: { id: true },
       });
       const clientId = existingClient
         ? existingClient.id
         : (
             await tx.client.create({
-              data: { name: parsedDraft.clientName, type: "INDIVIDUAL" },
+              data: { studioId, name: parsedDraft.clientName, type: "INDIVIDUAL" },
               select: { id: true },
             })
           ).id;
 
       const lead = await tx.lead.create({
         data: {
+          studioId,
           title: parsedDraft.title,
           clientId,
           status: "NEW",
@@ -317,6 +366,7 @@ async function handleCallbackQuery(update: TelegramUpdate): Promise<void> {
     const result = await db.$transaction(async (tx) => {
       const existingClient = await tx.client.findFirst({
         where: {
+          studioId,
           OR: [
             ...(parsed.email ? [{ email: { equals: parsed.email, mode: "insensitive" as const } }] : []),
             ...(parsed.phone ? [{ phone: parsed.phone }] : []),
@@ -333,6 +383,7 @@ async function handleCallbackQuery(update: TelegramUpdate): Promise<void> {
         : (
             await tx.client.create({
               data: {
+                studioId,
                 name: parsed.clientName,
                 type: "INDIVIDUAL",
                 phone: parsed.phone,
@@ -350,6 +401,7 @@ async function handleCallbackQuery(update: TelegramUpdate): Promise<void> {
 
       const lead = await tx.lead.create({
         data: {
+          studioId,
           title: parsed.title,
           clientId,
           status: "NEW",
@@ -414,7 +466,7 @@ async function handleCallbackQuery(update: TelegramUpdate): Promise<void> {
 
     const created = await db.$transaction(async (tx) => {
       const existingClient = await tx.client.findFirst({
-        where: { name: { equals: parsed.clientName, mode: "insensitive" } },
+        where: { studioId, name: { equals: parsed.clientName, mode: "insensitive" } },
         select: { id: true, name: true },
       });
 
@@ -423,6 +475,7 @@ async function handleCallbackQuery(update: TelegramUpdate): Promise<void> {
         : (
             await tx.client.create({
               data: {
+                studioId,
                 name: parsed.clientName,
                 type: "INDIVIDUAL",
               },
@@ -432,6 +485,7 @@ async function handleCallbackQuery(update: TelegramUpdate): Promise<void> {
 
       return tx.shoot.create({
         data: {
+          studioId,
           title: parsed.title,
           shootType: parsed.shootType,
           status: "PLANNED",
@@ -495,13 +549,17 @@ export async function POST(request: Request) {
   const botUsername = await resolveOwnBotUsername();
   const config = getTelegramConfig();
 
+  const studioCtx = await resolveTelegramStudio(
+    message.chat.id,
+    message.chat.type,
+    message.message_thread_id,
+    message.from?.id
+  );
+
   // Voice / Audio Quick-Add (strictly inside allowed topic/private admin chat)
   const voiceMedia = message.voice ?? message.audio;
   if (voiceMedia && !message.text) {
-    const inDedicatedTopic =
-      message.chat.type === "private" ||
-      (Boolean(config.threadId) && message.message_thread_id === config.threadId);
-    if (!inDedicatedTopic || !isUserAllowedInChat(message)) {
+    if (!studioCtx) {
       return NextResponse.json({ ok: true, ignored: true });
     }
 
@@ -552,9 +610,10 @@ export async function POST(request: Request) {
     cmdInfo?.command === "/chatid" &&
     (!config.threadId ||
       (Boolean(botUsername) && cmdInfo.targetBot === botUsername) ||
-      isAllowedTelegramThread(message));
+      isAllowedTelegramThread(message) ||
+      Boolean(studioCtx));
 
-  if (!isAllowedTelegramThread(message) && !isExplicitChatIdToUs) {
+  if (!studioCtx && !isAllowedTelegramThread(message) && !isExplicitChatIdToUs) {
     // Strictly ignore all messages from other topics in a shared forum supergroup
     return NextResponse.json({ ok: true, ignored: true });
   }
@@ -565,16 +624,14 @@ export async function POST(request: Request) {
   }
 
   if (cmdInfo?.command === "/chatid") {
-    if (!isAuthorizedAdminUser(message.from?.id)) {
-      return NextResponse.json({ ok: true });
-    }
     const lines = [
       `🆔 <b>Дані цього чату для PhotoFlow:</b>`,
-      `<code>TELEGRAM_CHAT_ID=${message.chat.id}</code>`,
+      `<code>Chat ID: ${message.chat.id}</code>`,
       message.message_thread_id
-        ? `<code>TELEGRAM_THREAD_ID=${message.message_thread_id}</code>`
+        ? `<code>Topic / Thread ID: ${message.message_thread_id}</code>`
         : `<i>Гілка (Topic): немає або загальний чат</i>`,
-      message.from?.id ? `<code>TELEGRAM_ADMIN_IDS=${message.from.id}</code>` : null,
+      message.from?.id ? `<code>Telegram User ID: ${message.from.id}</code>` : null,
+      `\nВставте Chat ID (і Topic ID, якщо є) в розділ <b>Налаштування → Telegram-бот</b> вашої студії.`,
     ].filter(Boolean);
 
     await sendTelegramMessage(lines.join("\n"), {
@@ -612,7 +669,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true });
   }
 
-  if (!isUserAllowedInChat(message)) {
+  if (!studioCtx && !isUserAllowedInChat(message)) {
     if (!config.chatId && isAuthorizedAdminUser(message.from?.id)) {
       await sendTelegramMessage(
         `⚠️ Бот ще не прив’язаний до групи. Виконайте <code>/chatid</code> у потрібній групі та додайте <code>TELEGRAM_CHAT_ID</code> у Vercel.`,
@@ -625,12 +682,14 @@ export async function POST(request: Request) {
     }
     return NextResponse.json({ ok: true });
   }
+  const studioId = studioCtx?.studioId ?? "default";
 
   if (cmdInfo?.command === "/today") {
-    const tz = await getStudioTimezone();
+    const tz = await getStudioTimezone(studioId);
     const { start, end } = getStudioDayBounds(tz);
     const shoots = await db.shoot.findMany({
       where: {
+        studioId,
         startTime: { gte: start, lt: end },
         status: { not: "CANCELLED" },
       },
@@ -658,10 +717,11 @@ export async function POST(request: Request) {
   }
 
   if (cmdInfo?.command === "/deadlines") {
-    const tz = await getStudioTimezone();
+    const tz = await getStudioTimezone(studioId);
     const { start } = getStudioDayBounds(tz);
     const shoots = await db.shoot.findMany({
       where: {
+        studioId,
         deliveryDeadline: { not: null },
         status: { notIn: ["DELIVERED", "CANCELLED"] },
       },
@@ -692,7 +752,10 @@ export async function POST(request: Request) {
 
   if (cmdInfo?.command === "/leads") {
     const leads = await db.lead.findMany({
-      where: { status: { in: ["NEW", "PRICE_SENT", "SCHEDULING", "AWAITING_DEPOSIT"] } },
+      where: {
+        studioId,
+        status: { in: ["NEW", "PRICE_SENT", "SCHEDULING", "AWAITING_DEPOSIT"] },
+      },
       orderBy: { createdAt: "desc" },
       take: 8,
       include: { client: { select: { name: true } } },
@@ -724,8 +787,8 @@ export async function POST(request: Request) {
   if (cmdInfo?.command === "/digest") {
     const arg = cmdInfo.args.trim().toLowerCase();
     const current = await db.studioSettings.upsert({
-      where: { id: "default" },
-      create: { id: "default" },
+      where: { studioId },
+      create: { studioId },
       update: {},
       select: {
         digestEnabled: true,
@@ -757,7 +820,7 @@ export async function POST(request: Request) {
 
     if (arg === "off" || arg === "викл") {
       await db.studioSettings.update({
-        where: { id: "default" },
+        where: { studioId },
         data: { digestEnabled: false },
       });
       await sendTelegramMessage(`🔕 Щоденний дайджест вимкнено.`, {
@@ -770,7 +833,7 @@ export async function POST(request: Request) {
 
     if (arg === "on" || arg === "увімк") {
       await db.studioSettings.update({
-        where: { id: "default" },
+        where: { studioId },
         data: { digestEnabled: true },
       });
       await sendTelegramMessage(
@@ -800,7 +863,7 @@ export async function POST(request: Request) {
     const formattedTime = `${timeMatch[1].padStart(2, "0")}:${timeMatch[2]}`;
     const { hhmm } = getZonedClock(new Date(), current.digestTimezone);
     await db.studioSettings.update({
-      where: { id: "default" },
+      where: { studioId },
       data: {
         digestEnabled: true,
         digestTime: formattedTime,
@@ -823,8 +886,8 @@ export async function POST(request: Request) {
   if (cmdInfo?.command === "/remind") {
     const arg = cmdInfo.args.trim().toLowerCase();
     const current = await db.studioSettings.upsert({
-      where: { id: "default" },
-      create: { id: "default" },
+      where: { studioId },
+      create: { studioId },
       update: {},
       select: { shootReminderEnabled: true, shootReminderHoursBefore: true },
     });
@@ -843,7 +906,7 @@ export async function POST(request: Request) {
 
     if (arg === "off" || arg === "викл") {
       await db.studioSettings.update({
-        where: { id: "default" },
+        where: { studioId },
         data: { shootReminderEnabled: false },
       });
       await sendTelegramMessage(`🔕 Нагадування перед зйомками вимкнено.`, {
@@ -856,7 +919,7 @@ export async function POST(request: Request) {
 
     if (arg === "on" || arg === "увімк") {
       await db.studioSettings.update({
-        where: { id: "default" },
+        where: { studioId },
         data: { shootReminderEnabled: true },
       });
       await sendTelegramMessage(
@@ -884,7 +947,7 @@ export async function POST(request: Request) {
     }
 
     await db.studioSettings.update({
-      where: { id: "default" },
+      where: { studioId },
       data: { shootReminderEnabled: true, shootReminderHoursBefore: hours },
     });
     revalidatePath("/finances");

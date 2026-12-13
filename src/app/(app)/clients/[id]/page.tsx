@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { db } from "@/lib/db";
 import { uk } from "@/lib/i18n/uk";
+import { requireAdminSession } from "@/lib/server-auth";
 import { formatDateTimeUk, formatMoney } from "@/lib/utils";
 import { ClientFormDialog } from "@/components/clients/client-form-dialog";
 import { DeleteClientButton } from "@/components/clients/delete-client-button";
@@ -37,10 +38,11 @@ export default async function ClientDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const session = await requireAdminSession();
   const { id } = await params;
 
-  const client = await db.client.findUnique({
-    where: { id },
+  const client = await db.client.findFirst({
+    where: { id, studioId: session.studioId },
     include: {
       shoots: {
         orderBy: { startTime: "desc" },

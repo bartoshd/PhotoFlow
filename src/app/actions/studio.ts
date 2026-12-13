@@ -9,7 +9,7 @@ import { studioSettingsSchema, type ActionResult } from "@/lib/validations";
 export async function updateStudioSettingsAction(
   formData: FormData
 ): Promise<ActionResult> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
   const parsed = studioSettingsSchema.safeParse({
     businessName: formData.get("businessName")?.toString() ?? "",
@@ -53,6 +53,8 @@ export async function updateStudioSettingsAction(
     brandColor: formData.get("brandColor")?.toString() || "#18181b",
     monthlyGoal: formData.get("monthlyGoal")?.toString(),
     monthlyGoalCurrency: formData.get("monthlyGoalCurrency")?.toString() || "EUR",
+    telegramChatId: formData.get("telegramChatId")?.toString(),
+    telegramThreadId: formData.get("telegramThreadId")?.toString(),
   });
 
   if (!parsed.success) {
@@ -63,7 +65,7 @@ export async function updateStudioSettingsAction(
   }
 
   const existing = await db.studioSettings.findUnique({
-    where: { id: "default" },
+    where: { studioId: session.studioId },
     select: { digestTime: true, digestTimezone: true },
   });
 
@@ -72,14 +74,25 @@ export async function updateStudioSettingsAction(
     existing.digestTime !== parsed.data.digestTime ||
     existing.digestTimezone !== parsed.data.digestTimezone;
 
+  const { telegramThreadId, ...rest } = parsed.data;
+  const payload = {
+    ...rest,
+    telegramThreadId: telegramThreadId ?? null,
+  };
+
   await db.studioSettings.upsert({
-    where: { id: "default" },
-    create: { id: "default", ...parsed.data },
+    where: { studioId: session.studioId },
+    create: { studioId: session.studioId, ...payload },
     update: {
-      ...parsed.data,
+      ...payload,
       ...(scheduleChanged ? { lastDigestDate: null } : {}),
     },
   });
+
+  await db.studio.update({
+    where: { id: session.studioId },
+    data: { name: parsed.data.businessName },
+  }).catch(() => null);
 
   setRuntimeStudioTimezone(parsed.data.digestTimezone);
 

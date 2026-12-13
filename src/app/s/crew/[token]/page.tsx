@@ -32,56 +32,58 @@ export default async function CrewMagicLinkPage({
 }) {
   const { token } = await params;
 
-  const [studioTz, assignment, settings] = await Promise.all([
-    getStudioTimezone(),
-    db.shootContractor.findUnique({
-      where: { accessToken: token },
-      include: {
-        contractor: {
-          select: { id: true, name: true },
-        },
-        shoot: {
-          select: {
-            title: true,
-            status: true,
-            startTime: true,
-            endTime: true,
-            locationName: true,
-            locationAddress: true,
-            locationMapsUrl: true,
-            crewNotes: true,
-            crew: {
-              select: {
-                id: true,
-                role: true,
-                callTime: true,
-                contractor: {
-                  select: {
-                    id: true,
-                    name: true,
-                    phone: true,
-                    telegram: true,
-                    instagram: true,
-                    facebook: true,
-                    avatarUrl: true,
-                  },
+  const assignment = await db.shootContractor.findUnique({
+    where: { accessToken: token },
+    include: {
+      contractor: {
+        select: { id: true, name: true },
+      },
+      shoot: {
+        select: {
+          studioId: true,
+          title: true,
+          status: true,
+          startTime: true,
+          endTime: true,
+          locationName: true,
+          locationAddress: true,
+          locationMapsUrl: true,
+          crewNotes: true,
+          crew: {
+            select: {
+              id: true,
+              role: true,
+              callTime: true,
+              contractor: {
+                select: {
+                  id: true,
+                  name: true,
+                  phone: true,
+                  telegram: true,
+                  instagram: true,
+                  facebook: true,
+                  avatarUrl: true,
                 },
               },
-              orderBy: { contractor: { name: "asc" } },
             },
+            orderBy: { contractor: { name: "asc" } },
           },
         },
       },
-    }),
-    db.studioSettings.findUnique({
-      where: { id: "default" },
-      select: { businessName: true, logoUrl: true, brandColor: true },
-    }),
-  ]);
+    },
+  });
 
   if (!assignment) {
     notFound();
   }
+
+  const [studioTz, settings] = await Promise.all([
+    getStudioTimezone(assignment.shoot.studioId),
+    db.studioSettings.findUnique({
+      where: { studioId: assignment.shoot.studioId },
+      select: { businessName: true, logoUrl: true, brandColor: true },
+    }),
+  ]);
   void studioTz;
 
   const otherCrew = assignment.shoot.crew.filter(

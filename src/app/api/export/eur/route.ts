@@ -1,13 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { buildEurWorkbookBuffer, type EurExpenseRow } from "@/lib/eur-excel";
-import { isAuthenticatedAdmin } from "@/lib/server-auth";
+import { getAdminSession } from "@/lib/server-auth";
 
 export async function GET(request: NextRequest) {
-  const isAuth = await isAuthenticatedAdmin();
-  if (!isAuth) {
+  const session = await getAdminSession();
+  if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const studioId = session.studioId;
 
   const yearParam = Number(request.nextUrl.searchParams.get("year"));
   const year =
@@ -21,6 +22,7 @@ export async function GET(request: NextRequest) {
   const [shoots, expenses, crewAssignments, settings] = await Promise.all([
     db.shoot.findMany({
       where: {
+        studioId,
         status: { not: "CANCELLED" },
         startTime: { gte: yearStart, lte: yearEnd },
       },
@@ -31,6 +33,7 @@ export async function GET(request: NextRequest) {
     }),
     db.expense.findMany({
       where: {
+        studioId,
         date: { gte: yearStart, lte: yearEnd },
       },
       include: {
@@ -42,6 +45,7 @@ export async function GET(request: NextRequest) {
       where: {
         fee: { gt: 0 },
         shoot: {
+          studioId,
           status: { not: "CANCELLED" },
           startTime: { gte: yearStart, lte: yearEnd },
         },
@@ -51,7 +55,7 @@ export async function GET(request: NextRequest) {
         shoot: { select: { title: true, startTime: true } },
       },
     }),
-    db.studioSettings.findUnique({ where: { id: "default" } }),
+    db.studioSettings.findUnique({ where: { studioId } }),
   ]);
 
   const combinedExpenses: EurExpenseRow[] = [

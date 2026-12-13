@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { db } from "@/lib/db";
 import { uk } from "@/lib/i18n/uk";
+import { requireAdminSession } from "@/lib/server-auth";
 import { getStudioTimezone } from "@/lib/studio-timezone";
 import { getZonedYmd, makeZonedDate } from "@/lib/timezone";
 import { cn, formatDateTimeUk, formatDateUk, formatMoney } from "@/lib/utils";
@@ -26,7 +27,9 @@ export const dynamic = "force-dynamic";
 const CURRENCIES: Currency[] = ["EUR", "UAH", "USD"];
 
 export default async function DashboardPage() {
-  const studioTz = await getStudioTimezone();
+  const session = await requireAdminSession();
+  const studioId = session.studioId;
+  const studioTz = await getStudioTimezone(studioId);
   const now = new Date();
   const todayYmd = getZonedYmd(now, studioTz);
   const todayStart = makeZonedDate(todayYmd.year, todayYmd.month, todayYmd.day, 0, 0, studioTz);
@@ -50,6 +53,7 @@ export default async function DashboardPage() {
   ] = await Promise.all([
     db.shoot.findMany({
       where: {
+        studioId,
         startTime: { gte: monthStart, lte: monthEnd },
         status: { not: "CANCELLED" },
       },
@@ -61,12 +65,14 @@ export default async function DashboardPage() {
     }),
     db.expense.findMany({
       where: {
+        studioId,
         date: { gte: monthStart, lte: monthEnd },
       },
       select: { amount: true, currency: true },
     }),
     db.shoot.findMany({
       where: {
+        studioId,
         startTime: { gte: todayStart },
         status: { not: "CANCELLED" },
       },
@@ -76,6 +82,7 @@ export default async function DashboardPage() {
     }),
     db.shoot.findMany({
       where: {
+        studioId,
         deliveryDeadline: { not: null },
         status: { in: ["PLANNED", "SHOT", "SELECTING", "EDITING"] },
       },
@@ -85,15 +92,18 @@ export default async function DashboardPage() {
     }),
     db.lead.count({
       where: {
+        studioId,
         status: { notIn: ["COMPLETED", "LOST"] },
       },
     }),
     db.client.findMany({
+      where: { studioId },
       select: { id: true, name: true, companyName: true },
       orderBy: { name: "asc" },
     }),
     db.lead.findMany({
       where: {
+        studioId,
         nextActionAt: { not: null },
         status: { notIn: ["COMPLETED", "LOST"] },
       },
@@ -102,7 +112,7 @@ export default async function DashboardPage() {
       take: 6,
     }),
     db.studioSettings.findUnique({
-      where: { id: "default" },
+      where: { studioId },
       select: { monthlyGoal: true, monthlyGoalCurrency: true },
     }),
   ]);

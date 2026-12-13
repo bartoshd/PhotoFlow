@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { isAuthenticatedAdmin } from "@/lib/server-auth";
+import { getAdminSession } from "@/lib/server-auth";
 
 export async function GET(request: Request) {
-  const isAdmin = await isAuthenticatedAdmin();
-  if (!isAdmin) {
+  const session = await getAdminSession();
+  if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const studioId = session.studioId;
 
   const q = (new URL(request.url).searchParams.get("q") || "").trim();
   if (!q) {
@@ -16,6 +17,7 @@ export async function GET(request: Request) {
   const [clients, leads, shoots] = await Promise.all([
     db.client.findMany({
       where: {
+        studioId,
         OR: [
           { name: { contains: q, mode: "insensitive" } },
           { companyName: { contains: q, mode: "insensitive" } },
@@ -31,6 +33,7 @@ export async function GET(request: Request) {
     }),
     db.lead.findMany({
       where: {
+        studioId,
         OR: [
           { title: { contains: q, mode: "insensitive" } },
           { source: { contains: q, mode: "insensitive" } },
@@ -43,6 +46,7 @@ export async function GET(request: Request) {
     }),
     db.shoot.findMany({
       where: {
+        studioId,
         OR: [
           { title: { contains: q, mode: "insensitive" } },
           { locationName: { contains: q, mode: "insensitive" } },

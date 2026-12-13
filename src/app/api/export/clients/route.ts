@@ -5,12 +5,12 @@ import {
   buildClientsWorkbookBuffer,
   type ClientExportRow,
 } from "@/lib/clients-excel";
-import { isAuthenticatedAdmin } from "@/lib/server-auth";
+import { getAdminSession } from "@/lib/server-auth";
 import { formatMoney } from "@/lib/utils";
 
 export async function GET(request: NextRequest) {
-  const isAuth = await isAuthenticatedAdmin();
-  if (!isAuth) {
+  const session = await getAdminSession();
+  if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -61,6 +61,7 @@ export async function GET(request: NextRequest) {
   }
 
   const clients = await db.client.findMany({
+    where: { studioId: session.studioId },
     include: {
       shoots: {
         where: { status: { not: "CANCELLED" } },

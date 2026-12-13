@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { getAdminSession } from "@/lib/server-auth";
 import {
   STUDIO_TIMEZONE,
   addDaysToYmd,
@@ -9,10 +10,39 @@ import {
   setRuntimeStudioTimezone,
 } from "@/lib/timezone";
 
-export async function getStudioTimezone(): Promise<string> {
+export async function getOrCreateStudioSettings(studioId = "default") {
+  const existing = await db.studioSettings.findUnique({
+    where: { studioId },
+  });
+  if (existing) return existing;
+
+  const studio = await db.studio.findUnique({
+    where: { id: studioId },
+    select: { name: true, ownerName: true, ownerEmail: true, ownerPhone: true },
+  });
+
+  return db.studioSettings.upsert({
+    where: { studioId },
+    create: {
+      studioId,
+      businessName: studio?.name || (studioId === "default" ? "BARTOSH photography" : "Фотостудія"),
+      ownerName: studio?.ownerName ?? null,
+      email: studio?.ownerEmail ?? null,
+      phone: studio?.ownerPhone ?? null,
+    },
+    update: {},
+  });
+}
+
+export async function getStudioTimezone(explicitStudioId?: string): Promise<string> {
   try {
+    let targetStudioId = explicitStudioId;
+    if (!targetStudioId) {
+      const session = await getAdminSession().catch(() => null);
+      targetStudioId = session?.studioId ?? "default";
+    }
     const settings = await db.studioSettings.findUnique({
-      where: { id: "default" },
+      where: { studioId: targetStudioId },
       select: { digestTimezone: true },
     });
     const tz = settings?.digestTimezone?.trim();

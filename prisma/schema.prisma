@@ -57,8 +57,66 @@ enum AlbumPhotoKind {
   COMMON
 }
 
+enum UserRole {
+  SUPER_ADMIN
+  STUDIO_OWNER
+}
+
+enum StudioStatus {
+  PENDING
+  APPROVED
+  SUSPENDED
+}
+
+model Studio {
+  id          String       @id @default(cuid())
+  name        String
+  slug        String       @unique
+  status      StudioStatus @default(PENDING)
+  plan        String       @default("TRIAL")
+  ownerName   String?
+  ownerEmail  String?
+  ownerPhone  String?
+  notes       String?      @db.Text
+  approvedAt  DateTime?
+  expiresAt   DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  users           User[]
+  settings        StudioSettings?
+  clients         Client[]
+  leads           Lead[]
+  shoots          Shoot[]
+  contractors     Contractor[]
+  expenses        Expense[]
+  gearPresets     GearPreset[]
+  gearItems       GearItem[]
+  briefs          ShootBrief[]
+  servicePackages ServicePackage[]
+  quotes          Quote[]
+  albumProjects   AlbumProject[]
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  name         String
+  role         UserRole  @default(STUDIO_OWNER)
+  studioId     String
+  studio       Studio    @relation(fields: [studioId], references: [id], onDelete: Cascade)
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([studioId])
+}
+
 model Client {
   id             String     @id @default(cuid())
+  studioId       String     @default("default")
+  studio         Studio     @relation(fields: [studioId], references: [id], onDelete: Cascade)
   type           ClientType @default(INDIVIDUAL)
   name           String
   companyName    String?
@@ -83,10 +141,14 @@ model Client {
   quotes         Quote[]
   briefs         ShootBrief[]
   albumProjects  AlbumProject[]
+
+  @@index([studioId])
 }
 
 model Lead {
   id             String     @id @default(cuid())
+  studioId       String     @default("default")
+  studio         Studio     @relation(fields: [studioId], references: [id], onDelete: Cascade)
   title          String
   clientId       String?
   client         Client?    @relation(fields: [clientId], references: [id], onDelete: SetNull)
@@ -106,6 +168,8 @@ model Lead {
   activities     ClientActivity[]
   quotes         Quote[]
   brief          ShootBrief?
+
+  @@index([studioId])
 }
 
 model ClientActivity {
@@ -121,6 +185,8 @@ model ClientActivity {
 
 model Shoot {
   id               String      @id @default(cuid())
+  studioId         String      @default("default")
+  studio           Studio      @relation(fields: [studioId], references: [id], onDelete: Cascade)
   title            String
   shootType        String?     // Portrait, Wedding, Reportage, Business
   status           ShootStatus @default(PLANNED)
@@ -169,10 +235,14 @@ model Shoot {
   proofingImages   ProofingImage[]
   modelRelease     ModelRelease?
   albumProjects    AlbumProject[]
+
+  @@index([studioId])
 }
 
 model Contractor {
   id        String   @id @default(cuid())
+  studioId  String   @default("default")
+  studio    Studio   @relation(fields: [studioId], references: [id], onDelete: Cascade)
   name      String
   role      String   // MUA, Stylist, Assistant, Retoucher, Videographer
   phone     String?
@@ -184,6 +254,8 @@ model Contractor {
   createdAt DateTime @default(now())
 
   shoots    ShootContractor[]
+
+  @@index([studioId])
 }
 
 model ShootContractor {
@@ -207,6 +279,8 @@ model ShootContractor {
 
 model Expense {
   id          String   @id @default(cuid())
+  studioId    String   @default("default")
+  studio      Studio   @relation(fields: [studioId], references: [id], onDelete: Cascade)
   shootId     String?
   shoot       Shoot?   @relation(fields: [shootId], references: [id], onDelete: Cascade)
   title       String   // Studio rent, Fuel, Props
@@ -214,12 +288,18 @@ model Expense {
   currency    Currency @default(EUR)
   isPaid      Boolean  @default(true)
   date        DateTime @default(now())
+
+  @@index([studioId])
 }
 
 model GearPreset {
-  id    String   @id @default(cuid())
-  name  String   // e.g., "Mobile Studio", "Reportage"
-  items String[] // Array of gear item names
+  id       String   @id @default(cuid())
+  studioId String   @default("default")
+  studio   Studio   @relation(fields: [studioId], references: [id], onDelete: Cascade)
+  name     String   // e.g., "Mobile Studio", "Reportage"
+  items    String[] // Array of gear item names
+
+  @@index([studioId])
 }
 
 model ShootGearItem {
@@ -255,6 +335,8 @@ model ProofingImage {
 
 model GearItem {
   id            String   @id @default(cuid())
+  studioId      String   @default("default")
+  studio        Studio   @relation(fields: [studioId], references: [id], onDelete: Cascade)
   name          String
   category      String   @default("Інше")
   serialNumber  String?
@@ -262,11 +344,15 @@ model GearItem {
   currency      Currency @default(EUR)
   notes         String?  @db.Text
   createdAt     DateTime @default(now())
+
+  @@index([studioId])
 }
 
 model StudioSettings {
-  id                 String   @id @default("default")
-  businessName       String   @default("PhotoFlow Studio")
+  id                       String    @id @default(cuid())
+  studioId                 String    @unique @default("default")
+  studio                   Studio    @relation(fields: [studioId], references: [id], onDelete: Cascade)
+  businessName             String    @default("PhotoFlow Studio")
   ownerName          String?
   address            String?
   taxId              String?
@@ -298,11 +384,16 @@ model StudioSettings {
   brandColor               String   @default("#FF6600")
   monthlyGoal              Decimal? @db.Decimal(10, 2)
   monthlyGoalCurrency      Currency @default(EUR)
+  calendarToken            String?  @unique @default(uuid())
+  telegramChatId           String?
+  telegramThreadId         Int?
   updatedAt                DateTime @updatedAt
 }
 
 model ShootBrief {
   id             String    @id @default(cuid())
+  studioId       String    @default("default")
+  studio         Studio    @relation(fields: [studioId], references: [id], onDelete: Cascade)
   language       String    @default("uk")
   clientName     String
   email          String?
@@ -321,6 +412,8 @@ model ShootBrief {
   leadId         String?   @unique
   lead           Lead?     @relation(fields: [leadId], references: [id], onDelete: SetNull)
   createdAt      DateTime  @default(now())
+
+  @@index([studioId])
 }
 
 model ModelRelease {
@@ -335,6 +428,8 @@ model ModelRelease {
 
 model ServicePackage {
   id             String   @id @default(cuid())
+  studioId       String   @default("default")
+  studio         Studio   @relation(fields: [studioId], references: [id], onDelete: Cascade)
   name           String
   shootType      String?
   description    String?  @db.Text
@@ -347,10 +442,14 @@ model ServicePackage {
   isActive       Boolean  @default(true)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+
+  @@index([studioId])
 }
 
 model Quote {
   id             String      @id @default(cuid())
+  studioId       String      @default("default")
+  studio         Studio      @relation(fields: [studioId], references: [id], onDelete: Cascade)
   token          String      @unique @default(uuid())
   title          String
   leadId         String?
@@ -370,10 +469,14 @@ model Quote {
   clientComment  String?     @db.Text
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
+
+  @@index([studioId])
 }
 
 model AlbumProject {
   id                   String         @id @default(cuid())
+  studioId             String         @default("default")
+  studio               Studio         @relation(fields: [studioId], references: [id], onDelete: Cascade)
   classToken           String         @unique @default(uuid())
   title                String
   schoolName           String?
@@ -393,6 +496,8 @@ model AlbumProject {
 
   students             AlbumStudent[]
   photos               AlbumPhoto[]
+
+  @@index([studioId])
 }
 
 model AlbumStudent {

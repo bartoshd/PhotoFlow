@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { isAuthenticatedAdmin } from "@/lib/server-auth";
+import { getAdminSession } from "@/lib/server-auth";
 import {
   getOrCreateGoogleSheetsSettings,
   listAllClientsForGoogleSheet,
@@ -14,11 +14,11 @@ import {
 export const runtime = "nodejs";
 
 export async function GET() {
-  const isAdmin = await isAuthenticatedAdmin();
-  if (!isAdmin) {
+  const session = await getAdminSession();
+  if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const settings = await getOrCreateGoogleSheetsSettings();
+  const settings = await getOrCreateGoogleSheetsSettings(session.studioId);
   return NextResponse.json({
     ok: true,
     enabled: settings.googleSheetsEnabled,
@@ -30,12 +30,14 @@ export async function GET() {
 
 export async function POST(request: Request) {
   const headerSecret = request.headers.get("x-photoflow-sheets-secret");
-  const isSheetsAuthed = await verifyGoogleSheetsSecret(headerSecret);
-  const isAdmin = isSheetsAuthed ? false : await isAuthenticatedAdmin();
+  const secretCheck = await verifyGoogleSheetsSecret(headerSecret);
+  const adminSession = secretCheck.ok ? null : await getAdminSession();
 
-  if (!isSheetsAuthed && !isAdmin) {
+  const studioId = secretCheck.studioId ?? adminSession?.studioId;
+  if (!studioId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const isAdmin = Boolean(adminSession);
 
   let body: {
     action?: "ping" | "upsert_from_sheet" | "batch_sync" | "push_all" | "save_config";
@@ -63,9 +65,9 @@ export async function POST(request: Request) {
     }
 
     await db.studioSettings.upsert({
-      where: { id: "default" },
+      where: { studioId },
       create: {
-        id: "default",
+        studioId,
         googleSheetsEnabled: Boolean(body.enabled),
         googleSheetsWebAppUrl: cleanUrl || null,
       },
@@ -82,19 +84,19 @@ export async function POST(request: Request) {
     if (!isAdmin) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    const result = await pushAllClientsToGoogleSheets();
+    const result = await pushAllClientsToGoogleSheets(studioId);
     return NextResponse.json(result, { status: result.ok ? 200 : 400 });
   }
 
   if (body.action === "ping") {
-    const count = await db.client.count();
+    const count = await db.client.count({ where: { studioId } });
     return NextResponse.json({ ok: true, clientsCount: count });
   }
 
   if (body.action === "upsert_from_sheet" && body.row) {
-    const syncedRow = await upsertClientFromGoogleSheetRow(body.row);
+    const syncedRow = await upsertClientFromGoogleSheetRow(body.row, studioId);
     await db.studioSettings.update({
-      where: { id: "default" },
+      where: { studioId },
       data: { googleSheetsLastSyncAt: new Date() },
     });
     revalidatePath("/clients");
@@ -104,13 +106,13 @@ export async function POST(request: Request) {
   if (body.action === "batch_sync") {
     const incoming = Array.isArray(body.rows) ? body.rows : [];
     for (const item of incoming) {
-      await upsertClientFromGoogleSheetRow(item);
+      await upsertClientFromGoogleSheetRow(item, studioId);
     }
     await db.studioSettings.update({
-      where: { id: "default" },
+      where: { studioId },
       data: { googleSheetsLastSyncAt: new Date() },
     });
-    const allRows = await listAllClientsForGoogleSheet();
+    const allRows = await listAllClientsForGoogleSheet(studioId);
     revalidatePath("/clients");
     return NextResponse.json({ ok: true, rows: allRows });
   }

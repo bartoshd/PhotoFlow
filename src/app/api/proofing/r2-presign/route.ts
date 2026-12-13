@@ -2,7 +2,7 @@ import crypto from "crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { createR2PresignedUpload, isR2Configured } from "@/lib/r2";
-import { isAuthenticatedAdmin } from "@/lib/server-auth";
+import { getAdminSession } from "@/lib/server-auth";
 
 const reqSchema = z
   .object({
@@ -24,16 +24,16 @@ const reqSchema = z
   });
 
 export async function GET() {
-  const isAuth = await isAuthenticatedAdmin();
-  if (!isAuth) {
+  const session = await getAdminSession();
+  if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   return NextResponse.json({ configured: isR2Configured() });
 }
 
 export async function POST(request: NextRequest) {
-  const isAuth = await isAuthenticatedAdmin();
-  if (!isAuth) {
+  const session = await getAdminSession();
+  if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
     parsed.data.files.map(async (f) => {
       const safeName = f.filename.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80);
       const id = crypto.randomBytes(6).toString("hex");
-      const key = `${parsed.data.folderPrefix}/${safeEntityId}/${id}-${safeName}`;
+      const key = `${parsed.data.folderPrefix}/${session.studioId}/${safeEntityId}/${id}-${safeName}`;
       const signed = await createR2PresignedUpload({
         key,
         contentType: f.contentType,

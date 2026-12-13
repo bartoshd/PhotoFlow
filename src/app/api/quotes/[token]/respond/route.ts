@@ -93,6 +93,7 @@ export async function POST(
   }
 
   await notifyQuoteAccepted({
+    studioId: quote.studioId,
     quoteTitle: quote.title,
     clientName: quote.clientName,
     totalAmount: recalculatedTotal,

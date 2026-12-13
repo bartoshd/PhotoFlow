@@ -32,8 +32,8 @@ function extractLeadData(formData: FormData, timeZone: string) {
 export async function createLeadAction(
   formData: FormData
 ): Promise<ActionResult<{ id: string }>> {
-  await requireAdminSession();
-  const tz = await getStudioTimezone();
+  const session = await requireAdminSession();
+  const tz = await getStudioTimezone(session.studioId);
 
   const parsed = leadInputSchema.safeParse(extractLeadData(formData, tz));
   if (!parsed.success) {
@@ -46,10 +46,17 @@ export async function createLeadAction(
   const { newClientName, clientId: rawClientId, ...leadData } = parsed.data;
 
   const created = await db.$transaction(async (tx) => {
-    let resolvedClientId = rawClientId;
+    let resolvedClientId: string | null | undefined = rawClientId;
+    if (resolvedClientId) {
+      const owned = await tx.client.findFirst({
+        where: { id: resolvedClientId, studioId: session.studioId },
+        select: { id: true },
+      });
+      if (!owned) resolvedClientId = undefined;
+    }
     if (!resolvedClientId && newClientName) {
       const client = await tx.client.create({
-        data: { name: newClientName },
+        data: { studioId: session.studioId, name: newClientName },
         select: { id: true },
       });
       resolvedClientId = client.id;
@@ -57,6 +64,7 @@ export async function createLeadAction(
 
     const lead = await tx.lead.create({
       data: {
+        studioId: session.studioId,
         ...leadData,
         clientId: resolvedClientId,
         stageChangedAt: new Date(),
@@ -86,8 +94,8 @@ export async function updateLeadAction(
   id: string,
   formData: FormData
 ): Promise<ActionResult> {
-  await requireAdminSession();
-  const tz = await getStudioTimezone();
+  const session = await requireAdminSession();
+  const tz = await getStudioTimezone(session.studioId);
 
   const parsed = leadInputSchema.safeParse(extractLeadData(formData, tz));
   if (!parsed.success) {
@@ -99,22 +107,32 @@ export async function updateLeadAction(
 
   const { newClientName, clientId: rawClientId, ...leadData } = parsed.data;
 
-  await db.$transaction(async (tx) => {
-    const previous = await tx.lead.findUnique({
-      where: { id },
-      select: { status: true },
-    });
+  const previous = await db.lead.findFirst({
+    where: { id, studioId: session.studioId },
+    select: { status: true },
+  });
+  if (!previous) {
+    return { ok: false, error: "Лід не знайдено" };
+  }
 
-    let resolvedClientId = rawClientId;
+  await db.$transaction(async (tx) => {
+    let resolvedClientId: string | null | undefined = rawClientId;
+    if (resolvedClientId) {
+      const owned = await tx.client.findFirst({
+        where: { id: resolvedClientId, studioId: session.studioId },
+        select: { id: true },
+      });
+      if (!owned) resolvedClientId = undefined;
+    }
     if (!resolvedClientId && newClientName) {
       const client = await tx.client.create({
-        data: { name: newClientName },
+        data: { studioId: session.studioId, name: newClientName },
         select: { id: true },
       });
       resolvedClientId = client.id;
     }
 
-    const statusChanged = previous && previous.status !== leadData.status;
+    const statusChanged = previous.status !== leadData.status;
 
     await tx.lead.update({
       where: { id },
@@ -147,17 +165,20 @@ export async function updateLeadStatusAction(
   id: string,
   status: LeadStatus
 ): Promise<ActionResult> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
   const parsed = leadStatusSchema.safeParse(status);
   if (!parsed.success) {
     return { ok: false, error: "Некоректний статус ліда" };
   }
 
-  const existing = await db.lead.findUnique({
-    where: { id },
+  const existing = await db.lead.findFirst({
+    where: { id, studioId: session.studioId },
     select: { status: true, clientId: true },
   });
+  if (!existing) {
+    return { ok: false, error: "Лід не знайдено" };
+  }
 
   await db.$transaction(async (tx) => {
     await tx.lead.update({
@@ -185,9 +206,9 @@ export async function updateLeadStatusAction(
 }
 
 export async function deleteLeadAction(id: string): Promise<ActionResult> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
-  await db.lead.delete({ where: { id } });
+  await db.lead.deleteMany({ where: { id, studioId: session.studioId } });
 
   revalidatePath("/leads");
   revalidatePath("/");
@@ -197,8 +218,8 @@ export async function deleteLeadAction(id: string): Promise<ActionResult> {
 export async function convertLeadToShootAction(
   formData: FormData
 ): Promise<ActionResult<{ shootId: string }>> {
-  await requireAdminSession();
-  const tz = await getStudioTimezone();
+  const session = await requireAdminSession();
+  const tz = await getStudioTimezone(session.studioId);
 
   const parsed = convertLeadToShootSchema.safeParse({
     leadId: formData.get("leadId")?.toString() ?? "",
@@ -226,8 +247,8 @@ export async function convertLeadToShootAction(
 
   try {
     const shoot = await db.$transaction(async (tx) => {
-      const lead = await tx.lead.findUnique({
-        where: { id: data.leadId },
+      const lead = await tx.lead.findFirst({
+        where: { id: data.leadId, studioId: session.studioId },
         include: { shoot: { select: { id: true } } },
       });
 
@@ -239,9 +260,16 @@ export async function convertLeadToShootAction(
       }
 
       let resolvedClientId = data.clientId ?? lead.clientId;
+      if (resolvedClientId) {
+        const owned = await tx.client.findFirst({
+          where: { id: resolvedClientId, studioId: session.studioId },
+          select: { id: true },
+        });
+        if (!owned) resolvedClientId = null;
+      }
       if (!resolvedClientId && data.newClientName) {
         const createdClient = await tx.client.create({
-          data: { name: data.newClientName },
+          data: { studioId: session.studioId, name: data.newClientName },
           select: { id: true },
         });
         resolvedClientId = createdClient.id;
@@ -261,6 +289,7 @@ export async function convertLeadToShootAction(
 
       return tx.shoot.create({
         data: {
+          studioId: session.studioId,
           title: data.title,
           shootType: data.shootType,
           status: "PLANNED",

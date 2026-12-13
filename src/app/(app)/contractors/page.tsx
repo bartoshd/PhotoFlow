@@ -1,11 +1,14 @@
 import { db } from "@/lib/db";
+import { requireAdminSession } from "@/lib/server-auth";
 import { ContractorsDirectory } from "@/components/contractors/contractors-directory";
 import type { ContractorItem } from "@/components/contractors/contractor-form-dialog";
 
 export const dynamic = "force-dynamic";
 
 export default async function ContractorsPage() {
+  const session = await requireAdminSession();
   const contractors = await db.contractor.findMany({
+    where: { studioId: session.studioId },
     include: {
       _count: { select: { shoots: true } },
     },

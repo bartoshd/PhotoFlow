@@ -343,6 +343,11 @@ export const studioSettingsSchema = z.object({
     .default("#FF6600"),
   monthlyGoal: optionalDecimal,
   monthlyGoalCurrency: currencySchema.default("EUR"),
+  telegramChatId: optionalString,
+  telegramThreadId: z.preprocess(
+    (v) => (v === "" || v === null || v === undefined ? undefined : v),
+    z.coerce.number().int().positive().optional()
+  ),
 });
 
 export const proofingTagSchema = z.enum(["RETOUCH", "PRINT", "PHOTOBOOK"]);
@@ -453,6 +458,7 @@ export const quoteClientResponseSchema = z.object({
 });
 
 export const publicBriefSchema = z.object({
+  studioSlug: optionalString,
   language: z.enum(["uk", "de", "en"]).default("uk"),
   clientName: z.string().trim().min(1, "Name is required"),
   email: optionalEmail,
@@ -532,3 +538,59 @@ export const albumStudentConfirmSchema = z.object({
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
   | { ok: false; error: string };
+
+export const registerStudioSchema = z
+  .object({
+    studioName: z.string().trim().min(2, "Назва студії занадто коротка (мін. 2 символи)").max(80),
+    ownerName: z.string().trim().min(2, "Вкажіть ім’я власника").max(80),
+    email: z.string().trim().email("Введіть коректний Email"),
+    phone: optionalString,
+    telegramHandle: optionalString,
+    digestTimezone: z
+      .string()
+      .trim()
+      .default("Europe/Berlin")
+      .refine((v) => isValidIanaTimeZone(v), {
+        message: "Некоректний часовий пояс IANA (напр. Europe/Kyiv)",
+      }),
+    password: z.string().min(6, "Пароль має містити щонайменше 6 символів").max(128),
+    confirmPassword: z.string().min(1, "Підтвердіть пароль"),
+    note: optionalString,
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "Паролі не співпадають",
+    path: ["confirmPassword"],
+  });
+
+export const superAdminUpdateStudioSchema = z.object({
+  studioId: z.string().trim().min(1),
+  status: z.enum(["PENDING", "APPROVED", "SUSPENDED"]),
+  plan: z.string().trim().min(1).max(32).default("TRIAL"),
+  expiresAt: optionalDate,
+  notes: optionalString,
+});
+
+export const superAdminCreateStudioSchema = z.object({
+  studioName: z.string().trim().min(2, "Назва студії обов’язкова").max(80),
+  slug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9-]+$/, "Slug може містити лише латиницю, цифри та дефіс")
+    .min(2)
+    .max(48),
+  ownerName: z.string().trim().min(2, "Вкажіть ім’я власника").max(80),
+  email: z.string().trim().email("Некоректний Email"),
+  password: z.string().min(6, "Пароль мін. 6 символів").max(128),
+  phone: optionalString,
+  digestTimezone: z
+    .string()
+    .trim()
+    .default("Europe/Berlin")
+    .refine((v) => isValidIanaTimeZone(v), {
+      message: "Некоректний часовий пояс",
+    }),
+  plan: z.string().trim().min(1).max(32).default("TRIAL"),
+  expiresAt: optionalDate,
+  notes: optionalString,
+});

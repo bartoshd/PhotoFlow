@@ -197,9 +197,11 @@ const BRIEF_COPY: Record<
 
 export function PublicBriefForm({
   initialLang,
+  studioSlug,
   studio,
 }: {
   initialLang: BriefLang;
+  studioSlug?: string;
   studio: {
     businessName: string;
     logoUrl: string | null;
@@ -255,6 +257,7 @@ export function PublicBriefForm({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          studioSlug,
           language: lang,
           clientName,
           email,

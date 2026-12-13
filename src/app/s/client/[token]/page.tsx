@@ -39,57 +39,59 @@ export default async function ClientMagicLinkPage({
 }) {
   const { token } = await params;
 
-  const [studioTz, shoot, settings] = await Promise.all([
-    getStudioTimezone(),
-    db.shoot.findUnique({
-      where: { clientToken: token },
-      select: {
-        title: true,
-        shootType: true,
-        status: true,
-        startTime: true,
-        endTime: true,
-        deliveryDeadline: true,
-        locationName: true,
-        locationAddress: true,
-        locationMapsUrl: true,
-        clientNotes: true,
-        allowGalleryDownload: true,
-        galleryDriveUrl: true,
-        galleryArchiveUrl: true,
-        gallerySelectionSubmittedAt: true,
-        client: {
-          select: { name: true, companyName: true },
+  const shoot = await db.shoot.findUnique({
+    where: { clientToken: token },
+    select: {
+      studioId: true,
+      title: true,
+      shootType: true,
+      status: true,
+      startTime: true,
+      endTime: true,
+      deliveryDeadline: true,
+      locationName: true,
+      locationAddress: true,
+      locationMapsUrl: true,
+      clientNotes: true,
+      allowGalleryDownload: true,
+      galleryDriveUrl: true,
+      galleryArchiveUrl: true,
+      gallerySelectionSubmittedAt: true,
+      client: {
+        select: { name: true, companyName: true },
+      },
+      proofingImages: {
+        select: {
+          id: true,
+          filename: true,
+          previewUrl: true,
+          downloadUrl: true,
+          tags: true,
+          isFavorite: true,
+          comment: true,
         },
-        proofingImages: {
-          select: {
-            id: true,
-            filename: true,
-            previewUrl: true,
-            downloadUrl: true,
-            tags: true,
-            isFavorite: true,
-            comment: true,
-          },
-          orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
-        },
-        modelRelease: {
-          select: {
-            signerName: true,
-            signedAt: true,
-          },
+        orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+      },
+      modelRelease: {
+        select: {
+          signerName: true,
+          signedAt: true,
         },
       },
-    }),
-    db.studioSettings.findUnique({
-      where: { id: "default" },
-      select: { businessName: true, logoUrl: true, brandColor: true },
-    }),
-  ]);
+    },
+  });
 
   if (!shoot) {
     notFound();
   }
+
+  const [studioTz, settings] = await Promise.all([
+    getStudioTimezone(shoot.studioId),
+    db.studioSettings.findUnique({
+      where: { studioId: shoot.studioId },
+      select: { businessName: true, logoUrl: true, brandColor: true },
+    }),
+  ]);
   void studioTz;
 
   const activeIdx = PROGRESS_STEPS.indexOf(shoot.status);

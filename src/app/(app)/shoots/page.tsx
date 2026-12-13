@@ -1,5 +1,6 @@
-import { getCalendarFeedToken } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { requireAdminSession } from "@/lib/server-auth";
+import { getOrCreateStudioSettings } from "@/lib/studio-timezone";
 import {
   ShootsWorkspace,
   type ShootListItem,
@@ -8,8 +9,12 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function ShootsPage() {
-  const [shoots, clients, calendarToken] = await Promise.all([
+  const session = await requireAdminSession();
+  const studioId = session.studioId;
+
+  const [shoots, clients, settings] = await Promise.all([
     db.shoot.findMany({
+      where: { studioId },
       include: {
         client: { select: { name: true, companyName: true } },
         expenses: { select: { amount: true, currency: true } },
@@ -18,11 +23,13 @@ export default async function ShootsPage() {
       orderBy: { startTime: "desc" },
     }),
     db.client.findMany({
+      where: { studioId },
       select: { id: true, name: true, companyName: true },
       orderBy: { name: "asc" },
     }),
-    getCalendarFeedToken(),
+    getOrCreateStudioSettings(studioId),
   ]);
+  const calendarToken = settings.calendarToken;
 
   const items: ShootListItem[] = shoots.map((s) => {
     const sameCurrencyExpenses =

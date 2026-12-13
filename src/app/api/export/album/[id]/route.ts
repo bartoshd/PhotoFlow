@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { buildAlbumWorkbookBuffer } from "@/lib/album-excel";
 import { db } from "@/lib/db";
-import { isAuthenticatedAdmin } from "@/lib/server-auth";
+import { getAdminSession } from "@/lib/server-auth";
 
 const STATUS_LABELS: Record<string, string> = {
   PENDING: "Очікує",
@@ -13,14 +13,14 @@ export async function GET(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const isAuth = await isAuthenticatedAdmin();
-  if (!isAuth) {
+  const session = await getAdminSession();
+  if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const { id } = await context.params;
-  const project = await db.albumProject.findUnique({
-    where: { id },
+  const project = await db.albumProject.findFirst({
+    where: { id, studioId: session.studioId },
     include: {
       students: {
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }],

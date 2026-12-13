@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
-import { Lock } from "lucide-react";
+import { Lock, Mail } from "lucide-react";
 import { loginAction, type LoginActionState } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -34,18 +35,34 @@ export function LoginForm({ nextPath }: { nextPath?: string }) {
             Die Kunst echter Momente
           </span>
         </div>
-        <div className="space-y-1">
+          <div className="space-y-1">
           <CardTitle className="text-xl font-light tracking-tight">
             {uk.auth.title}
           </CardTitle>
-          <CardDescription>{uk.auth.subtitle}</CardDescription>
+          <CardDescription>
+            Увійдіть по Email + паролю вашої студії або введіть майстер-пароль суперадміна
+          </CardDescription>
         </div>
       </CardHeader>
       <CardContent>
         <form action={formAction} className="space-y-4">
           {nextPath ? <input type="hidden" name="next" value={nextPath} /> : null}
           <div className="space-y-2">
-            <Label htmlFor="password">{uk.auth.passwordLabel}</Label>
+            <Label htmlFor="email">Email студії (опціонально для SuperAdmin)</Label>
+            <div className="relative">
+              <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                id="email"
+                name="email"
+                type="email"
+                placeholder="studio@example.com або залиште порожнім"
+                className="h-11 pl-9"
+                autoComplete="email"
+              />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="password">Пароль</Label>
             <div className="relative">
               <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -73,6 +90,15 @@ export function LoginForm({ nextPath }: { nextPath?: string }) {
           <Button type="submit" className="h-11 w-full" disabled={isPending}>
             {isPending ? uk.auth.submitting : uk.auth.submit}
           </Button>
+          <div className="border-t pt-4 text-center text-xs text-muted-foreground">
+            Ще не маєте акаунту студії?{" "}
+            <Link
+              href="/register"
+              className="font-medium text-foreground underline underline-offset-4 hover:text-primary"
+            >
+              Зареєструвати фотостудію →
+            </Link>
+          </div>
         </form>
       </CardContent>
     </Card>

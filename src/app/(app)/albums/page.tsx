@@ -1,11 +1,16 @@
 import { AlbumsListWorkspace } from "@/components/albums/albums-list-workspace";
 import { db } from "@/lib/db";
+import { requireAdminSession } from "@/lib/server-auth";
 
 export const dynamic = "force-dynamic";
 
 export default async function AlbumsPage() {
+  const session = await requireAdminSession();
+  const studioId = session.studioId;
+
   const [projects, clients, shoots] = await Promise.all([
     db.albumProject.findMany({
+      where: { studioId },
       orderBy: [{ createdAt: "desc" }],
       include: {
         shoot: { select: { id: true, title: true } },
@@ -21,11 +26,12 @@ export default async function AlbumsPage() {
       },
     }),
     db.client.findMany({
+      where: { studioId },
       select: { id: true, name: true, companyName: true },
       orderBy: { name: "asc" },
     }),
     db.shoot.findMany({
-      where: { status: { not: "CANCELLED" } },
+      where: { studioId, status: { not: "CANCELLED" } },
       select: { id: true, title: true, shootType: true },
       orderBy: { startTime: "desc" },
       take: 60,

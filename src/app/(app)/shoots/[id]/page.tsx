@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { db } from "@/lib/db";
 import { uk } from "@/lib/i18n/uk";
+import { requireAdminSession } from "@/lib/server-auth";
 import { getStudioTimezone } from "@/lib/studio-timezone";
 import { CopyLinkButton } from "@/components/shared/copy-link-button";
 import { ShootStatusBadge } from "@/components/shared/status-badge";
@@ -34,13 +35,15 @@ export default async function ShootDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const session = await requireAdminSession();
+  const studioId = session.studioId;
   const { id } = await params;
-  const studioTz = await getStudioTimezone();
+  const studioTz = await getStudioTimezone(studioId);
   void studioTz;
 
   const [shoot, clients, contractors, gearPresets] = await Promise.all([
-    db.shoot.findUnique({
-      where: { id },
+    db.shoot.findFirst({
+      where: { id, studioId },
       include: {
         client: true,
         expenses: { orderBy: { date: "desc" } },
@@ -63,14 +66,17 @@ export default async function ShootDetailPage({
       },
     }),
     db.client.findMany({
+      where: { studioId },
       select: { id: true, name: true, companyName: true },
       orderBy: { name: "asc" },
     }),
     db.contractor.findMany({
+      where: { studioId },
       select: { id: true, name: true, role: true },
       orderBy: { name: "asc" },
     }),
     db.gearPreset.findMany({
+      where: { studioId },
       orderBy: { name: "asc" },
     }),
   ]);
@@ -86,6 +92,7 @@ export default async function ShootDetailPage({
 
   const sameDayShoots = await db.shoot.findMany({
     where: {
+      studioId,
       id: { not: shoot.id },
       status: { not: "CANCELLED" },
       startTime: { gte: dayStart, lte: dayEnd },

@@ -33,7 +33,7 @@ function extractFieldData(formData: FormData) {
 export async function createClientAction(
   formData: FormData
 ): Promise<ActionResult<{ id: string }>> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
   const parsed = clientInputSchema.safeParse(extractFieldData(formData));
   if (!parsed.success) {
@@ -53,6 +53,7 @@ export async function createClientAction(
 
   const created = await db.client.create({
     data: {
+      studioId: session.studioId,
       ...parsed.data,
       avatarUrl,
       activities: {
@@ -77,7 +78,15 @@ export async function updateClientAction(
   id: string,
   formData: FormData
 ): Promise<ActionResult> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
+
+  const existing = await db.client.findFirst({
+    where: { id, studioId: session.studioId },
+    select: { id: true },
+  });
+  if (!existing) {
+    return { ok: false, error: "Клієнта не знайдено" };
+  }
 
   const parsed = clientInputSchema.safeParse(extractFieldData(formData));
   if (!parsed.success) {
@@ -116,10 +125,10 @@ export async function updateClientAction(
 export async function refreshClientAvatarAction(
   id: string
 ): Promise<ActionResult<{ avatarUrl: string | null }>> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
-  const client = await db.client.findUnique({
-    where: { id },
+  const client = await db.client.findFirst({
+    where: { id, studioId: session.studioId },
     select: { instagram: true, facebook: true },
   });
   if (!client) {
@@ -157,9 +166,19 @@ export async function refreshClientAvatarAction(
 }
 
 export async function deleteClientAction(id: string): Promise<ActionResult> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
-  const shootsCount = await db.shoot.count({ where: { clientId: id } });
+  const existing = await db.client.findFirst({
+    where: { id, studioId: session.studioId },
+    select: { id: true },
+  });
+  if (!existing) {
+    return { ok: false, error: "Клієнта не знайдено" };
+  }
+
+  const shootsCount = await db.shoot.count({
+    where: { clientId: id, studioId: session.studioId },
+  });
   if (shootsCount > 0) {
     return {
       ok: false,
@@ -181,7 +200,7 @@ export async function createClientActivityAction(input: {
   type?: "NOTE" | "CALL" | "MESSAGE" | "STATUS_CHANGE" | "IMPORT";
   content: string;
 }): Promise<ActionResult<{ id: string; createdAt: string }>> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
   const parsed = clientActivityInputSchema.safeParse(input);
   if (!parsed.success) {
@@ -193,6 +212,21 @@ export async function createClientActivityAction(input: {
 
   if (!parsed.data.clientId && !parsed.data.leadId) {
     return { ok: false, error: "Потрібен клієнт або лід" };
+  }
+
+  if (parsed.data.clientId) {
+    const owned = await db.client.findFirst({
+      where: { id: parsed.data.clientId, studioId: session.studioId },
+      select: { id: true },
+    });
+    if (!owned) return { ok: false, error: "Клієнта не знайдено" };
+  }
+  if (parsed.data.leadId) {
+    const owned = await db.lead.findFirst({
+      where: { id: parsed.data.leadId, studioId: session.studioId },
+      select: { id: true },
+    });
+    if (!owned) return { ok: false, error: "Лід не знайдено" };
   }
 
   const created = await db.clientActivity.create({
@@ -222,7 +256,22 @@ export async function deleteClientActivityAction(
   id: string,
   clientId?: string
 ): Promise<ActionResult> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
+
+  const activity = await db.clientActivity.findUnique({
+    where: { id },
+    include: {
+      client: { select: { studioId: true } },
+      lead: { select: { studioId: true } },
+    },
+  });
+  if (
+    !activity ||
+    (activity.client && activity.client.studioId !== session.studioId) ||
+    (activity.lead && activity.lead.studioId !== session.studioId)
+  ) {
+    return { ok: false, error: "Нотатку не знайдено" };
+  }
 
   await db.clientActivity.delete({ where: { id } });
 

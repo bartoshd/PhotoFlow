@@ -25,13 +25,26 @@ export async function GET(
   const { token } = await context.params;
   const cleanToken = token.replace(/\.ics$/i, "");
 
-  const ok = await verifyCalendarFeedToken(cleanToken);
-  if (!ok) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const settingsMatch = await db.studioSettings.findUnique({
+    where: { calendarToken: cleanToken },
+    select: { studioId: true, businessName: true },
+  });
+
+  let studioId = settingsMatch?.studioId ?? null;
+  const calendarName = settingsMatch?.businessName
+    ? `${settingsMatch.businessName} Зйомки`
+    : "PhotoFlow Зйомки";
+
+  if (!studioId) {
+    const legacyOk = await verifyCalendarFeedToken(cleanToken);
+    if (!legacyOk) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    studioId = "default";
   }
 
   const shoots = await db.shoot.findMany({
-    where: { status: { not: "CANCELLED" } },
+    where: { studioId, status: { not: "CANCELLED" } },
     include: {
       client: { select: { name: true, companyName: true } },
     },
@@ -45,7 +58,7 @@ export async function GET(
     "PRODID:-//PhotoFlow//CRM Calendar//UK",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
-    "X-WR-CALNAME:PhotoFlow Зйомки",
+    `X-WR-CALNAME:${escapeIcsText(calendarName)}`,
   ];
 
   for (const shoot of shoots) {

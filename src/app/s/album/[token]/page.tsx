@@ -11,38 +11,38 @@ export default async function PublicClassAlbumPage({
 }) {
   const { token } = await params;
 
-  const [project, settings] = await Promise.all([
-    db.albumProject.findUnique({
-      where: { classToken: token },
-      select: {
-        id: true,
-        classToken: true,
-        title: true,
-        schoolName: true,
-        className: true,
-        deadline: true,
-        maxPortraitsPerChild: true,
-        maxCommonLikes: true,
-        allowDownload: true,
-        students: {
-          orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-          select: {
-            id: true,
-            name: true,
-            status: true,
-          },
+  const project = await db.albumProject.findUnique({
+    where: { classToken: token },
+    select: {
+      id: true,
+      studioId: true,
+      classToken: true,
+      title: true,
+      schoolName: true,
+      className: true,
+      deadline: true,
+      maxPortraitsPerChild: true,
+      maxCommonLikes: true,
+      allowDownload: true,
+      students: {
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+        select: {
+          id: true,
+          name: true,
+          status: true,
         },
       },
-    }),
-    db.studioSettings.findUnique({
-      where: { id: "default" },
-      select: { businessName: true, logoUrl: true, brandColor: true },
-    }),
-  ]);
+    },
+  });
 
   if (!project) {
     notFound();
   }
+
+  const settings = await db.studioSettings.findUnique({
+    where: { studioId: project.studioId },
+    select: { businessName: true, logoUrl: true, brandColor: true },
+  });
 
   return (
     <ParentAlbumPortal

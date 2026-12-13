@@ -1,7 +1,20 @@
 export const SESSION_COOKIE_NAME = "photoflow_session";
+export const ACTIVE_STUDIO_COOKIE_NAME = "photoflow_active_studio";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
-interface SessionPayload {
+export type SessionRole = "SUPER_ADMIN" | "STUDIO_OWNER";
+
+export interface SessionPayload {
+  userId: string;
+  studioId: string;
+  role: SessionRole;
+  email: string;
+  name: string;
+  iat: number;
+  exp: number;
+}
+
+interface LegacySessionPayload {
   role: "admin";
   iat: number;
   exp: number;
@@ -17,7 +30,9 @@ function toBase64Url(bytes: Uint8Array): string {
 
 function fromBase64Url(value: string): Uint8Array | null {
   try {
-    const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((value.length + 3) % 4);
+    const padded =
+      value.replace(/-/g, "+").replace(/_/g, "/") +
+      "===".slice((value.length + 3) % 4);
     const binary = atob(padded);
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) {
@@ -53,6 +68,75 @@ async function getHmacKey(): Promise<CryptoKey> {
   );
 }
 
+export async function hashPassword(password: string): Promise<string> {
+  const saltBytes = crypto.getRandomValues(new Uint8Array(16));
+  const iterations = 100_000;
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+  const derived = await crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      salt: saltBytes,
+      iterations,
+      hash: "SHA-256",
+    },
+    keyMaterial,
+    256
+  );
+  return `pbkdf2$${iterations}$${toBase64Url(saltBytes)}$${toBase64Url(
+    new Uint8Array(derived)
+  )}`;
+}
+
+export async function verifyPasswordHash(
+  password: string,
+  storedHash: string
+): Promise<boolean> {
+  const parts = storedHash.split("$");
+  if (parts.length !== 4 || parts[0] !== "pbkdf2") return false;
+  const iterations = Number.parseInt(parts[1], 10);
+  if (!Number.isInteger(iterations) || iterations < 10_000) return false;
+
+  const saltBytes = fromBase64Url(parts[2]);
+  const expectedBytes = fromBase64Url(parts[3]);
+  if (!saltBytes || !expectedBytes) return false;
+
+  const saltBuffer = new ArrayBuffer(saltBytes.byteLength);
+  new Uint8Array(saltBuffer).set(saltBytes);
+
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+  const derived = new Uint8Array(
+    await crypto.subtle.deriveBits(
+      {
+        name: "PBKDF2",
+        salt: saltBuffer,
+        iterations,
+        hash: "SHA-256",
+      },
+      keyMaterial,
+      expectedBytes.length * 8
+    )
+  );
+
+  if (derived.length !== expectedBytes.length) return false;
+  let diff = 0;
+  for (let i = 0; i < derived.length; i++) {
+    diff |= derived[i] ^ expectedBytes[i];
+  }
+  return diff === 0;
+}
+
 export async function verifyAdminPassword(inputPassword: string): Promise<boolean> {
   const expectedPassword = process.env.ADMIN_PASSWORD;
   if (!expectedPassword) {
@@ -74,10 +158,16 @@ export async function verifyAdminPassword(inputPassword: string): Promise<boolea
   return diff === 0;
 }
 
-export async function createSessionToken(): Promise<string> {
+export async function createSessionToken(
+  input?: Partial<Omit<SessionPayload, "iat" | "exp">>
+): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const payload: SessionPayload = {
-    role: "admin",
+    userId: input?.userId || "env-superadmin",
+    studioId: input?.studioId || "default",
+    role: input?.role || "SUPER_ADMIN",
+    email: input?.email || "superadmin@photoflow.local",
+    name: input?.name || "SuperAdmin",
     iat: now,
     exp: now + SESSION_TTL_SECONDS,
   };
@@ -94,15 +184,17 @@ export async function createSessionToken(): Promise<string> {
   return `${payloadB64}.${sigB64}`;
 }
 
-export async function verifySessionToken(token: string | undefined | null): Promise<boolean> {
-  if (!token) return false;
+export async function verifySessionTokenPayload(
+  token: string | undefined | null
+): Promise<SessionPayload | null> {
+  if (!token) return null;
   const parts = token.split(".");
-  if (parts.length !== 2) return false;
+  if (parts.length !== 2) return null;
 
   const [payloadB64, sigB64] = parts;
   const sigBytes = fromBase64Url(sigB64);
   const payloadBytes = fromBase64Url(payloadB64);
-  if (!sigBytes || !payloadBytes) return false;
+  if (!sigBytes || !payloadBytes) return null;
 
   try {
     const key = await getHmacKey();
@@ -114,15 +206,45 @@ export async function verifySessionToken(token: string | undefined | null): Prom
       sigBuffer,
       new TextEncoder().encode(payloadB64)
     );
-    if (!valid) return false;
+    if (!valid) return null;
 
-    const payload = JSON.parse(new TextDecoder().decode(payloadBytes)) as SessionPayload;
-    if (payload.role !== "admin") return false;
+    const parsed = JSON.parse(new TextDecoder().decode(payloadBytes)) as
+      | SessionPayload
+      | LegacySessionPayload;
     const now = Math.floor(Date.now() / 1000);
-    return typeof payload.exp === "number" && payload.exp > now;
+    if (typeof parsed.exp !== "number" || parsed.exp <= now) return null;
+
+    if ((parsed as LegacySessionPayload).role === "admin") {
+      return {
+        userId: "env-superadmin",
+        studioId: "default",
+        role: "SUPER_ADMIN",
+        email: "superadmin@photoflow.local",
+        name: "SuperAdmin",
+        iat: parsed.iat,
+        exp: parsed.exp,
+      };
+    }
+
+    const modern = parsed as SessionPayload;
+    if (
+      (modern.role !== "SUPER_ADMIN" && modern.role !== "STUDIO_OWNER") ||
+      !modern.studioId ||
+      !modern.userId
+    ) {
+      return null;
+    }
+    return modern;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export async function verifySessionToken(
+  token: string | undefined | null
+): Promise<boolean> {
+  const payload = await verifySessionTokenPayload(token);
+  return payload !== null;
 }
 
 export function getSessionCookieOptions() {

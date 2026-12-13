@@ -23,7 +23,7 @@ function parseJsonArray<T>(raw: FormDataEntryValue | null, fallback: T[]): T[] {
 export async function createServicePackageAction(
   formData: FormData
 ): Promise<ActionResult<{ id: string }>> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
   const parsed = servicePackageInputSchema.safeParse({
     name: formData.get("name")?.toString() ?? "",
@@ -47,6 +47,7 @@ export async function createServicePackageAction(
 
   const created = await db.servicePackage.create({
     data: {
+      studioId: session.studioId,
       name: parsed.data.name,
       shootType: parsed.data.shootType,
       description: parsed.data.description,
@@ -69,7 +70,7 @@ export async function updateServicePackageAction(
   id: string,
   formData: FormData
 ): Promise<ActionResult> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
   const parsed = servicePackageInputSchema.safeParse({
     name: formData.get("name")?.toString() ?? "",
@@ -91,8 +92,8 @@ export async function updateServicePackageAction(
     };
   }
 
-  await db.servicePackage.update({
-    where: { id },
+  await db.servicePackage.updateMany({
+    where: { id, studioId: session.studioId },
     data: {
       name: parsed.data.name,
       shootType: parsed.data.shootType,
@@ -114,8 +115,8 @@ export async function updateServicePackageAction(
 export async function deleteServicePackageAction(
   id: string
 ): Promise<ActionResult> {
-  await requireAdminSession();
-  await db.servicePackage.delete({ where: { id } });
+  const session = await requireAdminSession();
+  await db.servicePackage.deleteMany({ where: { id, studioId: session.studioId } });
   revalidatePath("/offers");
   return { ok: true };
 }
@@ -123,7 +124,7 @@ export async function deleteServicePackageAction(
 export async function createQuoteAction(
   formData: FormData
 ): Promise<ActionResult<{ id: string; token: string }>> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
   const rawItems = parseJsonArray(formData.get("itemsJson"), []);
   const parsed = quoteInputSchema.safeParse({
@@ -151,6 +152,7 @@ export async function createQuoteAction(
 
   const created = await db.quote.create({
     data: {
+      studioId: session.studioId,
       title: parsed.data.title,
       clientId: parsed.data.clientId,
       leadId: parsed.data.leadId,
@@ -168,7 +170,7 @@ export async function createQuoteAction(
 
   if (parsed.data.leadId) {
     await db.lead.updateMany({
-      where: { id: parsed.data.leadId, status: "NEW" },
+      where: { id: parsed.data.leadId, studioId: session.studioId, status: "NEW" },
       data: { status: "PRICE_SENT", stageChangedAt: new Date() },
     });
     await db.clientActivity.create({
@@ -190,10 +192,10 @@ export async function updateQuoteStatusAction(
   id: string,
   status: QuoteStatus
 ): Promise<ActionResult> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
-  await db.quote.update({
-    where: { id },
+  await db.quote.updateMany({
+    where: { id, studioId: session.studioId },
     data: { status },
   });
 
@@ -202,8 +204,8 @@ export async function updateQuoteStatusAction(
 }
 
 export async function deleteQuoteAction(id: string): Promise<ActionResult> {
-  await requireAdminSession();
-  await db.quote.delete({ where: { id } });
+  const session = await requireAdminSession();
+  await db.quote.deleteMany({ where: { id, studioId: session.studioId } });
   revalidatePath("/offers");
   return { ok: true };
 }
@@ -212,10 +214,10 @@ export async function convertQuoteToShootAction(
   quoteId: string,
   startTimeIso: string
 ): Promise<ActionResult<{ shootId: string }>> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
-  const quote = await db.quote.findUnique({
-    where: { id: quoteId },
+  const quote = await db.quote.findFirst({
+    where: { id: quoteId, studioId: session.studioId },
     include: { lead: { select: { id: true, desiredDate: true, shoot: { select: { id: true } } } } },
   });
   if (!quote) {
@@ -231,7 +233,7 @@ export async function convertQuoteToShootAction(
     let resolvedClientId = quote.clientId;
     if (!resolvedClientId) {
       const createdClient = await tx.client.create({
-        data: { name: quote.clientName },
+        data: { studioId: quote.studioId, name: quote.clientName },
         select: { id: true },
       });
       resolvedClientId = createdClient.id;
@@ -245,6 +247,7 @@ export async function convertQuoteToShootAction(
 
     const shoot = await tx.shoot.create({
       data: {
+        studioId: quote.studioId,
         title: quote.title,
         status: "PLANNED",
         clientId: resolvedClientId,

@@ -14,14 +14,15 @@ export default async function PublicQuotePage({
 }) {
   const { token } = await params;
 
-  const [quote, settings] = await Promise.all([
-    db.quote.findUnique({ where: { token } }),
-    db.studioSettings.findUnique({ where: { id: "default" } }),
-  ]);
+  const quote = await db.quote.findUnique({ where: { token } });
 
   if (!quote) {
     notFound();
   }
+
+  const settings = await db.studioSettings.findUnique({
+    where: { studioId: quote.studioId },
+  });
 
   let effectiveStatus = quote.status;
   if (quote.status === "SENT") {

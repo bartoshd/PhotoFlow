@@ -13,6 +13,7 @@ import {
   Package,
   Search,
   Settings,
+  ShieldCheck,
   User,
   Users,
   Wallet,
@@ -59,9 +60,11 @@ const NAV_SHORTCUTS = [
 export function CommandPalette({
   open,
   onOpenChange,
+  isSuperAdmin,
 }: {
   open: boolean;
   onOpenChange: (next: boolean) => void;
+  isSuperAdmin?: boolean;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -160,7 +163,13 @@ export function CommandPalette({
               <p className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
                 Швидкий перехід
               </p>
-              {NAV_SHORTCUTS.map((item) => {
+              {...(isSuperAdmin
+                ? [
+                    ...NAV_SHORTCUTS,
+                    { href: "/superadmin", label: "Консоль SuperAdmin (студії)", icon: ShieldCheck },
+                  ]
+                : NAV_SHORTCUTS
+              ).map((item) => {
                 const Icon = item.icon;
                 return (
                   <button

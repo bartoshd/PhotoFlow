@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import {
   PublicBriefForm,
@@ -9,16 +10,35 @@ export const dynamic = "force-dynamic";
 export default async function PublicBriefPage({
   searchParams,
 }: {
-  searchParams: Promise<{ lang?: string }>;
+  searchParams: Promise<{ lang?: string; studio?: string }>;
 }) {
-  const { lang } = await searchParams;
+  const { lang, studio: studioParam } = await searchParams;
   const normalized: BriefLang =
     lang === "de" || lang === "en" || lang === "uk" ? lang : "uk";
 
-  const settings = await db.studioSettings.findUnique({
-    where: { id: "default" },
-    select: { businessName: true, logoUrl: true, brandColor: true },
-  });
+  const studio = studioParam?.trim()
+    ? await db.studio.findUnique({
+        where: { slug: studioParam.trim().toLowerCase() },
+        include: {
+          settings: {
+            select: { businessName: true, logoUrl: true, brandColor: true },
+          },
+        },
+      })
+    : await db.studio.findUnique({
+        where: { id: "default" },
+        include: {
+          settings: {
+            select: { businessName: true, logoUrl: true, brandColor: true },
+          },
+        },
+      });
+
+  if (studioParam?.trim() && (!studio || studio.status === "SUSPENDED")) {
+    notFound();
+  }
+
+  const settings = studio?.settings;
 
   return (
     <main
@@ -43,8 +63,9 @@ export default async function PublicBriefPage({
     >
       <PublicBriefForm
         initialLang={normalized}
+        studioSlug={studio?.slug ?? "bartosh"}
         studio={{
-          businessName: settings?.businessName ?? "BARTOSH Photography",
+          businessName: settings?.businessName ?? studio?.name ?? "BARTOSH Photography",
           logoUrl: settings?.logoUrl ?? null,
           brandColor: settings?.brandColor ?? "#FF6600",
         }}

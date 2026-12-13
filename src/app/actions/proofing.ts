@@ -29,7 +29,7 @@ export async function addProofingImagesAction(
     sortOrder?: number;
   }[]
 ): Promise<ActionResult<{ count: number }>> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
   const parsed = batchSchema.safeParse({ shootId, items });
   if (!parsed.success) {
@@ -37,6 +37,14 @@ export async function addProofingImagesAction(
       ok: false,
       error: parsed.error.issues[0]?.message ?? "Помилка валідації прев’ю",
     };
+  }
+
+  const ownedShoot = await db.shoot.findFirst({
+    where: { id: parsed.data.shootId, studioId: session.studioId },
+    select: { id: true },
+  });
+  if (!ownedShoot) {
+    return { ok: false, error: "Зйомку не знайдено" };
   }
 
   const existingMax = await db.proofingImage.aggregate({
@@ -64,7 +72,15 @@ export async function importGoogleDriveProofingAction(
   shootId: string,
   folderUrl: string
 ): Promise<ActionResult<{ added: number; totalFound: number }>> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
+
+  const ownedShoot = await db.shoot.findFirst({
+    where: { id: shootId, studioId: session.studioId },
+    select: { id: true },
+  });
+  if (!ownedShoot) {
+    return { ok: false, error: "Зйомку не знайдено" };
+  }
 
   const trimmed = folderUrl.trim();
   if (!trimmed) {
@@ -134,7 +150,7 @@ export async function updateShootGallerySettingsAction(
     galleryArchiveUrl?: string;
   }
 ): Promise<ActionResult> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
   const parsed = gallerySettingsSchema.safeParse({ shootId, ...input });
   if (!parsed.success) {
@@ -142,6 +158,14 @@ export async function updateShootGallerySettingsAction(
       ok: false,
       error: parsed.error.issues[0]?.message ?? "Некоректні налаштування галереї",
     };
+  }
+
+  const ownedShoot = await db.shoot.findFirst({
+    where: { id: parsed.data.shootId, studioId: session.studioId },
+    select: { id: true },
+  });
+  if (!ownedShoot) {
+    return { ok: false, error: "Зйомку не знайдено" };
   }
 
   const updated = await db.shoot.update({
@@ -164,12 +188,15 @@ export async function deleteProofingImageAction(
   imageId: string,
   shootId: string
 ): Promise<ActionResult> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
-  const existing = await db.proofingImage.findUnique({
-    where: { id: imageId },
+  const existing = await db.proofingImage.findFirst({
+    where: { id: imageId, shoot: { studioId: session.studioId } },
     select: { storageKey: true },
   });
+  if (!existing) {
+    return { ok: false, error: "Кадр не знайдено" };
+  }
 
   await db.proofingImage.delete({ where: { id: imageId } });
 
@@ -200,7 +227,7 @@ export async function saveProofingFeedbackAction(input: {
       shootId: true,
       filename: true,
       comment: true,
-      shoot: { select: { clientToken: true, title: true } },
+      shoot: { select: { clientToken: true, title: true, studioId: true } },
     },
   });
 
@@ -226,6 +253,7 @@ export async function saveProofingFeedbackAction(input: {
       where: { shootId: image.shootId, isFavorite: true },
     });
     await notifyProofingUpdated({
+      studioId: image.shoot.studioId,
       shootId: image.shootId,
       shootTitle: image.shoot.title,
       filename: image.filename,
@@ -248,6 +276,7 @@ export async function submitProofingSelectionAction(
     where: { clientToken },
     select: {
       id: true,
+      studioId: true,
       title: true,
       status: true,
       client: { select: { id: true, name: true } },
@@ -294,6 +323,7 @@ export async function submitProofingSelectionAction(
   });
 
   await notifyProofingSubmitted({
+    studioId: shoot.studioId,
     shootId: shoot.id,
     shootTitle: shoot.title,
     clientName: shoot.client.name,

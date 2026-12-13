@@ -17,12 +17,14 @@ import {
   Plus,
   Search,
   Settings,
+  ShieldCheck,
   Sun,
   Users,
   Wallet,
   X,
 } from "lucide-react";
 import { logoutAction } from "@/app/actions/auth";
+import { switchActiveStudioAction } from "@/app/actions/superadmin";
 import { CommandPalette } from "@/components/layout/command-palette";
 import { Button } from "@/components/ui/button";
 import { uk } from "@/lib/i18n/uk";
@@ -61,11 +63,36 @@ const MOBILE_MORE_ITEMS = [
 export function AppShell({
   children,
   studioTimezone,
+  userRole,
+  studioName,
+  studioSlug,
+  isImpersonating,
 }: {
   children: React.ReactNode;
   studioTimezone?: string;
+  userRole?: string;
+  studioName?: string;
+  studioSlug?: string;
+  isImpersonating?: boolean;
 }) {
   setRuntimeStudioTimezone(studioTimezone);
+
+  const isSuperAdmin = userRole === "SUPER_ADMIN";
+  const isBartoshDefault = !studioSlug || studioSlug === "bartosh";
+
+  const desktopNavItems = isSuperAdmin
+    ? [
+        ...DESKTOP_NAV_ITEMS,
+        { href: "/superadmin", label: "Суперадмін", icon: ShieldCheck },
+      ]
+    : DESKTOP_NAV_ITEMS;
+
+  const mobileMoreItems = isSuperAdmin
+    ? [
+        ...MOBILE_MORE_ITEMS,
+        { href: "/superadmin", label: "Суперадмін", icon: ShieldCheck },
+      ]
+    : MOBILE_MORE_ITEMS;
 
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -97,7 +124,7 @@ export function AppShell({
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
-  const isMoreActive = MOBILE_MORE_ITEMS.some((item) => isActive(item.href));
+  const isMoreActive = mobileMoreItems.some((item) => isActive(item.href));
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -105,21 +132,34 @@ export function AppShell({
       <aside className="hidden md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-64 md:flex-col md:border-r md:bg-card">
         <div className="flex h-16 items-center border-b px-5">
           <Link href="/" className="min-w-0 space-y-0.5">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/brand/bartosh-logo_light-bg.svg"
-              alt="BARTOSH photography"
-              className="h-7 w-auto dark:hidden"
-            />
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/brand/bartosh-logo_dark-bg.svg"
-              alt="BARTOSH photography"
-              className="hidden h-7 w-auto dark:block"
-            />
-            <p className="truncate text-[9px] font-medium uppercase tracking-[0.32em] text-muted-foreground">
-              Bonn · Köln · NRW
-            </p>
+            {isBartoshDefault ? (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/brand/bartosh-logo_light-bg.svg"
+                  alt="BARTOSH photography"
+                  className="h-7 w-auto dark:hidden"
+                />
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/brand/bartosh-logo_dark-bg.svg"
+                  alt="BARTOSH photography"
+                  className="hidden h-7 w-auto dark:block"
+                />
+                <p className="truncate text-[9px] font-medium uppercase tracking-[0.32em] text-muted-foreground">
+                  Bonn · Köln · NRW
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="truncate text-base font-medium tracking-tight text-foreground">
+                  {studioName || "PhotoFlow Studio"}
+                </p>
+                <p className="truncate text-[10px] font-medium uppercase tracking-[0.22em] text-muted-foreground">
+                  PhotoFlow · /{studioSlug}
+                </p>
+              </>
+            )}
           </Link>
         </div>
 
@@ -139,8 +179,8 @@ export function AppShell({
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1 p-3">
-          {DESKTOP_NAV_ITEMS.map((item) => {
+        <nav className="flex-1 space-y-1 overflow-y-auto p-3">
+          {desktopNavItems.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.href);
             return (
@@ -186,19 +226,27 @@ export function AppShell({
 
       {/* Mobile Top Header */}
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b bg-card/95 px-4 backdrop-blur md:hidden">
-        <Link href="/" className="flex items-center">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/brand/bartosh-compact_light-bg.svg"
-            alt="BARTOSH"
-            className="h-6 w-auto dark:hidden"
-          />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/brand/bartosh-compact_dark-bg.svg"
-            alt="BARTOSH"
-            className="hidden h-6 w-auto dark:block"
-          />
+        <Link href="/" className="flex min-w-0 items-center">
+          {isBartoshDefault ? (
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/brand/bartosh-compact_light-bg.svg"
+                alt="BARTOSH"
+                className="h-6 w-auto dark:hidden"
+              />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/brand/bartosh-compact_dark-bg.svg"
+                alt="BARTOSH"
+                className="hidden h-6 w-auto dark:block"
+              />
+            </>
+          ) : (
+            <span className="truncate text-sm font-medium tracking-tight">
+              {studioName || "PhotoFlow"}
+            </span>
+          )}
         </Link>
         <div className="flex items-center gap-1">
           <Button
@@ -252,6 +300,21 @@ export function AppShell({
 
       {/* Main Content */}
       <main className="md:pl-64">
+        {isImpersonating ? (
+          <div className="border-b border-amber-500/40 bg-amber-500/10 px-4 py-2 text-xs text-amber-800 dark:text-amber-300">
+            <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
+              <span>
+                Режим SuperAdmin: ви працюєте у просторі студії{" "}
+                <strong>{studioName}</strong> (<code>/{studioSlug}</code>)
+              </span>
+              <form action={switchActiveStudioAction.bind(null, null)}>
+                <Button type="submit" size="sm" variant="outline" className="h-7 text-xs">
+                  Повернутися в консоль SuperAdmin
+                </Button>
+              </form>
+            </div>
+          </div>
+        ) : null}
         <div className="mx-auto max-w-7xl px-4 py-5 pb-24 sm:px-6 md:py-8 md:pb-10 lg:px-8">
           {children}
         </div>
@@ -342,7 +405,7 @@ export function AppShell({
               </Button>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              {MOBILE_MORE_ITEMS.map((item) => {
+              {mobileMoreItems.map((item) => {
                 const Icon = item.icon;
                 const active = isActive(item.href);
                 return (
@@ -408,7 +471,11 @@ export function AppShell({
         </div>
       </nav>
 
-      <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
+      <CommandPalette
+        open={commandOpen}
+        onOpenChange={setCommandOpen}
+        isSuperAdmin={isSuperAdmin}
+      />
     </div>
   );
 }

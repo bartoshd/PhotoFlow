@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
-import { isAuthenticatedAdmin } from "@/lib/server-auth";
+import { getAdminSession } from "@/lib/server-auth";
 
 export async function GET(request: NextRequest) {
   const photoId = request.nextUrl.searchParams.get("id")?.trim();
@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
       previewUrl: true,
       downloadUrl: true,
       project: {
-        select: { classToken: true, allowDownload: true },
+        select: { studioId: true, classToken: true, allowDownload: true },
       },
     },
   });
@@ -32,7 +32,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  const isAdmin = await isAuthenticatedAdmin();
+  const adminSession = await getAdminSession();
+  const isAdmin = Boolean(adminSession && adminSession.studioId === photo.project.studioId);
   let authorized = isAdmin;
 
   if (!authorized && studentToken) {

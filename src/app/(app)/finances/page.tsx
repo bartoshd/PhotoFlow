@@ -1,12 +1,16 @@
 import { db } from "@/lib/db";
+import { requireAdminSession } from "@/lib/server-auth";
 import { FinancesWorkspace } from "@/components/finances/finances-workspace";
 
 export const dynamic = "force-dynamic";
 
 export default async function FinancesPage() {
+  const session = await requireAdminSession();
+  const studioId = session.studioId;
+
   const [shoots, expenses, settings] = await Promise.all([
     db.shoot.findMany({
-      where: { status: { not: "CANCELLED" } },
+      where: { studioId, status: { not: "CANCELLED" } },
       select: {
         id: true,
         title: true,
@@ -27,10 +31,11 @@ export default async function FinancesPage() {
       orderBy: { startTime: "desc" },
     }),
     db.expense.findMany({
+      where: { studioId },
       include: { shoot: { select: { title: true } } },
       orderBy: { date: "desc" },
     }),
-    db.studioSettings.findUnique({ where: { id: "default" } }),
+    db.studioSettings.findUnique({ where: { studioId } }),
   ]);
 
   return (

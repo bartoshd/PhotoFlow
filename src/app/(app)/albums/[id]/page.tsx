@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { AlbumProjectWorkspace } from "@/components/albums/album-project-workspace";
 import { db } from "@/lib/db";
+import { requireAdminSession } from "@/lib/server-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -9,10 +10,11 @@ export default async function AlbumProjectPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const session = await requireAdminSession();
   const { id } = await params;
 
-  const project = await db.albumProject.findUnique({
-    where: { id },
+  const project = await db.albumProject.findFirst({
+    where: { id, studioId: session.studioId },
     include: {
       shoot: { select: { id: true, title: true } },
       client: { select: { id: true, name: true, companyName: true } },

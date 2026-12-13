@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
-import { isAuthenticatedAdmin } from "@/lib/server-auth";
+import { getAdminSession } from "@/lib/server-auth";
 import { uk } from "@/lib/i18n/uk";
 
 function escapeCsvCell(value: string | number | boolean | null | undefined): string {
@@ -18,10 +18,11 @@ function formatIsoDate(d: Date | null | undefined): string {
 }
 
 export async function GET(request: NextRequest) {
-  const isAuth = await isAuthenticatedAdmin();
-  if (!isAuth) {
+  const session = await getAdminSession();
+  if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const studioId = session.studioId;
 
   const scope = request.nextUrl.searchParams.get("scope") ?? "combined";
 
@@ -29,6 +30,7 @@ export async function GET(request: NextRequest) {
     scope === "expenses"
       ? Promise.resolve([])
       : db.shoot.findMany({
+          where: { studioId },
           include: {
             client: true,
             expenses: true,
@@ -39,6 +41,7 @@ export async function GET(request: NextRequest) {
     scope === "shoots"
       ? Promise.resolve([])
       : db.expense.findMany({
+          where: { studioId },
           include: {
             shoot: {
               select: { title: true },

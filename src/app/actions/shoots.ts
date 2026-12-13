@@ -39,8 +39,8 @@ function extractShootData(formData: FormData, timeZone: string) {
 export async function createShootAction(
   formData: FormData
 ): Promise<ActionResult<{ id: string }>> {
-  await requireAdminSession();
-  const tz = await getStudioTimezone();
+  const session = await requireAdminSession();
+  const tz = await getStudioTimezone(session.studioId);
 
   const parsed = shootInputSchema.safeParse(extractShootData(formData, tz));
   if (!parsed.success) {
@@ -50,8 +50,16 @@ export async function createShootAction(
     };
   }
 
+  const clientExists = await db.client.findFirst({
+    where: { id: parsed.data.clientId, studioId: session.studioId },
+    select: { id: true },
+  });
+  if (!clientExists) {
+    return { ok: false, error: "Клієнта не знайдено" };
+  }
+
   const created = await db.shoot.create({
-    data: parsed.data,
+    data: { studioId: session.studioId, ...parsed.data },
     select: { id: true },
   });
 
@@ -67,8 +75,8 @@ export async function updateShootAction(
   id: string,
   formData: FormData
 ): Promise<ActionResult> {
-  await requireAdminSession();
-  const tz = await getStudioTimezone();
+  const session = await requireAdminSession();
+  const tz = await getStudioTimezone(session.studioId);
 
   const parsed = shootInputSchema.safeParse(extractShootData(formData, tz));
   if (!parsed.success) {
@@ -78,12 +86,15 @@ export async function updateShootAction(
     };
   }
 
-  const existing = await db.shoot.findUnique({
-    where: { id },
+  const existing = await db.shoot.findFirst({
+    where: { id, studioId: session.studioId },
     select: { startTime: true },
   });
+  if (!existing) {
+    return { ok: false, error: "Зйомку не знайдено" };
+  }
   const startTimeChanged =
-    existing && existing.startTime.getTime() !== parsed.data.startTime.getTime();
+    existing.startTime.getTime() !== parsed.data.startTime.getTime();
 
   await db.shoot.update({
     where: { id },
@@ -106,8 +117,8 @@ export async function updateShootScheduleLocationAction(
   id: string,
   formData: FormData
 ): Promise<ActionResult> {
-  await requireAdminSession();
-  const tz = await getStudioTimezone();
+  const session = await requireAdminSession();
+  const tz = await getStudioTimezone(session.studioId);
 
   const parsed = shootScheduleLocationSchema.safeParse({
     startTime: reparseFormDate(formData.get("startTime"), tz) ?? "",
@@ -125,8 +136,8 @@ export async function updateShootScheduleLocationAction(
     };
   }
 
-  const existing = await db.shoot.findUnique({
-    where: { id },
+  const existing = await db.shoot.findFirst({
+    where: { id, studioId: session.studioId },
     select: { startTime: true, clientId: true, clientToken: true },
   });
   if (!existing) {
@@ -157,17 +168,20 @@ export async function updateShootStatusAction(
   id: string,
   status: ShootStatus
 ): Promise<ActionResult> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
   const parsed = shootStatusSchema.safeParse(status);
   if (!parsed.success) {
     return { ok: false, error: "Некоректний статус зйомки" };
   }
 
-  await db.shoot.update({
-    where: { id },
+  const updated = await db.shoot.updateMany({
+    where: { id, studioId: session.studioId },
     data: { status: parsed.data },
   });
+  if (updated.count === 0) {
+    return { ok: false, error: "Зйомку не знайдено" };
+  }
 
   revalidatePath("/shoots");
   revalidatePath(`/shoots/${id}`);
@@ -176,9 +190,9 @@ export async function updateShootStatusAction(
 }
 
 export async function deleteShootAction(id: string): Promise<ActionResult> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
-  await db.shoot.delete({ where: { id } });
+  await db.shoot.deleteMany({ where: { id, studioId: session.studioId } });
 
   revalidatePath("/shoots");
   revalidatePath("/clients");
@@ -190,7 +204,7 @@ export async function deleteShootAction(id: string): Promise<ActionResult> {
 export async function createExpenseAction(
   formData: FormData
 ): Promise<ActionResult<{ id: string }>> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
   const parsed = expenseInputSchema.safeParse({
     shootId: formData.get("shootId")?.toString(),
@@ -208,8 +222,16 @@ export async function createExpenseAction(
     };
   }
 
+  if (parsed.data.shootId) {
+    const ownedShoot = await db.shoot.findFirst({
+      where: { id: parsed.data.shootId, studioId: session.studioId },
+      select: { id: true },
+    });
+    if (!ownedShoot) return { ok: false, error: "Зйомку не знайдено" };
+  }
+
   const created = await db.expense.create({
-    data: parsed.data,
+    data: { studioId: session.studioId, ...parsed.data },
     select: { id: true },
   });
 
@@ -226,10 +248,10 @@ export async function toggleExpensePaidAction(
   isPaid: boolean,
   shootId?: string | null
 ): Promise<ActionResult> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
-  await db.expense.update({
-    where: { id: expenseId },
+  await db.expense.updateMany({
+    where: { id: expenseId, studioId: session.studioId },
     data: { isPaid },
   });
 
@@ -245,9 +267,11 @@ export async function deleteExpenseAction(
   expenseId: string,
   shootId?: string | null
 ): Promise<ActionResult> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
-  await db.expense.delete({ where: { id: expenseId } });
+  await db.expense.deleteMany({
+    where: { id: expenseId, studioId: session.studioId },
+  });
 
   if (shootId) {
     revalidatePath(`/shoots/${shootId}`);
@@ -262,7 +286,7 @@ export async function updateShootPaymentStatusAction(
   shootId: string,
   payload: { isDepositPaid?: boolean; isFullyPaid?: boolean }
 ): Promise<ActionResult> {
-  await requireAdminSession();
+  const session = await requireAdminSession();
 
   const data: { isDepositPaid?: boolean; isFullyPaid?: boolean } = {};
   if (typeof payload.isDepositPaid === "boolean") {
@@ -275,8 +299,8 @@ export async function updateShootPaymentStatusAction(
     }
   }
 
-  await db.shoot.update({
-    where: { id: shootId },
+  await db.shoot.updateMany({
+    where: { id: shootId, studioId: session.studioId },
     data,
   });
 

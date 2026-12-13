@@ -1,18 +1,30 @@
+import crypto from "crypto";
 import { SettingsWorkspace } from "@/components/settings/settings-workspace";
 import { db } from "@/lib/db";
+import { requireAdminSession } from "@/lib/server-auth";
+import { getOrCreateStudioSettings } from "@/lib/studio-timezone";
 
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
-  const settings = await db.studioSettings.upsert({
-    where: { id: "default" },
-    create: { id: "default" },
-    update: {},
-  });
+  const session = await requireAdminSession();
+  const settings = await getOrCreateStudioSettings(session.studioId);
+  const calendarToken =
+    settings.calendarToken ??
+    (
+      await db.studioSettings.update({
+        where: { id: settings.id },
+        data: { calendarToken: crypto.randomUUID() },
+        select: { calendarToken: true },
+      })
+    ).calendarToken ??
+    "";
 
   return (
     <SettingsWorkspace
       settings={{
+        studioSlug: session.studioSlug,
+        calendarToken,
         businessName: settings.businessName,
         ownerName: settings.ownerName,
         address: settings.address,
@@ -24,6 +36,8 @@ export default async function SettingsPage() {
         isKleinunternehmer: settings.isKleinunternehmer,
         nextInvoiceNumber: settings.nextInvoiceNumber,
         webhookSecret: settings.webhookSecret,
+        telegramChatId: settings.telegramChatId,
+        telegramThreadId: settings.telegramThreadId,
         digestEnabled: settings.digestEnabled,
         digestTime: settings.digestTime,
         digestTimezone: settings.digestTimezone,

@@ -1,5 +1,6 @@
 import type { Currency } from "@prisma/client";
 import { db } from "@/lib/db";
+import { requireAdminSession } from "@/lib/server-auth";
 import {
   ClientsDirectory,
   type ClientListItem,
@@ -12,9 +13,11 @@ export default async function ClientsPage({
 }: {
   searchParams: Promise<{ new?: string }>;
 }) {
+  const session = await requireAdminSession();
   const [{ new: openNew }, clients] = await Promise.all([
     searchParams,
     db.client.findMany({
+      where: { studioId: session.studioId },
     include: {
       shoots: {
         where: { status: { not: "CANCELLED" } },

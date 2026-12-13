@@ -1,21 +1,21 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { generateInvoicePdf } from "@/lib/pdf";
-import { isAuthenticatedAdmin } from "@/lib/server-auth";
+import { getAdminSession } from "@/lib/server-auth";
 
 export async function GET(
   _request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const isAuth = await isAuthenticatedAdmin();
-  if (!isAuth) {
+  const session = await getAdminSession();
+  if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const { id } = await context.params;
 
-  const shoot = await db.shoot.findUnique({
-    where: { id },
+  const shoot = await db.shoot.findFirst({
+    where: { id, studioId: session.studioId },
     include: { client: true },
   });
   if (!shoot) {
@@ -24,8 +24,8 @@ export async function GET(
 
   const { invoiceNumber, issueDate, paymentDueDate, studio } = await db.$transaction(async (tx) => {
     const settings = await tx.studioSettings.upsert({
-      where: { id: "default" },
-      create: { id: "default" },
+      where: { studioId: shoot.studioId },
+      create: { studioId: shoot.studioId },
       update: {},
     });
 
@@ -63,7 +63,7 @@ export async function GET(
       },
     });
     await tx.studioSettings.update({
-      where: { id: "default" },
+      where: { studioId: shoot.studioId },
       data: { nextInvoiceNumber: { increment: 1 } },
     });
 
