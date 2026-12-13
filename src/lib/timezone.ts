@@ -1,21 +1,176 @@
 export const STUDIO_TIMEZONE = "Europe/Berlin";
 
 export const POPULAR_STUDIO_TIMEZONES: Array<{ value: string; label: string }> = [
-  { value: "Europe/Berlin", label: "Europe/Berlin (Німеччина · CET/CEST)" },
-  { value: "Europe/Kyiv", label: "Europe/Kyiv (Україна · EET/EEST)" },
-  { value: "Europe/Warsaw", label: "Europe/Warsaw (Польща · CET/CEST)" },
-  { value: "Europe/Vienna", label: "Europe/Vienna (Австрія · CET/CEST)" },
-  { value: "Europe/Prague", label: "Europe/Prague (Чехія · CET/CEST)" },
-  { value: "Europe/Zurich", label: "Europe/Zurich (Швейцарія · CET/CEST)" },
-  { value: "Europe/Paris", label: "Europe/Paris (Франція · CET/CEST)" },
-  { value: "Europe/London", label: "Europe/London (Велика Британія · GMT/BST)" },
-  { value: "Europe/Madrid", label: "Europe/Madrid (Іспанія · CET/CEST)" },
-  { value: "America/New_York", label: "America/New_York (Східне узбережжя США)" },
-  { value: "America/Toronto", label: "America/Toronto (Канада · ET)" },
-  { value: "America/Los_Angeles", label: "America/Los_Angeles (Захід США · PT)" },
-  { value: "Asia/Dubai", label: "Asia/Dubai (ОАЕ · GST)" },
-  { value: "UTC", label: "UTC (Всесвітній час)" },
+  { value: "Europe/Berlin", label: "UTC+01:00 / CET · Берлін, Прага, Варшава, Відень, Париж" },
+  { value: "Europe/Kyiv", label: "UTC+02:00 / EET · Київ, Вільнюс, Бухарест, Афіни" },
+  { value: "Europe/London", label: "UTC+00:00 / GMT · Лондон, Дублін, Лісабон" },
+  { value: "Asia/Dubai", label: "UTC+04:00 / GST · Дубай, Баку, Тбілісі" },
+  { value: "Asia/Tokyo", label: "UTC+09:00 / JST · Токіо, Сеул" },
+  { value: "Australia/Sydney", label: "UTC+10:00 / AEST · Сідней, Мельбурн" },
+  { value: "America/New_York", label: "UTC-05:00 / EST · Нью-Йорк, Торонто, Маямі" },
+  { value: "America/Chicago", label: "UTC-06:00 / CST · Чикаго, Даллас, Мехіко" },
+  { value: "America/Los_Angeles", label: "UTC-08:00 / PST · Лос-Анджелес, Ванкувер" },
+  { value: "UTC", label: "UTC+00:00 · Всесвітній координований час (UTC)" },
 ];
+
+export interface TimeZoneOption {
+  value: string;
+  label: string;
+  offsetMinutes: number;
+}
+
+export interface TimeZoneRegionGroup {
+  region: string;
+  zones: TimeZoneOption[];
+}
+
+const REGION_LABELS: Record<string, string> = {
+  Europe: "Європа",
+  America: "Америка (Північна та Південна)",
+  Asia: "Азія",
+  Pacific: "Тихий океан",
+  Australia: "Австралія",
+  Africa: "Африка",
+  Atlantic: "Атлантика",
+  Indian: "Індійський океан",
+  Arctic: "Арктика",
+  Antarctica: "Антарктида",
+  Other: "UTC та інші",
+};
+
+const REGION_ORDER = [
+  "Europe",
+  "America",
+  "Asia",
+  "Australia",
+  "Pacific",
+  "Africa",
+  "Atlantic",
+  "Indian",
+  "Arctic",
+  "Antarctica",
+  "Other",
+];
+
+const FALLBACK_IANA_TIMEZONES = [
+  "UTC",
+  "Europe/London",
+  "Europe/Dublin",
+  "Europe/Lisbon",
+  "Europe/Madrid",
+  "Europe/Paris",
+  "Europe/Brussels",
+  "Europe/Amsterdam",
+  "Europe/Berlin",
+  "Europe/Zurich",
+  "Europe/Rome",
+  "Europe/Vienna",
+  "Europe/Prague",
+  "Europe/Warsaw",
+  "Europe/Budapest",
+  "Europe/Stockholm",
+  "Europe/Oslo",
+  "Europe/Copenhagen",
+  "Europe/Kyiv",
+  "Europe/Bucharest",
+  "Europe/Sofia",
+  "Europe/Athens",
+  "Europe/Helsinki",
+  "Europe/Riga",
+  "Europe/Tallinn",
+  "Europe/Vilnius",
+  "Europe/Chisinau",
+  "Europe/Istanbul",
+  "Asia/Tbilisi",
+  "Asia/Yerevan",
+  "Asia/Baku",
+  "Asia/Dubai",
+  "Asia/Jerusalem",
+  "Asia/Almaty",
+  "Asia/Bangkok",
+  "Asia/Singapore",
+  "Asia/Hong_Kong",
+  "Asia/Tokyo",
+  "Asia/Seoul",
+  "Australia/Perth",
+  "Australia/Adelaide",
+  "Australia/Sydney",
+  "Pacific/Auckland",
+  "America/St_Johns",
+  "America/Halifax",
+  "America/New_York",
+  "America/Toronto",
+  "America/Chicago",
+  "America/Mexico_City",
+  "America/Denver",
+  "America/Phoenix",
+  "America/Los_Angeles",
+  "America/Vancouver",
+  "America/Anchorage",
+  "Pacific/Honolulu",
+  "America/Sao_Paulo",
+  "America/Argentina/Buenos_Aires",
+  "Africa/Cairo",
+  "Africa/Johannesburg",
+  "Africa/Casablanca",
+];
+
+function formatUtcOffsetLabel(offsetMinutes: number): string {
+  const sign = offsetMinutes >= 0 ? "+" : "-";
+  const abs = Math.abs(offsetMinutes);
+  const hh = String(Math.floor(abs / 60)).padStart(2, "0");
+  const mm = String(abs % 60).padStart(2, "0");
+  return `UTC${sign}${hh}:${mm}`;
+}
+
+export function getAllTimeZoneGroups(referenceDate = new Date()): TimeZoneRegionGroup[] {
+  let supported: string[] = [];
+  try {
+    if (typeof Intl.supportedValuesOf === "function") {
+      supported = Intl.supportedValuesOf("timeZone");
+    }
+  } catch {
+    supported = [];
+  }
+
+  const uniqueSet = new Set<string>(
+    supported.length > 0 ? [...supported, "UTC"] : FALLBACK_IANA_TIMEZONES
+  );
+
+  const buckets = new Map<string, TimeZoneOption[]>();
+  for (const zone of uniqueSet) {
+    let offsetMinutes = 0;
+    try {
+      offsetMinutes = getTimeZoneOffsetMinutes(referenceDate, zone);
+    } catch {
+      continue;
+    }
+
+    const prefix = zone.includes("/") ? zone.split("/")[0] : "Other";
+    const regionKey = prefix in REGION_LABELS ? prefix : "Other";
+    const prettyZone = zone.replace(/_/g, " ");
+    const label = `(${formatUtcOffsetLabel(offsetMinutes)}) ${prettyZone}`;
+
+    const list = buckets.get(regionKey) ?? [];
+    list.push({ value: zone, label, offsetMinutes });
+    buckets.set(regionKey, list);
+  }
+
+  return REGION_ORDER.filter((key) => (buckets.get(key)?.length ?? 0) > 0).map(
+    (key) => {
+      const zones = (buckets.get(key) ?? []).sort((a, b) => {
+        if (a.offsetMinutes !== b.offsetMinutes) {
+          return a.offsetMinutes - b.offsetMinutes;
+        }
+        return a.value.localeCompare(b.value);
+      });
+      return {
+        region: REGION_LABELS[key] ?? key,
+        zones,
+      };
+    }
+  );
+}
 
 export function isValidIanaTimeZone(timeZone: string): boolean {
   const trimmed = timeZone.trim();

@@ -11,6 +11,7 @@ import {
   Plus,
   Search,
   ShieldCheck,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import {
@@ -21,6 +22,8 @@ import {
   switchActiveStudioAction,
   updateStudioMetaAction,
 } from "@/app/actions/superadmin";
+import { TimezoneSelect } from "@/components/shared/timezone-select";
+import { PASSWORD_MIN_LENGTH, generateStrongPassword } from "@/lib/password-policy";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -109,6 +112,7 @@ export function SuperAdminWorkspace({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [editingStudio, setEditingStudio] = useState<SuperAdminStudioRow | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [manualPassword, setManualPassword] = useState("");
 
   const filtered = studios.filter((s) => {
     if (statusFilter !== "ALL" && s.status !== statusFilter) return false;
@@ -199,6 +203,7 @@ export function SuperAdminWorkspace({
         return;
       }
       setCreateOpen(false);
+      setManualPassword("");
       router.refresh();
     });
   }
@@ -546,12 +551,36 @@ export function SuperAdminWorkspace({
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <Label htmlFor="new-password">Тимчасовий пароль *</Label>
-                <Input id="new-password" name="password" type="password" required minLength={6} />
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="new-password">Тимчасовий пароль *</Label>
+                  <button
+                    type="button"
+                    onClick={() => setManualPassword(generateStrongPassword())}
+                    className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    Згенерувати
+                  </button>
+                </div>
+                <Input
+                  id="new-password"
+                  name="password"
+                  type="text"
+                  value={manualPassword}
+                  onChange={(e) => setManualPassword(e.target.value)}
+                  placeholder="Мін. 10 симв., A-z, 0-9, !@#"
+                  required
+                  minLength={PASSWORD_MIN_LENGTH}
+                />
               </div>
               <div className="space-y-1">
                 <Label htmlFor="new-timezone">Часовий пояс</Label>
-                <Input id="new-timezone" name="digestTimezone" defaultValue="Europe/Kyiv" />
+                <TimezoneSelect
+                  id="new-timezone"
+                  name="digestTimezone"
+                  defaultValue="Europe/Kyiv"
+                  className="h-9"
+                />
               </div>
             </div>
 

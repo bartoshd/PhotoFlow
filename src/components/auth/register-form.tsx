@@ -1,29 +1,44 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
-import { Building2, CheckCircle2, Globe, Lock, Mail, Phone, Send, User } from "lucide-react";
+import { useActionState, useState } from "react";
+import {
+  Building2,
+  Check,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Globe,
+  Lock,
+  Mail,
+  Phone,
+  Send,
+  User,
+  X,
+} from "lucide-react";
 import { registerStudioAction, type RegisterActionState } from "@/app/actions/auth";
+import { TimezoneSelect } from "@/components/shared/timezone-select";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  PASSWORD_MIN_LENGTH,
+  evaluatePasswordStrength,
+} from "@/lib/password-policy";
 
 const initialState: RegisterActionState = {};
 
-const COMMON_TIMEZONES = [
-  "Europe/Berlin",
-  "Europe/Kyiv",
-  "Europe/Warsaw",
-  "Europe/Prague",
-  "Europe/Vienna",
-  "Europe/London",
-  "America/New_York",
-];
-
 export function RegisterForm() {
   const [state, formAction, isPending] = useActionState(registerStudioAction, initialState);
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+
+  const strength = evaluatePasswordStrength(password);
+  const passwordsMatch = confirmPassword.length > 0 && password === confirmPassword;
+  const passwordMismatch = confirmPassword.length > 0 && password !== confirmPassword;
 
   if (state.success) {
     return (
@@ -156,52 +171,109 @@ export function RegisterForm() {
               <Label htmlFor="digestTimezone">Часовий пояс (IANA)</Label>
               <div className="relative">
                 <Globe className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <select
+                <TimezoneSelect
                   id="digestTimezone"
                   name="digestTimezone"
                   defaultValue="Europe/Berlin"
-                  className="h-10 w-full border border-input bg-background pl-9 pr-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                >
-                  {COMMON_TIMEZONES.map((tz) => (
-                    <option key={tz} value={tz}>
-                      {tz}
-                    </option>
-                  ))}
-                </select>
+                  className="pl-9"
+                />
               </div>
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="password">Пароль (мін. 6 символів) *</Label>
-              <div className="relative">
-                <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  id="password"
-                  name="password"
-                  type="password"
-                  placeholder="••••••••"
-                  className="h-10 pl-9"
-                  required
-                  minLength={6}
-                />
+          <div className="space-y-3">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="password">Пароль (мін. {PASSWORD_MIN_LENGTH} символів) *</Label>
+                <div className="relative">
+                  <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    id="password"
+                    name="password"
+                    type={showPassword ? "text" : "password"}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Напр. Studio#2026!"
+                    className="h-10 pl-9 pr-9"
+                    required
+                    minLength={PASSWORD_MIN_LENGTH}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? "Сховати пароль" : "Показати пароль"}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="confirmPassword">Повторіть пароль *</Label>
+                <div className="relative">
+                  <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    id="confirmPassword"
+                    name="confirmPassword"
+                    type={showPassword ? "text" : "password"}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Повторіть пароль"
+                    className="h-10 pl-9"
+                    required
+                    minLength={PASSWORD_MIN_LENGTH}
+                  />
+                </div>
+                {passwordMismatch ? (
+                  <p className="text-[11px] text-destructive">Паролі не співпадають</p>
+                ) : passwordsMatch ? (
+                  <p className="text-[11px] text-emerald-600 dark:text-emerald-400">
+                    Паролі збігаються
+                  </p>
+                ) : null}
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="confirmPassword">Повторіть пароль *</Label>
-              <div className="relative">
-                <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  id="confirmPassword"
-                  name="confirmPassword"
-                  type="password"
-                  placeholder="••••••••"
-                  className="h-10 pl-9"
-                  required
-                  minLength={6}
-                />
+            <div className="space-y-2 border bg-muted/30 p-3">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-medium text-muted-foreground">Надійність пароля</span>
+                <span className="font-mono text-muted-foreground">
+                  {strength.passedCount}/{strength.totalCount}
+                </span>
+              </div>
+              <div className="grid grid-cols-6 gap-1">
+                {strength.checks.map((rule, idx) => (
+                  <div
+                    key={rule.id}
+                    className={
+                      idx < strength.passedCount
+                        ? strength.allPassed
+                          ? "h-1 bg-emerald-600"
+                          : "h-1 bg-primary"
+                        : "h-1 bg-border"
+                    }
+                  />
+                ))}
+              </div>
+              <div className="grid grid-cols-1 gap-1 pt-0.5 text-[11px] sm:grid-cols-2">
+                {strength.checks.map((rule) => (
+                  <div
+                    key={rule.id}
+                    className={
+                      rule.passed
+                        ? "flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400"
+                        : "flex items-center gap-1.5 text-muted-foreground"
+                    }
+                  >
+                    {rule.passed ? (
+                      <Check className="h-3 w-3 shrink-0" />
+                    ) : (
+                      <X className="h-3 w-3 shrink-0 opacity-50" />
+                    )}
+                    <span>{rule.label}</span>
+                  </div>
+                ))}
               </div>
             </div>
           </div>

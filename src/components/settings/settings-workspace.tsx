@@ -17,6 +17,7 @@ import {
 import type { Currency } from "@prisma/client";
 import { updateStudioSettingsAction } from "@/app/actions/studio";
 import { CopyLinkButton } from "@/components/shared/copy-link-button";
+import { TimezoneSelect } from "@/components/shared/timezone-select";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -26,6 +27,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { uk } from "@/lib/i18n/uk";
 import {
   POPULAR_STUDIO_TIMEZONES,
+  getAllTimeZoneGroups,
   isValidIanaTimeZone,
   setRuntimeStudioTimezone,
 } from "@/lib/timezone";
@@ -71,9 +73,11 @@ export function SettingsWorkspace({
 }: {
   settings: StudioSettingsFullValues;
 }) {
-  const isPresetTz = POPULAR_STUDIO_TIMEZONES.some(
-    (item) => item.value === settings.digestTimezone
-  );
+  const isPresetTz =
+    POPULAR_STUDIO_TIMEZONES.some((item) => item.value === settings.digestTimezone) ||
+    getAllTimeZoneGroups().some((group) =>
+      group.zones.some((z) => z.value === settings.digestTimezone)
+    );
   const [selectedTzOption, setSelectedTzOption] = useState<string>(
     isPresetTz ? settings.digestTimezone : CUSTOM_TZ_OPTION
   );
@@ -293,21 +297,13 @@ export function SettingsWorkspace({
           <CardContent className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="st-tz-select">Локація / часовий пояс</Label>
-              <select
+              <TimezoneSelect
                 id="st-tz-select"
                 value={selectedTzOption}
-                onChange={(e) => setSelectedTzOption(e.target.value)}
-                className="flex h-10 w-full border border-input bg-background px-3 py-1 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              >
-                {POPULAR_STUDIO_TIMEZONES.map((tz) => (
-                  <option key={tz.value} value={tz.value}>
-                    {tz.label}
-                  </option>
-                ))}
-                <option value={CUSTOM_TZ_OPTION}>
-                  Інший IANA часовий пояс (ввести вручну)...
-                </option>
-              </select>
+                onChange={setSelectedTzOption}
+                includeCustomOption
+                customOptionValue={CUSTOM_TZ_OPTION}
+              />
             </div>
 
             {selectedTzOption === CUSTOM_TZ_OPTION ? (

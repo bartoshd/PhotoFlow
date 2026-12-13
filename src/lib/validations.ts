@@ -1,5 +1,27 @@
 import { z } from "zod";
+import {
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  getPasswordValidationError,
+} from "@/lib/password-policy";
 import { isValidIanaTimeZone, parseStudioDateInput } from "@/lib/timezone";
+
+const strongPasswordSchema = z
+  .string()
+  .min(
+    PASSWORD_MIN_LENGTH,
+    `Пароль має містити щонайменше ${PASSWORD_MIN_LENGTH} символів`
+  )
+  .max(PASSWORD_MAX_LENGTH, `Пароль занадто довгий (макс. ${PASSWORD_MAX_LENGTH})`)
+  .superRefine((pw, ctx) => {
+    const err = getPasswordValidationError(pw);
+    if (err) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: err,
+      });
+    }
+  });
 
 export const currencySchema = z.enum(["EUR", "UAH", "USD"]);
 export const clientTypeSchema = z.enum(["INDIVIDUAL", "COMPANY"]);
@@ -553,7 +575,7 @@ export const registerStudioSchema = z
       .refine((v) => isValidIanaTimeZone(v), {
         message: "Некоректний часовий пояс IANA (напр. Europe/Kyiv)",
       }),
-    password: z.string().min(6, "Пароль має містити щонайменше 6 символів").max(128),
+    password: strongPasswordSchema,
     confirmPassword: z.string().min(1, "Підтвердіть пароль"),
     note: optionalString,
   })
@@ -581,7 +603,7 @@ export const superAdminCreateStudioSchema = z.object({
     .max(48),
   ownerName: z.string().trim().min(2, "Вкажіть ім’я власника").max(80),
   email: z.string().trim().email("Некоректний Email"),
-  password: z.string().min(6, "Пароль мін. 6 символів").max(128),
+  password: strongPasswordSchema,
   phone: optionalString,
   digestTimezone: z
     .string()
