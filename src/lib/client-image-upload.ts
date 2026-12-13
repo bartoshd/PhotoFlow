@@ -1,3 +1,5 @@
+import { preserveJpegMetadata } from "@/lib/jpeg-metadata";
+
 export interface UploadedPhotoDescriptor {
   filename: string;
   previewUrl: string;
@@ -23,13 +25,15 @@ export async function compressImageToJpegBlob(
   ctx.drawImage(bitmap, 0, 0, width, height);
   bitmap.close();
 
-  return new Promise<Blob>((resolve, reject) => {
+  const rawBlob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
       (b) => (b ? resolve(b) : reject(new Error("Canvas export failed"))),
       "image/jpeg",
       quality
     );
   });
+
+  return preserveJpegMetadata(file, rawBlob);
 }
 
 export function blobToDataUrl(blob: Blob): Promise<string> {

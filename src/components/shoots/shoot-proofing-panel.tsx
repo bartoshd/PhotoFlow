@@ -29,6 +29,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  blobToDataUrl,
+  compressImageToJpegBlob,
+  stripFileExtension,
+} from "@/lib/client-image-upload";
 import { uk } from "@/lib/i18n/uk";
 import { cn, formatDateTimeUk } from "@/lib/utils";
 
@@ -40,46 +45,6 @@ export interface ProofingImageRow {
   tags: string[];
   isFavorite: boolean;
   comment: string | null;
-}
-
-async function compressProofingBlob(file: File): Promise<Blob> {
-  const bitmap = await createImageBitmap(file);
-  const maxDim = 1500;
-  const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
-  const width = Math.max(1, Math.round(bitmap.width * scale));
-  const height = Math.max(1, Math.round(bitmap.height * scale));
-
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Canvas unavailable");
-  ctx.drawImage(bitmap, 0, 0, width, height);
-  bitmap.close();
-
-  return new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(
-      (b) => (b ? resolve(b) : reject(new Error("Canvas export failed"))),
-      "image/jpeg",
-      0.78
-    );
-  });
-}
-
-function blobToDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () =>
-      typeof reader.result === "string"
-        ? resolve(reader.result)
-        : reject(new Error("Read failed"));
-    reader.onerror = () => reject(new Error("Read failed"));
-    reader.readAsDataURL(blob);
-  });
-}
-
-function stripExtension(name: string): string {
-  return name.replace(/\.[^/.]+$/, "");
 }
 
 function resolveAdminThumbSrc(img: ProofingImageRow): string {
@@ -145,7 +110,7 @@ export function ShootProofingPanel({
   }, [images, filter, stats]);
 
   async function copyLightroomList(scope: string, subset: ProofingImageRow[]) {
-    const str = subset.map((i) => stripExtension(i.filename)).join(", ");
+    const str = subset.map((i) => stripFileExtension(i.filename)).join(", ");
     if (!str) return;
     try {
       await navigator.clipboard.writeText(str);
@@ -167,8 +132,8 @@ export function ShootProofingPanel({
       setUploadProgress(`Стиснення ${files.length} фото...`);
       const compressed: { filename: string; blob: Blob }[] = [];
       for (const file of files) {
-        const blob = await compressProofingBlob(file);
-        compressed.push({ filename: stripExtension(file.name), blob });
+        const blob = await compressImageToJpegBlob(file);
+        compressed.push({ filename: stripFileExtension(file.name), blob });
       }
 
       if (r2Configured) {
@@ -311,7 +276,7 @@ export function ShootProofingPanel({
     setError(null);
     startTransition(async () => {
       const res = await addProofingImagesAction(shootId, [
-        { filename: stripExtension(filename.trim()), previewUrl: previewUrl.trim() },
+        { filename: stripFileExtension(filename.trim()), previewUrl: previewUrl.trim() },
       ]);
       if (!res.ok) {
         setError(res.error);
