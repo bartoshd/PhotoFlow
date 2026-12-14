@@ -954,26 +954,33 @@ export async function generateGiftCertificatePdf(
   });
 
   // Spine Top Brand Mark
-  if (input.studio.isDefaultStudio) {
-    let bx = 26;
-    const by = height - 48;
-    const bStr = "B";
-    const artStr = "ART";
-    const oshStr = "OSH";
-    page.drawText(bStr, { x: bx, y: by, size: 19, font: fontBold, color: lightInk });
-    bx += fontBold.widthOfTextAtSize(bStr, 19);
-    page.drawText(artStr, { x: bx, y: by, size: 19, font: fontBold, color: spark });
-    bx += fontBold.widthOfTextAtSize(artStr, 19);
-    page.drawText(oshStr, { x: bx, y: by, size: 19, font: fontBold, color: lightInk });
-
-    page.drawText("P H O T O G R A P H Y", {
-      x: 26,
-      y: by - 14,
-      size: 6.5,
-      font: fontRegular,
-      color: mutedLight,
-    });
-  } else {
+  let drawnBrandLogo = false;
+  if (
+    input.studio.isDefaultStudio ||
+    input.studio.businessName.toUpperCase().includes("BARTOSH")
+  ) {
+    try {
+      const darkLogoPath = path.join(
+        process.cwd(),
+        "public",
+        "brand",
+        "bartosh-film-logo_dark-bg.png"
+      );
+      const logoBytes = Buffer.from(await readFile(darkLogoPath));
+      const logoImg = await pdfDoc.embedPng(logoBytes);
+      const scaled = logoImg.scaleToFit(128, 44);
+      page.drawImage(logoImg, {
+        x: 26,
+        y: height - 28 - scaled.height,
+        width: scaled.width,
+        height: scaled.height,
+      });
+      drawnBrandLogo = true;
+    } catch {
+      drawnBrandLogo = false;
+    }
+  }
+  if (!drawnBrandLogo) {
     page.drawText(input.studio.businessName.toUpperCase().slice(0, 20), {
       x: 26,
       y: height - 48,
@@ -986,7 +993,7 @@ export async function generateGiftCertificatePdf(
   // Spine Slogan
   page.drawText(sloganMap[input.language], {
     x: 26,
-    y: height - 86,
+    y: height - 92,
     size: 8.5,
     font: fontRegular,
     color: mutedLight,

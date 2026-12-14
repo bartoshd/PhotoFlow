@@ -153,8 +153,8 @@ export default async function PublicCertificatePage({
             {isDefaultStudio ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src="/brand/bartosh-logo_light-bg.svg"
-                alt="BARTOSH Photography"
+                src="/brand/bartosh-film-logo_light-bg.svg"
+                alt="BARTOSH Photography & Film"
                 className="h-9 w-auto"
               />
             ) : studio?.logoUrl ? (
@@ -199,9 +199,9 @@ export default async function PublicCertificatePage({
               {isDefaultStudio ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                  src="/brand/bartosh-logo_dark-bg.svg"
-                  alt="BARTOSH Photography"
-                  className="h-8 w-auto"
+                  src="/brand/bartosh-film-logo_dark-bg.svg"
+                  alt="BARTOSH Photography & Film"
+                  className="h-9 w-auto"
                 />
               ) : (
                 <p className="text-base font-semibold uppercase tracking-[0.2em] text-[#F5F1EC]">
