@@ -1,0 +1,7 @@
+ALTER TABLE "ServicePackage"
+  ADD COLUMN IF NOT EXISTS "nameDe" TEXT,
+  ADD COLUMN IF NOT EXISTS "nameEn" TEXT,
+  ADD COLUMN IF NOT EXISTS "descriptionDe" TEXT,
+  ADD COLUMN IF NOT EXISTS "descriptionEn" TEXT,
+  ADD COLUMN IF NOT EXISTS "deliverablesDe" TEXT,
+  ADD COLUMN IF NOT EXISTS "deliverablesEn" TEXT;
