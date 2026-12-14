@@ -715,8 +715,7 @@ export function PublicBriefForm({
               <Button
                 type="submit"
                 size="lg"
-                className="w-full gap-2 font-medium text-[#1F1A17]"
-                style={{ backgroundColor: effectiveBrandColor }}
+                className="w-full gap-2 rounded-[4px] bg-[#1F1A17] font-medium text-[#FAF8F5] hover:bg-[#171310]"
                 disabled={submitting}
               >
                 <Send className="h-4 w-4" />

@@ -181,19 +181,19 @@ export function PublicStudioCard({
       {/* Top Bar: Brand + UA/DE/EN Switcher */}
       <header className="flex items-center justify-between gap-3 border-b border-[#E6E0D9] pb-4">
         <div className="flex items-center gap-3">
-          {studio.logoUrl ? (
+          {isDefaultStudio ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src="/brand/bartosh-film-logo_light-bg.png"
+              alt="BARTOSH Photography & Film"
+              className="h-9 w-auto object-contain"
+            />
+          ) : studio.logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={studio.logoUrl}
               alt={studio.businessName}
               className="h-9 max-w-[170px] object-contain"
-            />
-          ) : isDefaultStudio ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src="/brand/bartosh-logo_light-bg.svg"
-              alt={studio.businessName}
-              className="h-8 w-auto"
             />
           ) : (
             <span className="text-lg font-semibold tracking-tight text-[#1F1A17]">
@@ -202,7 +202,7 @@ export function PublicStudioCard({
           )}
         </div>
 
-        <div className="flex items-center gap-1 border border-[#E6E0D9] bg-[#FFFFFF] p-1">
+        <div className="flex items-center gap-1 rounded-[4px] border border-[#E6E0D9] bg-[#FFFFFF] p-1">
           <Globe className="ml-1.5 h-3.5 w-3.5 text-[#6B625B]" />
           {(
             [
@@ -216,16 +216,11 @@ export function PublicStudioCard({
               type="button"
               onClick={() => setLang(code)}
               className={cn(
-                "px-2.5 py-1 text-xs font-medium transition-colors",
+                "rounded-[3px] px-2.5 py-1 text-xs font-medium transition-colors",
                 lang === code
-                  ? "text-[#1F1A17]"
+                  ? "bg-[#1F1A17] text-[#FAF8F5]"
                   : "text-[#6B625B] hover:text-[#1F1A17]"
               )}
-              style={
-                lang === code
-                  ? { backgroundColor: effectiveBrandColor }
-                  : undefined
-              }
             >
               {label}
             </button>
@@ -233,14 +228,20 @@ export function PublicStudioCard({
         </div>
       </header>
 
-      {/* Editorial Studio Bio Hero */}
-      <section className="space-y-5 border border-[#E6E0D9] bg-[#FFFFFF] p-6 sm:p-8">
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className="px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.24em] text-[#1F1A17]"
-              style={{ backgroundColor: effectiveBrandColor }}
-            >
+      {/* Editorial Studio Bio Hero (Quiet Luxury BrandBook v2.0) */}
+      <section className="relative space-y-5 border border-[#E6E0D9] bg-[#FFFFFF] p-6 sm:p-9">
+        <span
+          className="pointer-events-none absolute right-4 top-4 h-3 w-3 border-r-2 border-t-2"
+          style={{ borderColor: effectiveBrandColor }}
+        />
+        <span
+          className="pointer-events-none absolute bottom-4 right-4 h-3 w-3 border-b-2 border-r-2"
+          style={{ borderColor: effectiveBrandColor }}
+        />
+
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.26em] text-[#A84300]">
               {studio.ownerName || "Photography Studio"}
             </span>
             {studio.address ? (
@@ -251,9 +252,14 @@ export function PublicStudioCard({
             ) : null}
           </div>
 
-          <h1 className="text-3xl font-light tracking-tight text-[#1F1A17] sm:text-4xl">
+          <h1 className="text-3xl font-light tracking-[-0.02em] text-[#1F1A17] sm:text-4xl">
             {studio.businessName}
           </h1>
+
+          <div
+            className="h-[2px] w-12"
+            style={{ backgroundColor: effectiveBrandColor }}
+          />
 
           <p className="whitespace-pre-wrap text-sm leading-relaxed text-[#6B625B]">
             {activeBio}
@@ -329,8 +335,7 @@ export function PublicStudioCard({
         <button
           type="button"
           onClick={scrollToBooking}
-          className="flex w-full items-center justify-center gap-2 px-5 py-3 text-sm font-medium text-[#1F1A17] transition-opacity hover:opacity-90"
-          style={{ backgroundColor: effectiveBrandColor }}
+          className="flex w-full items-center justify-center gap-2 rounded-[4px] bg-[#1F1A17] px-5 py-3 text-sm font-medium text-[#FAF8F5] transition-colors hover:bg-[#171310]"
         >
           <CalendarPlus className="h-4 w-4" />
           <span>{copy.bookCta}</span>
