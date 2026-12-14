@@ -61,6 +61,24 @@ export async function updateStudioSettingsAction(
     monthlyGoalCurrency: formData.get("monthlyGoalCurrency")?.toString() || "EUR",
     telegramChatId: formData.get("telegramChatId")?.toString(),
     telegramThreadId: formData.get("telegramThreadId")?.toString(),
+    publicCardEnabled:
+      formData.get("publicCardEnabled") === "on" ||
+      formData.get("publicCardEnabled") === "true",
+    showPublicAvailability:
+      formData.get("showPublicAvailability") === "on" ||
+      formData.get("showPublicAvailability") === "true",
+    publicLeadDaysBuffer:
+      formData.get("publicLeadDaysBuffer")?.toString() ?? "2",
+    publicBioUk: formData.get("publicBioUk")?.toString(),
+    publicBioDe: formData.get("publicBioDe")?.toString(),
+    publicBioEn: formData.get("publicBioEn")?.toString(),
+    publicInstagram: formData.get("publicInstagram")?.toString(),
+    publicTelegram: formData.get("publicTelegram")?.toString(),
+    publicWhatsapp: formData.get("publicWhatsapp")?.toString(),
+    publicWebsite: formData.get("publicWebsite")?.toString(),
+    publicLinksJson: formData.get("publicLinksJson")?.toString(),
+    impressumText: formData.get("impressumText")?.toString(),
+    privacyPolicyUrl: formData.get("privacyPolicyUrl")?.toString(),
   });
 
   if (!parsed.success) {

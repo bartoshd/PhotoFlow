@@ -97,6 +97,7 @@ model Studio {
   quotes          Quote[]
   albumProjects   AlbumProject[]
   savedLocations  SavedLocation[]
+  blockedDates    StudioBlockedDate[]
 }
 
 model User {
@@ -395,6 +396,19 @@ model StudioSettings {
   calendarToken            String?  @unique @default(uuid())
   telegramChatId           String?
   telegramThreadId         Int?
+  publicCardEnabled        Boolean  @default(true)
+  showPublicAvailability   Boolean  @default(false)
+  publicLeadDaysBuffer     Int      @default(2)
+  publicBioUk              String?  @db.Text
+  publicBioDe              String?  @db.Text
+  publicBioEn              String?  @db.Text
+  publicInstagram          String?
+  publicTelegram           String?
+  publicWhatsapp           String?
+  publicWebsite            String?
+  publicLinksJson          String?  @db.Text
+  impressumText            String?  @db.Text
+  privacyPolicyUrl         String?
   updatedAt                DateTime @updatedAt
 }
 
@@ -411,6 +425,7 @@ model ShootBrief {
   telegram       String?
   shootType      String?
   desiredDate    DateTime?
+  preferredSlot  String?
   location       String?
   budget         String?
   moodNotes      String?   @db.Text
@@ -575,4 +590,16 @@ model SavedLocation {
   createdAt DateTime @default(now())
 
   @@index([studioId])
+}
+
+model StudioBlockedDate {
+  id        String   @id @default(cuid())
+  studioId  String   @default("default")
+  studio    Studio   @relation(fields: [studioId], references: [id], onDelete: Cascade)
+  ymd       String
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@unique([studioId, ymd])
+  @@index([studioId, ymd])
 }

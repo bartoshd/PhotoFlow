@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import type { Currency, ShootStatus } from "@prisma/client";
 import {
@@ -8,10 +8,16 @@ import {
   ChevronLeft,
   ChevronRight,
   List,
+  Lock,
+  LockOpen,
   MapPin,
   Plus,
 } from "lucide-react";
-import type { SavedLocationDto } from "@/app/actions/shoots";
+import {
+  blockDateRangeAction,
+  toggleBlockedDateAction,
+  type SavedLocationDto,
+} from "@/app/actions/shoots";
 import type { SimpleClientOption } from "@/components/leads/lead-form-dialog";
 import { CopyLinkButton } from "@/components/shared/copy-link-button";
 import { ExportCsvButton } from "@/components/shared/export-csv-button";
@@ -21,6 +27,7 @@ import { ShootFormDialog } from "@/components/shoots/shoot-form-dialog";
 import { SunWeatherBadge } from "@/components/shoots/sun-weather-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -90,12 +97,16 @@ export function ShootsWorkspace({
   clients,
   savedLocations = [],
   studioAddress = null,
+  blockedDates = [],
+  showPublicAvailability = false,
   calendarFeedPath,
 }: {
   shoots: ShootListItem[];
   clients: SimpleClientOption[];
   savedLocations?: SavedLocationDto[];
   studioAddress?: string | null;
+  blockedDates?: Array<{ ymd: string; note: string | null }>;
+  showPublicAvailability?: boolean;
   calendarFeedPath: string;
 }) {
   const now = new Date();
@@ -106,6 +117,63 @@ export function ShootsWorkspace({
   const [selectedDayKey, setSelectedDayKey] = useState<string>(() =>
     toDateInputValue(now)
   );
+  const [blockedMap, setBlockedMap] = useState<Record<string, string | null>>(
+    () => Object.fromEntries(blockedDates.map((b) => [b.ymd, b.note]))
+  );
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const [rangeFrom, setRangeFrom] = useState(() => toDateInputValue(now));
+  const [rangeTo, setRangeTo] = useState(() => toDateInputValue(now));
+  const [rangeNote, setRangeNote] = useState("Заглушка / Вихідний");
+  const [isBlockPending, startBlockTransition] = useTransition();
+
+  function handleToggleBlockDay(ymd: string) {
+    const wasBlocked = Object.prototype.hasOwnProperty.call(blockedMap, ymd);
+    setBlockedMap((prev) => {
+      const copy = { ...prev };
+      if (wasBlocked) delete copy[ymd];
+      else copy[ymd] = "Заглушка";
+      return copy;
+    });
+    startBlockTransition(async () => {
+      const res = await toggleBlockedDateAction(ymd, "Заглушка");
+      if (!res.ok) {
+        setBlockedMap((prev) => {
+          const copy = { ...prev };
+          if (wasBlocked) copy[ymd] = "Заглушка";
+          else delete copy[ymd];
+          return copy;
+        });
+      }
+    });
+  }
+
+  function handleBlockRange(e: React.FormEvent) {
+    e.preventDefault();
+    if (!rangeFrom || !rangeTo || rangeTo < rangeFrom) return;
+    startBlockTransition(async () => {
+      const res = await blockDateRangeAction({
+        fromYmd: rangeFrom,
+        toYmd: rangeTo,
+        note: rangeNote,
+      });
+      if (res.ok) {
+        const startMs = Date.parse(`${rangeFrom}T00:00:00Z`);
+        const endMs = Date.parse(`${rangeTo}T00:00:00Z`);
+        const days = Math.min(120, Math.round((endMs - startMs) / 86_400_000));
+        setBlockedMap((prev) => {
+          const copy = { ...prev };
+          const pad = (n: number) => String(n).padStart(2, "0");
+          for (let i = 0; i <= days; i++) {
+            const d = new Date(startMs + i * 86_400_000);
+            const k = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+            copy[k] = rangeNote || "Заглушка";
+          }
+          return copy;
+        });
+        setRangeOpen(false);
+      }
+    });
+  }
   const [statusFilter, setStatusFilter] = useState<"ALL" | ShootStatus>("ALL");
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddStart, setQuickAddStart] = useState<string | undefined>();
@@ -232,8 +300,34 @@ export function ShootsWorkspace({
 
         {/* Calendar Tab */}
         <TabsContent value="calendar" className="space-y-4">
-          <div className="flex items-center justify-between rounded-lg border bg-card px-4 py-2.5">
-            <h2 className="text-base font-semibold capitalize">{monthLabel}</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2 border bg-card px-4 py-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-semibold capitalize">{monthLabel}</h2>
+              <Link
+                href="/settings"
+                className={cn(
+                  "border px-2 py-0.5 text-[11px] font-medium transition-colors hover:border-[#FF6600]",
+                  showPublicAvailability
+                    ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
+                    : "border-border bg-secondary/40 text-muted-foreground"
+                )}
+                title="Налаштувати показ публічного календаря клієнтам"
+              >
+                {showPublicAvailability
+                  ? "Публічний календар: УВІМК."
+                  : "Публічний календар: ПРИХОВАНО"}
+              </Link>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 gap-1 text-xs"
+                onClick={() => setRangeOpen((v) => !v)}
+              >
+                <Lock className="h-3 w-3" />
+                <span>Заглушки дат</span>
+              </Button>
+            </div>
             <div className="flex items-center gap-1.5">
               <Button
                 variant="outline"
@@ -267,6 +361,54 @@ export function ShootsWorkspace({
             </div>
           </div>
 
+          {rangeOpen ? (
+            <form
+              onSubmit={handleBlockRange}
+              className="flex flex-wrap items-end gap-2 border bg-secondary/40 p-3 text-xs"
+            >
+              <div className="space-y-1">
+                <span className="text-muted-foreground">З дати</span>
+                <Input
+                  type="date"
+                  value={rangeFrom}
+                  onChange={(e) => setRangeFrom(e.target.value)}
+                  className="h-8 w-36 bg-background text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <span className="text-muted-foreground">По дату</span>
+                <Input
+                  type="date"
+                  value={rangeTo}
+                  onChange={(e) => setRangeTo(e.target.value)}
+                  className="h-8 w-36 bg-background text-xs"
+                />
+              </div>
+              <div className="min-w-44 flex-1 space-y-1">
+                <span className="text-muted-foreground">
+                  Приватна примітка (клієнту НЕ видно)
+                </span>
+                <Input
+                  value={rangeNote}
+                  onChange={(e) => setRangeNote(e.target.value)}
+                  placeholder="Відпустка / Монтаж / Заглушка"
+                  className="h-8 bg-background text-xs"
+                />
+              </div>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={isBlockPending}
+                className="h-8 text-xs"
+              >
+                Закрити період
+              </Button>
+              <p className="w-full text-[11px] text-muted-foreground">
+                Або натисніть замочок 🔒 на будь-якій клітинці календаря нижче, щоб позначити день «Зайнято» без створення фейкової зйомки.
+              </p>
+            </form>
+          ) : null}
+
           <SunWeatherBadge
             dateOrIso={selectedDayKey}
             locationName={shootsByDay.get(selectedDayKey)?.[0]?.locationName}
@@ -291,27 +433,56 @@ export function ShootsWorkspace({
                 const inMonth = date.getMonth() === cursor.month;
                 const isToday = key === todayKey;
                 const dayShoots = shootsByDay.get(key) ?? [];
+                const isBlocked = Object.prototype.hasOwnProperty.call(
+                  blockedMap,
+                  key
+                );
+                const blockNote = blockedMap[key];
 
                 return (
                   <div
                     key={key}
                     className={cn(
                       "group min-h-28 border-b border-r p-1.5 last:border-r-0",
-                      !inMonth && "bg-muted/25 text-muted-foreground"
+                      !inMonth && "bg-muted/25 text-muted-foreground",
+                      isBlocked && "bg-muted/35"
                     )}
                   >
                     <div className="mb-1 flex items-center justify-between">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setQuickAddStart(`${key}T10:00`);
-                          setQuickAddOpen(true);
-                        }}
-                        title="Додати зйомку на цей день"
-                        className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground group-hover:opacity-100"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                      </button>
+                      <div className="flex items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setQuickAddStart(`${key}T10:00`);
+                            setQuickAddOpen(true);
+                          }}
+                          title="Додати зйомку на цей день"
+                          className="flex h-5 w-5 items-center justify-center text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground group-hover:opacity-100"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleBlockDay(key)}
+                          title={
+                            isBlocked
+                              ? "Зняти заглушку «Зайнято» з цього дня"
+                              : "Поставити заглушку «Зайнято / Недоступний» (без створення зйомки)"
+                          }
+                          className={cn(
+                            "flex h-5 w-5 items-center justify-center transition-opacity hover:bg-muted",
+                            isBlocked
+                              ? "text-[#A84300] opacity-100 dark:text-[#FF7A1F]"
+                              : "text-muted-foreground opacity-0 group-hover:opacity-100"
+                          )}
+                        >
+                          {isBlocked ? (
+                            <Lock className="h-3 w-3" />
+                          ) : (
+                            <LockOpen className="h-3 w-3" />
+                          )}
+                        </button>
+                      </div>
                       <button
                         type="button"
                         onClick={() => setSelectedDayKey(key)}
@@ -329,6 +500,19 @@ export function ShootsWorkspace({
                       </button>
                     </div>
                     <div className="space-y-1">
+                      {isBlocked ? (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleBlockDay(key)}
+                          title="Натисніть, щоб зняти заглушку"
+                          className="flex w-full items-center gap-1 truncate border border-dashed border-border bg-secondary/60 px-1.5 py-0.5 text-left text-[10px] text-muted-foreground hover:border-destructive hover:text-foreground"
+                        >
+                          <Lock className="h-2.5 w-2.5 shrink-0" />
+                          <span className="truncate">
+                            {blockNote || "Зайнято (заглушка)"}
+                          </span>
+                        </button>
+                      ) : null}
                       {dayShoots.map((s) => (
                         <Link
                           key={s.id}

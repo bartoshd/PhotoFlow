@@ -4,11 +4,18 @@ import { useEffect, useState } from "react";
 import {
   Calendar,
   CheckCircle2,
+  Clock,
   Globe,
   MapPin,
   Send,
   Sparkles,
 } from "lucide-react";
+import {
+  PublicAvailabilityCalendar,
+  PublicGoldenHourHint,
+  PublicLegalFooter,
+  type PublicLegalInfo,
+} from "@/components/magic/public-availability-and-legal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -44,6 +51,8 @@ const BRIEF_COPY: Record<
     telegramLabel: string;
     shootTypeLabel: string;
     desiredDateLabel: string;
+    preferredSlotLabel: string;
+    preferredSlots: { value: string; label: string }[];
     locationLabel: string;
     locationPlaceholder: string;
     budgetLabel: string;
@@ -52,6 +61,8 @@ const BRIEF_COPY: Record<
     moodPlaceholder: string;
     referencesLabel: string;
     referencesPlaceholder: string;
+    gdprConsentLabel: string;
+    gdprRequiredError: string;
     submit: string;
     submitting: string;
     successTitle: string;
@@ -78,8 +89,16 @@ const BRIEF_COPY: Record<
     telegramLabel: "Telegram",
     shootTypeLabel: "Формат зйомки",
     desiredDateLabel: "Бажана дата",
+    preferredSlotLabel: "Бажаний час доби",
+    preferredSlots: [
+      { value: "Flexible", label: "Будь-коли / гнучко" },
+      { value: "GoldenHour", label: "Золота година (перед заходом) ☀️" },
+      { value: "Morning", label: "Зранку" },
+      { value: "Afternoon", label: "Вдень" },
+      { value: "Evening", label: "Ввечері" },
+    ],
     locationLabel: "Місто або локація",
-    locationPlaceholder: "Кельн / студія / на природі",
+    locationPlaceholder: "Кельн / Київ / студія / на природі",
     budgetLabel: "Орієнтовний бюджет",
     budgetPlaceholder: "напр. 300 EUR",
     moodLabel: "Ідея, побажання та настрій кадрів",
@@ -87,7 +106,11 @@ const BRIEF_COPY: Record<
       "Опишіть, для чого потрібні фото (особистий бренд, лавсторі, сайт), образи, настрій...",
     referencesLabel: "Посилання на референси (Pinterest / Instagram / Drive)",
     referencesPlaceholder: "https://pinterest.com/...",
-    submit: "Надіслати бріф",
+    gdprConsentLabel:
+      "Я погоджуюсь на обробку вказаних контактних даних для відповіді на мій запит (DSGVO / GDPR).",
+    gdprRequiredError:
+      "Будь ласка, підтвердіть згоду на обробку даних для зворотного зв’язку.",
+    submit: "Надіслати запит на зйомку",
     submitting: "Надсилання...",
     successTitle: "Дякуємо! Бріф успішно надіслано",
     successBody:
@@ -122,8 +145,16 @@ const BRIEF_COPY: Record<
     telegramLabel: "Telegram",
     shootTypeLabel: "Art des Shootings",
     desiredDateLabel: "Wunschdatum",
+    preferredSlotLabel: "Bevorzugte Tageszeit",
+    preferredSlots: [
+      { value: "Flexible", label: "Zeitlich flexibel" },
+      { value: "GoldenHour", label: "Goldene Stunde (Abendsonne) ☀️" },
+      { value: "Morning", label: "Morgens" },
+      { value: "Afternoon", label: "Tagsüber" },
+      { value: "Evening", label: "Abends" },
+    ],
     locationLabel: "Stadt oder Location",
-    locationPlaceholder: "Köln / Studio / Outdoor",
+    locationPlaceholder: "Köln / Bonn / Studio / Outdoor",
     budgetLabel: "Ungefähres Budget",
     budgetPlaceholder: "z. B. 300 EUR",
     moodLabel: "Idee, Wünsche & Bildstil",
@@ -131,7 +162,11 @@ const BRIEF_COPY: Record<
       "Wofür sind die Fotos gedacht (Personal Branding, Paarshooting, Website), welche Outfits oder Stimmung wünschen Sie sich?",
     referencesLabel: "Referenz-Links (Pinterest / Instagram / Drive)",
     referencesPlaceholder: "https://pinterest.com/...",
-    submit: "Briefing absenden",
+    gdprConsentLabel:
+      "Ich willige ein, dass meine Angaben zur Kontaktaufnahme und Bearbeitung meiner Anfrage gemäß DSGVO verarbeitet werden.",
+    gdprRequiredError:
+      "Bitte bestätigen Sie den Datenschutzhinweis (DSGVO), um die Anfrage abzusenden.",
+    submit: "Unverbindlich anfragen",
     submitting: "Wird gesendet...",
     successTitle: "Vielen Dank! Ihr Briefing wurde gesendet",
     successBody:
@@ -166,8 +201,16 @@ const BRIEF_COPY: Record<
     telegramLabel: "Telegram",
     shootTypeLabel: "Shoot Type",
     desiredDateLabel: "Preferred Date",
+    preferredSlotLabel: "Preferred Time of Day",
+    preferredSlots: [
+      { value: "Flexible", label: "Flexible / Anytime" },
+      { value: "GoldenHour", label: "Golden Hour (Sunset light) ☀️" },
+      { value: "Morning", label: "Morning" },
+      { value: "Afternoon", label: "Afternoon" },
+      { value: "Evening", label: "Evening" },
+    ],
     locationLabel: "City or Location",
-    locationPlaceholder: "Cologne / Studio / Outdoors",
+    locationPlaceholder: "Cologne / Kyiv / Studio / Outdoors",
     budgetLabel: "Estimated Budget",
     budgetPlaceholder: "e.g. 300 EUR",
     moodLabel: "Concept, wishes & vibe",
@@ -175,7 +218,10 @@ const BRIEF_COPY: Record<
       "What are the photos for (personal brand, couple, editorial), preferred outfits, lighting, mood...",
     referencesLabel: "Reference Links (Pinterest / Instagram / Drive)",
     referencesPlaceholder: "https://pinterest.com/...",
-    submit: "Send Brief",
+    gdprConsentLabel:
+      "I agree that my contact details will be processed solely to respond to my photoshoot inquiry (GDPR).",
+    gdprRequiredError: "Please confirm data processing consent to send your request.",
+    submit: "Send Inquiry",
     submitting: "Sending...",
     successTitle: "Thank you! Your brief has been sent",
     successBody:
@@ -199,6 +245,11 @@ export function PublicBriefForm({
   initialLang,
   studioSlug,
   studio,
+  availability,
+  legal,
+  embedded = false,
+  controlledLang,
+  onLangChange,
 }: {
   initialLang: BriefLang;
   studioSlug?: string;
@@ -207,8 +258,21 @@ export function PublicBriefForm({
     logoUrl: string | null;
     brandColor: string;
   };
+  availability?: {
+    enabled: boolean;
+    todayYmd: string;
+    busyDates: string[];
+    timeZone: string;
+    studioAddress?: string | null;
+  };
+  legal?: PublicLegalInfo;
+  embedded?: boolean;
+  controlledLang?: BriefLang;
+  onLangChange?: (lang: BriefLang) => void;
 }) {
-  const [lang, setLang] = useState<BriefLang>(initialLang);
+  const [internalLang, setInternalLang] = useState<BriefLang>(initialLang);
+  const lang = controlledLang ?? internalLang;
+  const setLang = onLangChange ?? setInternalLang;
   const [clientName, setClientName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -217,10 +281,12 @@ export function PublicBriefForm({
   const [telegram, setTelegram] = useState("");
   const [shootType, setShootType] = useState("Portrait");
   const [desiredDate, setDesiredDate] = useState("");
+  const [preferredSlot, setPreferredSlot] = useState("Flexible");
   const [location, setLocation] = useState("");
   const [budget, setBudget] = useState("");
   const [moodNotes, setMoodNotes] = useState("");
   const [referencesText, setReferencesText] = useState("");
+  const [gdprConsent, setGdprConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -251,6 +317,11 @@ export function PublicBriefForm({
       return;
     }
 
+    if (!gdprConsent) {
+      setError(t.gdprRequiredError);
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await fetch("/api/briefs", {
@@ -267,6 +338,7 @@ export function PublicBriefForm({
           telegram,
           shootType,
           desiredDate,
+          preferredSlot,
           location,
           budget,
           moodNotes,
@@ -295,10 +367,12 @@ export function PublicBriefForm({
     setFacebook("");
     setTelegram("");
     setDesiredDate("");
+    setPreferredSlot("Flexible");
     setLocation("");
     setBudget("");
     setMoodNotes("");
     setReferencesText("");
+    setGdprConsent(false);
     setError(null);
   }
 
@@ -308,9 +382,15 @@ export function PublicBriefForm({
       : "#FF6600";
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6 px-4 py-8">
+    <div
+      className={cn(
+        "space-y-6",
+        !embedded && "mx-auto max-w-2xl px-4 py-8"
+      )}
+    >
       {/* Studio Brand + Language Switcher */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      {!embedded ? (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
           {studio.logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -364,6 +444,7 @@ export function PublicBriefForm({
           ))}
         </div>
       </div>
+      ) : null}
 
       {submitted ? (
         <Card className="border-emerald-300 dark:border-emerald-800">
@@ -483,17 +564,65 @@ export function PublicBriefForm({
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label htmlFor="brief-date" className="flex items-center gap-1">
-                      <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
-                      <span>{t.desiredDateLabel}</span>
+                    <Label className="flex items-center gap-1">
+                      <Clock className="h-3.5 w-3.5 text-muted-foreground" />
+                      <span>{t.preferredSlotLabel}</span>
                     </Label>
-                    <Input
-                      id="brief-date"
-                      type="date"
-                      value={desiredDate}
-                      onChange={(e) => setDesiredDate(e.target.value)}
-                    />
+                    <Select value={preferredSlot} onValueChange={setPreferredSlot}>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {t.preferredSlots.map((slot) => (
+                          <SelectItem key={slot.value} value={slot.value}>
+                            {slot.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
+
+                  {availability?.enabled ? (
+                    <div className="space-y-1.5 sm:col-span-2">
+                      <Label className="flex items-center gap-1">
+                        <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
+                        <span>{t.desiredDateLabel}</span>
+                      </Label>
+                      <PublicAvailabilityCalendar
+                        lang={lang}
+                        selectedYmd={desiredDate}
+                        onSelectYmd={setDesiredDate}
+                        todayYmd={availability.todayYmd}
+                        busyDates={availability.busyDates}
+                        brandColor={effectiveBrandColor}
+                        locationText={location}
+                        studioAddress={availability.studioAddress}
+                        timeZone={availability.timeZone}
+                      />
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5 sm:col-span-2">
+                      <Label htmlFor="brief-date" className="flex items-center gap-1">
+                        <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
+                        <span>{t.desiredDateLabel}</span>
+                      </Label>
+                      <Input
+                        id="brief-date"
+                        type="date"
+                        value={desiredDate}
+                        onChange={(e) => setDesiredDate(e.target.value)}
+                      />
+                      {desiredDate ? (
+                        <PublicGoldenHourHint
+                          lang={lang}
+                          ymd={desiredDate}
+                          locationText={location}
+                          studioAddress={availability?.studioAddress}
+                          timeZone={availability?.timeZone || "Europe/Berlin"}
+                        />
+                      ) : null}
+                    </div>
+                  )}
 
                   <div className="space-y-1.5">
                     <Label htmlFor="brief-loc" className="flex items-center gap-1">
@@ -547,6 +676,16 @@ export function PublicBriefForm({
                 </div>
               </div>
 
+              <label className="flex cursor-pointer items-start gap-2.5 border bg-[#FAF8F5] p-3 text-xs leading-relaxed text-[#1F1A17]">
+                <input
+                  type="checkbox"
+                  checked={gdprConsent}
+                  onChange={(e) => setGdprConsent(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                />
+                <span>{t.gdprConsentLabel}</span>
+              </label>
+
               {error ? (
                 <p className="text-sm text-destructive" role="alert">
                   {error}
@@ -567,6 +706,10 @@ export function PublicBriefForm({
           </CardContent>
         </Card>
       )}
+
+      {!embedded && legal ? (
+        <PublicLegalFooter lang={lang} legal={legal} />
+      ) : null}
     </div>
   );
 }

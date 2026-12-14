@@ -431,3 +431,90 @@ export async function deleteSavedLocationAction(
   revalidatePath("/shoots");
   return { ok: true };
 }
+
+export async function toggleBlockedDateAction(
+  ymd: string,
+  note?: string
+): Promise<ActionResult<{ blocked: boolean }>> {
+  const session = await requireAdminSession();
+  const clean = ymd.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
+    return { ok: false, error: "Некоректна дата" };
+  }
+
+  const existing = await db.studioBlockedDate.findUnique({
+    where: {
+      studioId_ymd: {
+        studioId: session.studioId,
+        ymd: clean,
+      },
+    },
+  });
+
+  if (existing) {
+    await db.studioBlockedDate.delete({ where: { id: existing.id } });
+    revalidatePath("/shoots");
+    revalidatePath("/s/brief");
+    revalidatePath(`/s/studio/${session.studioSlug}`);
+    return { ok: true, data: { blocked: false } };
+  }
+
+  await db.studioBlockedDate.create({
+    data: {
+      studioId: session.studioId,
+      ymd: clean,
+      note: note?.trim() || null,
+    },
+  });
+
+  revalidatePath("/shoots");
+  revalidatePath("/s/brief");
+  revalidatePath(`/s/studio/${session.studioSlug}`);
+  return { ok: true, data: { blocked: true } };
+}
+
+export async function blockDateRangeAction(input: {
+  fromYmd: string;
+  toYmd: string;
+  note?: string;
+}): Promise<ActionResult<{ added: number }>> {
+  const session = await requireAdminSession();
+  const from = input.fromYmd.trim();
+  const to = input.toYmd.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+    return { ok: false, error: "Вкажіть коректний період дат" };
+  }
+  if (to < from) {
+    return { ok: false, error: "Кінцева дата має бути не раніше початкової" };
+  }
+
+  const startMs = Date.parse(`${from}T00:00:00Z`);
+  const endMs = Date.parse(`${to}T00:00:00Z`);
+  const daysDiff = Math.round((endMs - startMs) / 86_400_000);
+  if (daysDiff > 120) {
+    return { ok: false, error: "Можна заблокувати максимум 120 днів за один раз" };
+  }
+
+  const rows: Array<{ studioId: string; ymd: string; note: string | null }> = [];
+  const cleanNote = input.note?.trim() || null;
+  for (let i = 0; i <= daysDiff; i++) {
+    const d = new Date(startMs + i * 86_400_000);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const ymd = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+    rows.push({
+      studioId: session.studioId,
+      ymd,
+      note: cleanNote,
+    });
+  }
+
+  const created = await db.studioBlockedDate.createMany({
+    data: rows,
+    skipDuplicates: true,
+  });
+
+  revalidatePath("/shoots");
+  revalidatePath("/s/brief");
+  revalidatePath(`/s/studio/${session.studioSlug}`);
+  return { ok: true, data: { added: created.count } };
+}

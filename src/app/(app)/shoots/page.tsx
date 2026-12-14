@@ -15,7 +15,7 @@ export default async function ShootsPage() {
 
   await autoAdvancePastPlannedShoots(studioId);
 
-  const [shoots, clients, settings, savedLocations] = await Promise.all([
+  const [shoots, clients, settings, savedLocations, blockedDates] = await Promise.all([
     db.shoot.findMany({
       where: { studioId },
       include: {
@@ -35,6 +35,10 @@ export default async function ShootsPage() {
     db.savedLocation.findMany({
       where: { studioId },
       orderBy: { createdAt: "desc" },
+    }),
+    db.studioBlockedDate.findMany({
+      where: { studioId },
+      orderBy: { ymd: "asc" },
     }),
   ]);
   const calendarToken = settings.calendarToken;
@@ -86,6 +90,8 @@ export default async function ShootsPage() {
         notes: loc.notes,
       }))}
       studioAddress={settings.address}
+      blockedDates={blockedDates.map((b) => ({ ymd: b.ymd, note: b.note }))}
+      showPublicAvailability={settings.showPublicAvailability}
       calendarFeedPath={`/api/calendar/${calendarToken}.ics`}
     />
   );

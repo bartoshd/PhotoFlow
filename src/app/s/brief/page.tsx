@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
+import { getPublicUnavailableDates } from "@/lib/public-availability";
 import {
   PublicBriefForm,
   type BriefLang,
@@ -19,19 +20,11 @@ export default async function PublicBriefPage({
   const studio = studioParam?.trim()
     ? await db.studio.findUnique({
         where: { slug: studioParam.trim().toLowerCase() },
-        include: {
-          settings: {
-            select: { businessName: true, logoUrl: true, brandColor: true },
-          },
-        },
+        include: { settings: true },
       })
     : await db.studio.findUnique({
         where: { id: "default" },
-        include: {
-          settings: {
-            select: { businessName: true, logoUrl: true, brandColor: true },
-          },
-        },
+        include: { settings: true },
       });
 
   if (studioParam?.trim() && (!studio || studio.status === "SUSPENDED")) {
@@ -39,6 +32,15 @@ export default async function PublicBriefPage({
   }
 
   const settings = studio?.settings;
+  const tz = settings?.digestTimezone || "Europe/Berlin";
+  const showAvailability = Boolean(settings?.showPublicAvailability);
+  const unavailable = showAvailability && studio
+    ? await getPublicUnavailableDates({
+        studioId: studio.id,
+        timeZone: tz,
+        leadDaysBuffer: settings?.publicLeadDaysBuffer ?? 2,
+      })
+    : { todayYmd: "", busyDates: [] };
 
   return (
     <main
@@ -68,6 +70,23 @@ export default async function PublicBriefPage({
           businessName: settings?.businessName ?? studio?.name ?? "BARTOSH Photography",
           logoUrl: settings?.logoUrl ?? null,
           brandColor: settings?.brandColor ?? "#FF6600",
+        }}
+        availability={{
+          enabled: showAvailability,
+          todayYmd: unavailable.todayYmd,
+          busyDates: unavailable.busyDates,
+          timeZone: tz,
+          studioAddress: settings?.address ?? null,
+        }}
+        legal={{
+          businessName: settings?.businessName ?? studio?.name ?? "BARTOSH Photography",
+          ownerName: settings?.ownerName ?? studio?.ownerName ?? null,
+          address: settings?.address ?? null,
+          email: settings?.email ?? studio?.ownerEmail ?? null,
+          phone: settings?.phone ?? studio?.ownerPhone ?? null,
+          taxId: settings?.taxId ?? null,
+          impressumText: settings?.impressumText ?? null,
+          privacyPolicyUrl: settings?.privacyPolicyUrl ?? null,
         }}
       />
     </main>

@@ -65,6 +65,19 @@ export default async function SettingsPage() {
             ? Number(settings.monthlyGoal)
             : null,
         monthlyGoalCurrency: settings.monthlyGoalCurrency,
+        publicCardEnabled: settings.publicCardEnabled,
+        showPublicAvailability: settings.showPublicAvailability,
+        publicLeadDaysBuffer: settings.publicLeadDaysBuffer,
+        publicBioUk: settings.publicBioUk,
+        publicBioDe: settings.publicBioDe,
+        publicBioEn: settings.publicBioEn,
+        publicInstagram: settings.publicInstagram,
+        publicTelegram: settings.publicTelegram,
+        publicWhatsapp: settings.publicWhatsapp,
+        publicWebsite: settings.publicWebsite,
+        publicLinksJson: settings.publicLinksJson,
+        impressumText: settings.impressumText,
+        privacyPolicyUrl: settings.privacyPolicyUrl,
       }}
     />
   );

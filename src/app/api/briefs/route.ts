@@ -3,8 +3,11 @@ import { revalidatePath } from "next/cache";
 import type { Currency } from "@prisma/client";
 import { db } from "@/lib/db";
 import { pushClientToGoogleSheets } from "@/lib/google-sheets";
+import { getPublicUnavailableDates } from "@/lib/public-availability";
 import { resolveClientAvatarUrl } from "@/lib/social-avatar";
+import { computeSunEphemeris, resolveLocationCoords } from "@/lib/sun-weather";
 import { notifyBriefSubmitted } from "@/lib/telegram";
+import { getZonedYmd } from "@/lib/timezone";
 import { publicBriefSchema } from "@/lib/validations";
 
 function extractEstimatedBudget(raw?: string | null): {
@@ -48,11 +51,31 @@ export async function POST(request: NextRequest) {
   const targetStudio = d.studioSlug?.trim()
     ? await db.studio.findUnique({
         where: { slug: d.studioSlug.trim().toLowerCase() },
-        select: { id: true, status: true },
+        select: {
+          id: true,
+          status: true,
+          settings: {
+            select: {
+              digestTimezone: true,
+              address: true,
+              publicLeadDaysBuffer: true,
+            },
+          },
+        },
       })
     : await db.studio.findUnique({
         where: { id: "default" },
-        select: { id: true, status: true },
+        select: {
+          id: true,
+          status: true,
+          settings: {
+            select: {
+              digestTimezone: true,
+              address: true,
+              publicLeadDaysBuffer: true,
+            },
+          },
+        },
       });
 
   if (!targetStudio || targetStudio.status === "SUSPENDED") {
@@ -83,10 +106,48 @@ export async function POST(request: NextRequest) {
 
   const langCode = d.language.toUpperCase();
   const budgetParsed = extractEstimatedBudget(d.budget);
+  const studioTz = targetStudio.settings?.digestTimezone || "Europe/Berlin";
+
+  let dateInsight: string | null = null;
+  if (d.desiredDate) {
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const ymdObj = getZonedYmd(d.desiredDate, studioTz);
+    const desiredYmd = `${ymdObj.year}-${pad(ymdObj.month)}-${pad(ymdObj.day)}`;
+    const unavailable = await getPublicUnavailableDates({
+      studioId,
+      timeZone: studioTz,
+      leadDaysBuffer: 0,
+    });
+    const isBusy = unavailable.busyDates.includes(desiredYmd);
+    const pt = resolveLocationCoords({
+      locationAddress: d.location,
+      studioAddress: targetStudio.settings?.address,
+      timeZone: studioTz,
+    });
+    const sun = computeSunEphemeris(desiredYmd, pt, studioTz);
+    const goldenStr =
+      sun?.eveningGoldenStart && sun?.eveningGoldenEnd
+        ? ` · ☀️ Золота година ${sun.eveningGoldenStart}–${sun.eveningGoldenEnd}`
+        : "";
+    dateInsight = `${isBusy ? "⚠️ Дата вже зайнята/заглушка" : "✅ Дата вільна"}${goldenStr}`;
+  }
+
+  const SLOT_LABELS_UK: Record<string, string> = {
+    Flexible: "Гнучко / Будь-коли",
+    GoldenHour: "Золота година ☀️",
+    Morning: "Зранку",
+    Afternoon: "Вдень",
+    Evening: "Ввечері",
+  };
+  const slotUk = d.preferredSlot
+    ? SLOT_LABELS_UK[d.preferredSlot] || d.preferredSlot
+    : null;
 
   const summaryLines = [
     `Мова бріфу: ${langCode}`,
     d.shootType ? `Тип зйомки: ${d.shootType}` : null,
+    slotUk ? `Бажаний час: ${slotUk}` : null,
+    dateInsight ? `Перевірка календаря: ${dateInsight}` : null,
     d.location ? `Локація: ${d.location}` : null,
     d.budget ? `Бюджет: ${d.budget}` : null,
     normalizedFb ? `Facebook: ${normalizedFb}` : null,
@@ -182,6 +243,7 @@ export async function POST(request: NextRequest) {
         telegram: normalizedTg,
         shootType: d.shootType,
         desiredDate: d.desiredDate,
+        preferredSlot: d.preferredSlot,
         location: d.location,
         budget: d.budget,
         moodNotes: d.moodNotes,
@@ -210,6 +272,8 @@ export async function POST(request: NextRequest) {
     language: d.language,
     shootType: d.shootType,
     desiredDate: d.desiredDate,
+    preferredSlot: slotUk,
+    dateInsight,
     location: d.location,
     budget: d.budget,
     facebook: normalizedFb,

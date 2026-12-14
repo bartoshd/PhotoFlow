@@ -10,12 +10,15 @@ import {
   Link2,
   MoonStar,
   Palette,
+  Plus,
   Save,
   Send,
   Sparkles,
+  Trash2,
 } from "lucide-react";
 import type { Currency } from "@prisma/client";
 import { updateStudioSettingsAction } from "@/app/actions/studio";
+import { parsePublicLinks, type PublicCustomLink } from "@/lib/public-availability";
 import { CopyLinkButton } from "@/components/shared/copy-link-button";
 import { TimezoneSelect } from "@/components/shared/timezone-select";
 import { Badge } from "@/components/ui/badge";
@@ -70,6 +73,19 @@ export interface StudioSettingsFullValues {
   brandColor: string;
   monthlyGoal: number | null;
   monthlyGoalCurrency: Currency;
+  publicCardEnabled: boolean;
+  showPublicAvailability: boolean;
+  publicLeadDaysBuffer: number;
+  publicBioUk: string | null;
+  publicBioDe: string | null;
+  publicBioEn: string | null;
+  publicInstagram: string | null;
+  publicTelegram: string | null;
+  publicWhatsapp: string | null;
+  publicWebsite: string | null;
+  publicLinksJson: string | null;
+  impressumText: string | null;
+  privacyPolicyUrl: string | null;
 }
 
 const CUSTOM_TZ_OPTION = "__custom__";
@@ -124,6 +140,15 @@ export function SettingsWorkspace({
   );
   const [invoiceLocale, setInvoiceLocale] = useState<"de" | "uk">(
     settings.invoiceLocale === "uk" ? "uk" : "de"
+  );
+  const [publicCardEnabled, setPublicCardEnabled] = useState<boolean>(
+    settings.publicCardEnabled
+  );
+  const [showPublicAvailability, setShowPublicAvailability] = useState<boolean>(
+    settings.showPublicAvailability
+  );
+  const [publicLinks, setPublicLinks] = useState<PublicCustomLink[]>(() =>
+    parsePublicLinks(settings.publicLinksJson)
   );
   const [logoUrl, setLogoUrl] = useState(settings.logoUrl ?? "");
   const [brandColor, setBrandColor] = useState(settings.brandColor || "#FF6600");
@@ -246,6 +271,14 @@ export function SettingsWorkspace({
     formData.set("crewReminderDaysBefore", crewReminderDaysBefore);
     formData.set("isKleinunternehmer", String(isKleinunternehmer));
     formData.set("invoiceLocale", invoiceLocale);
+    formData.set("publicCardEnabled", String(publicCardEnabled));
+    formData.set("showPublicAvailability", String(showPublicAvailability));
+    formData.set(
+      "publicLinksJson",
+      JSON.stringify(
+        publicLinks.filter((item) => item.url.trim().length > 0).slice(0, 6)
+      )
+    );
     formData.set("logoUrl", logoUrl);
     formData.set("brandColor", brandColor);
     formData.set("monthlyGoalCurrency", monthlyGoalCurrency);
@@ -975,6 +1008,30 @@ export function SettingsWorkspace({
 
               <div className="space-y-2 border-t pt-3">
                 <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                  <Globe className="h-3.5 w-3.5 text-primary" />
+                  <span>Публічна візитівка студії (Link-in-Bio, 3 мови):</span>
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <CopyLinkButton
+                    path={`/s/studio/${encodeURIComponent(settings.studioSlug)}?lang=uk`}
+                    label="Візитівка (UA)"
+                    variant="outline"
+                  />
+                  <CopyLinkButton
+                    path={`/s/studio/${encodeURIComponent(settings.studioSlug)}?lang=de`}
+                    label="Візитівка (DE)"
+                    variant="outline"
+                  />
+                  <CopyLinkButton
+                    path={`/s/studio/${encodeURIComponent(settings.studioSlug)}?lang=en`}
+                    label="Візитівка (EN)"
+                    variant="outline"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2 border-t pt-3">
+                <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                   <Sparkles className="h-3.5 w-3.5 text-primary" />
                   <span>Публічні бріфи на зйомку (завжди світла тема):</span>
                 </p>
@@ -1018,6 +1075,272 @@ export function SettingsWorkspace({
           </Card>
         </div>
       </div>
+
+      {/* SECTION 5: PUBLIC STUDIO CARD (LINK-IN-BIO), AVAILABILITY CALENDAR & GERMAN LEGAL */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg font-light">
+            <Globe className="h-5 w-5 text-primary" />
+            <span>
+              Публічна візитівка (Link-in-Bio), Календар зайнятості та Impressum (UA / DE / EN)
+            </span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <div className="grid grid-cols-1 gap-4 border bg-secondary/35 p-3.5 sm:grid-cols-12 sm:items-center">
+            <label className="flex cursor-pointer items-start gap-2.5 text-xs sm:col-span-4">
+              <input
+                type="checkbox"
+                checked={publicCardEnabled}
+                onChange={(e) => setPublicCardEnabled(e.target.checked)}
+                className="mt-0.5 h-4 w-4"
+              />
+              <div>
+                <div className="font-medium text-foreground">
+                  Увімкнути публічну візитівку студії
+                </div>
+                <div className="text-[11px] text-muted-foreground">
+                  Сторінка /s/studio/{settings.studioSlug} для Instagram Bio
+                </div>
+              </div>
+            </label>
+
+            <label className="flex cursor-pointer items-start gap-2.5 text-xs sm:col-span-5">
+              <input
+                type="checkbox"
+                checked={showPublicAvailability}
+                onChange={(e) => setShowPublicAvailability(e.target.checked)}
+                className="mt-0.5 h-4 w-4"
+              />
+              <div>
+                <div className="font-medium text-foreground">
+                  Показувати клієнтам календар вільних і зайнятих дат
+                </div>
+                <div className="text-[11px] text-muted-foreground">
+                  Якщо вимкнено — клієнт не бачить ваш графік. У розділі «Зйомки» можна ставити замочки 🔒 (заглушки зайнятості) на будь-які дні.
+                </div>
+              </div>
+            </label>
+
+            <div className="space-y-1 sm:col-span-3">
+              <Label htmlFor="st-buffer" className="text-xs">
+                Авто-заглушка найближчих днів
+              </Label>
+              <Input
+                id="st-buffer"
+                name="publicLeadDaysBuffer"
+                type="number"
+                min={0}
+                max={60}
+                defaultValue={settings.publicLeadDaysBuffer}
+                className="h-8 bg-background font-mono text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="st-bio-uk">Біо / Опис студії (UA)</Label>
+              <Textarea
+                id="st-bio-uk"
+                name="publicBioUk"
+                rows={3}
+                defaultValue={settings.publicBioUk ?? ""}
+                placeholder="Портретна, весільна та репортажна фотографія..."
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="st-bio-de">Bio / Studio-Beschreibung (DE)</Label>
+              <Textarea
+                id="st-bio-de"
+                name="publicBioDe"
+                rows={3}
+                defaultValue={settings.publicBioDe ?? ""}
+                placeholder="Portrait-, Hochzeits- & Eventfotografie in Köln, Bonn & NRW..."
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="st-bio-en">Bio / Studio Description (EN)</Label>
+              <Textarea
+                id="st-bio-en"
+                name="publicBioEn"
+                rows={3}
+                defaultValue={settings.publicBioEn ?? ""}
+                placeholder="Portrait, wedding & editorial photography..."
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="st-pub-ig">Instagram</Label>
+              <Input
+                id="st-pub-ig"
+                name="publicInstagram"
+                defaultValue={settings.publicInstagram ?? ""}
+                placeholder="@bartosh.photo"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="st-pub-tg">Telegram</Label>
+              <Input
+                id="st-pub-tg"
+                name="publicTelegram"
+                defaultValue={settings.publicTelegram ?? ""}
+                placeholder="@username"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="st-pub-wa">WhatsApp (номер)</Label>
+              <Input
+                id="st-pub-wa"
+                name="publicWhatsapp"
+                defaultValue={settings.publicWhatsapp ?? ""}
+                placeholder="+49175..."
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="st-pub-web">Основний сайт / Портфоліо</Label>
+              <Input
+                id="st-pub-web"
+                name="publicWebsite"
+                type="url"
+                defaultValue={settings.publicWebsite ?? ""}
+                placeholder="https://..."
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2.5 border p-3">
+            <div className="flex items-center justify-between">
+              <Label className="text-xs">
+                Кнопки-посилання у візитівці (до 6 шт.: портфоліо, прайс, відгуки)
+              </Label>
+              {publicLinks.length < 6 ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 gap-1 text-xs"
+                  onClick={() =>
+                    setPublicLinks((prev) => [
+                      ...prev,
+                      { labelUk: "", labelDe: "", labelEn: "", url: "" },
+                    ])
+                  }
+                >
+                  <Plus className="h-3 w-3" />
+                  <span>Додати кнопку</span>
+                </Button>
+              ) : null}
+            </div>
+
+            {publicLinks.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                Додаткових кнопок поки немає — відображатимуться соцмережі та головна кнопка онлайн-запису.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {publicLinks.map((lnk, idx) => (
+                  <div
+                    key={idx}
+                    className="grid grid-cols-1 gap-2 border bg-secondary/25 p-2 sm:grid-cols-12"
+                  >
+                    <Input
+                      value={lnk.labelUk}
+                      onChange={(e) =>
+                        setPublicLinks((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, labelUk: e.target.value } : item
+                          )
+                        )
+                      }
+                      placeholder="Назва (UA)"
+                      className="h-8 bg-background text-xs sm:col-span-3"
+                    />
+                    <Input
+                      value={lnk.labelDe}
+                      onChange={(e) =>
+                        setPublicLinks((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, labelDe: e.target.value } : item
+                          )
+                        )
+                      }
+                      placeholder="Titel (DE)"
+                      className="h-8 bg-background text-xs sm:col-span-3"
+                    />
+                    <Input
+                      value={lnk.labelEn}
+                      onChange={(e) =>
+                        setPublicLinks((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, labelEn: e.target.value } : item
+                          )
+                        )
+                      }
+                      placeholder="Title (EN)"
+                      className="h-8 bg-background text-xs sm:col-span-2"
+                    />
+                    <div className="flex gap-1.5 sm:col-span-4">
+                      <Input
+                        value={lnk.url}
+                        onChange={(e) =>
+                          setPublicLinks((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, url: e.target.value } : item
+                            )
+                          )
+                        }
+                        placeholder="https://..."
+                        className="h-8 flex-1 bg-background font-mono text-xs"
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
+                        onClick={() =>
+                          setPublicLinks((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 border-t pt-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="st-impressum">
+                Impressum (§ 5 DDG Німеччина — якщо порожньо, генерується з реквізитів)
+              </Label>
+              <Textarea
+                id="st-impressum"
+                name="impressumText"
+                rows={3}
+                defaultValue={settings.impressumText ?? ""}
+                placeholder="Angaben gemäß § 5 DDG: Name, Anschrift, Kontakt, Steuernummer..."
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="st-privacy-url">
+                Посилання на Datenschutzerklärung / Privacy Policy (опц.)
+              </Label>
+              <Input
+                id="st-privacy-url"
+                name="privacyPolicyUrl"
+                type="url"
+                defaultValue={settings.privacyPolicyUrl ?? ""}
+                placeholder="https://... (якщо порожньо — відкривається вбудована DSGVO-довідка)"
+              />
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       <div className="flex justify-end border-t pt-4">
         <Button type="submit" disabled={isPending} className="gap-2">

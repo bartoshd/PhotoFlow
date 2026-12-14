@@ -1118,6 +1118,8 @@ export async function notifyBriefSubmitted(params: {
   language: string;
   shootType?: string | null;
   desiredDate?: Date | null;
+  preferredSlot?: string | null;
+  dateInsight?: string | null;
   location?: string | null;
   budget?: string | null;
   facebook?: string | null;
@@ -1132,8 +1134,11 @@ export async function notifyBriefSubmitted(params: {
       `👤 Клієнт: <b>${escapeTelegramHtml(params.clientName)}</b>`,
       params.shootType ? `📷 Тип: ${escapeTelegramHtml(params.shootType)}` : null,
       params.desiredDate
-        ? `📅 Бажана дата: ${escapeTelegramHtml(formatZonedDateUk(params.desiredDate))}`
-        : null,
+        ? `📅 Бажана дата: ${escapeTelegramHtml(formatZonedDateUk(params.desiredDate))}${params.preferredSlot ? ` (${escapeTelegramHtml(params.preferredSlot)})` : ""}`
+        : params.preferredSlot
+          ? `🕒 Бажаний час: ${escapeTelegramHtml(params.preferredSlot)}`
+          : null,
+      params.dateInsight ? `🗓 ${escapeTelegramHtml(params.dateInsight)}` : null,
       params.location ? `📍 Локація: ${escapeTelegramHtml(params.location)}` : null,
       params.budget ? `💶 Бюджет: ${escapeTelegramHtml(params.budget)}` : null,
       params.facebook ? `📘 Facebook: ${escapeTelegramHtml(params.facebook)}` : null,

@@ -387,6 +387,19 @@ export const studioSettingsSchema = z.object({
     (v) => (v === "" || v === null || v === undefined ? undefined : v),
     z.coerce.number().int().positive().optional()
   ),
+  publicCardEnabled: z.boolean().default(true),
+  showPublicAvailability: z.boolean().default(false),
+  publicLeadDaysBuffer: z.coerce.number().int().min(0).max(60).default(2),
+  publicBioUk: optionalString,
+  publicBioDe: optionalString,
+  publicBioEn: optionalString,
+  publicInstagram: optionalString,
+  publicTelegram: optionalString,
+  publicWhatsapp: optionalString,
+  publicWebsite: optionalUrl,
+  publicLinksJson: optionalString,
+  impressumText: optionalString,
+  privacyPolicyUrl: optionalUrl,
 });
 
 export const proofingTagSchema = z.enum([
@@ -513,6 +526,7 @@ export const publicBriefSchema = z.object({
   telegram: optionalString,
   shootType: optionalString,
   desiredDate: optionalDate,
+  preferredSlot: optionalString,
   location: optionalString,
   budget: optionalString,
   moodNotes: optionalString,
