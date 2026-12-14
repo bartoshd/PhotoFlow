@@ -889,36 +889,16 @@ export async function generateGiftCertificatePdf(
   const page = pdfDoc.addPage([595, 420]);
   const { width, height } = page.getSize();
 
-  const paper = rgb(0.98, 0.973, 0.96);
-  const dark = rgb(0.122, 0.102, 0.09);
-  const muted = rgb(0.42, 0.384, 0.357);
-  const border = rgb(0.9, 0.878, 0.85);
-  const accent = hexToPdfRgb(input.studio.brandColor);
-
-  page.drawRectangle({
-    x: 0,
-    y: 0,
-    width,
-    height,
-    color: paper,
-  });
-
-  // Outer editorial frame + top accent bar
-  page.drawRectangle({
-    x: 20,
-    y: 20,
-    width: width - 40,
-    height: height - 40,
-    borderColor: border,
-    borderWidth: 1.5,
-  });
-  page.drawRectangle({
-    x: 20,
-    y: height - 26,
-    width: width - 40,
-    height: 6,
-    color: accent,
-  });
+  const paper = rgb(0.98, 0.973, 0.96); // #FAF8F5
+  const sand = rgb(0.953, 0.902, 0.855); // #F3E6DA
+  const cinemaDark = rgb(0.09, 0.075, 0.063); // #171310
+  const lightInk = rgb(0.961, 0.945, 0.925); // #F5F1EC
+  const mutedLight = rgb(0.71, 0.675, 0.643); // #B5ACA4
+  const dark = rgb(0.122, 0.102, 0.09); // #1F1A17
+  const muted = rgb(0.42, 0.384, 0.357); // #6B625B
+  const border = rgb(0.902, 0.878, 0.851); // #E6E0D9
+  const accentText = rgb(0.659, 0.263, 0); // #A84300 (WCAG AA)
+  const spark = hexToPdfRgb(input.studio.brandColor || "#FF6600");
 
   const c = CERT_COPY[input.language];
   const fmtDate = (d?: Date | null) =>
@@ -939,111 +919,214 @@ export async function generateGiftCertificatePdf(
     .format(input.amount)
     .replace(/[\u00A0\u202F]/g, " ");
 
-  let y = height - 60;
-  page.drawText(c.kicker, {
-    x: 44,
-    y,
+  const sloganMap: Record<"uk" | "de" | "en", string> = {
+    uk: "Мистецтво справжніх моментів",
+    de: "Die Kunst echter Momente",
+    en: "The ART of real moments",
+  };
+
+  // Right Cotton Paper Background
+  page.drawRectangle({
+    x: 0,
+    y: 0,
+    width,
+    height,
+    color: paper,
+  });
+
+  // Left Dark Cinema Spine (0..180)
+  const spineW = 180;
+  page.drawRectangle({
+    x: 0,
+    y: 0,
+    width: spineW,
+    height,
+    color: cinemaDark,
+  });
+
+  // 1.5pt Spark Divider Line
+  page.drawRectangle({
+    x: spineW,
+    y: 0,
+    width: 1.5,
+    height,
+    color: spark,
+  });
+
+  // Spine Top Brand Mark
+  if (input.studio.isDefaultStudio) {
+    let bx = 26;
+    const by = height - 48;
+    const bStr = "B";
+    const artStr = "ART";
+    const oshStr = "OSH";
+    page.drawText(bStr, { x: bx, y: by, size: 19, font: fontBold, color: lightInk });
+    bx += fontBold.widthOfTextAtSize(bStr, 19);
+    page.drawText(artStr, { x: bx, y: by, size: 19, font: fontBold, color: spark });
+    bx += fontBold.widthOfTextAtSize(artStr, 19);
+    page.drawText(oshStr, { x: bx, y: by, size: 19, font: fontBold, color: lightInk });
+
+    page.drawText("P H O T O G R A P H Y", {
+      x: 26,
+      y: by - 14,
+      size: 6.5,
+      font: fontRegular,
+      color: mutedLight,
+    });
+  } else {
+    page.drawText(input.studio.businessName.toUpperCase().slice(0, 20), {
+      x: 26,
+      y: height - 48,
+      size: 13,
+      font: fontBold,
+      color: lightInk,
+    });
+  }
+
+  // Spine Slogan
+  page.drawText(sloganMap[input.language], {
+    x: 26,
+    y: height - 86,
     size: 8.5,
-    font: fontBold,
-    color: accent,
-  });
-
-  const codeText = `${c.codeLabel}: ${input.code}`;
-  const codeW = fontBold.widthOfTextAtSize(codeText, 9.5);
-  page.drawText(codeText, {
-    x: width - 44 - codeW,
-    y,
-    size: 9.5,
-    font: fontBold,
-    color: dark,
-  });
-
-  y -= 34;
-  page.drawText(c.title, {
-    x: 44,
-    y,
-    size: 22,
-    font: fontBold,
-    color: dark,
-  });
-
-  y -= 18;
-  page.drawText(input.studio.businessName, {
-    x: 44,
-    y,
-    size: 11,
     font: fontRegular,
-    color: muted,
+    color: mutedLight,
   });
 
-  y -= 28;
-  page.drawLine({
-    start: { x: 44, y },
-    end: { x: width - 44, y },
-    thickness: 1,
-    color: border,
-  });
-
-  y -= 28;
-  page.drawText(c.forLabel.toUpperCase(), {
-    x: 44,
-    y,
-    size: 8,
-    font: fontBold,
-    color: muted,
-  });
+  // Spine Center-Bottom Value Showcase
   page.drawText(c.valueLabel.toUpperCase(), {
-    x: 390,
-    y,
-    size: 8,
+    x: 26,
+    y: 136,
+    size: 7.5,
     font: fontBold,
-    color: muted,
-  });
-
-  y -= 22;
-  page.drawText(input.recipientName, {
-    x: 44,
-    y,
-    size: 18,
-    font: fontBold,
-    color: dark,
+    color: mutedLight,
   });
   page.drawText(formattedValue, {
-    x: 390,
-    y,
-    size: 18,
+    x: 26,
+    y: 102,
+    size: 26,
     font: fontBold,
-    color: accent,
+    color: lightInk,
+  });
+  page.drawRectangle({
+    x: 26,
+    y: 90,
+    width: 36,
+    height: 1.5,
+    color: spark,
   });
 
-  y -= 34;
-  page.drawText(c.serviceLabel.toUpperCase(), {
-    x: 44,
+  // Spine Bottom Code
+  page.drawText(c.codeLabel.toUpperCase(), {
+    x: 26,
+    y: 52,
+    size: 7,
+    font: fontBold,
+    color: mutedLight,
+  });
+  page.drawText(input.code, {
+    x: 26,
+    y: 36,
+    size: 10.5,
+    font: fontBold,
+    color: lightInk,
+  });
+
+  // Right Panel: Architectural Inner Frame (crisp 0px corners)
+  const rx = spineW + 24;
+  const rw = width - rx - 24;
+  page.drawRectangle({
+    x: rx,
+    y: 22,
+    width: rw,
+    height: height - 44,
+    borderColor: border,
+    borderWidth: 1,
+  });
+
+  // Subtle Viewfinder Corner Ticks (top-right & bottom-right)
+  const tick = 10;
+  page.drawLine({ start: { x: rx + rw - tick, y: height - 22 }, end: { x: rx + rw, y: height - 22 }, thickness: 1.5, color: spark });
+  page.drawLine({ start: { x: rx + rw, y: height - 22 - tick }, end: { x: rx + rw, y: height - 22 }, thickness: 1.5, color: spark });
+  page.drawLine({ start: { x: rx + rw - tick, y: 22 }, end: { x: rx + rw, y: 22 }, thickness: 1.5, color: spark });
+  page.drawLine({ start: { x: rx + rw, y: 22 }, end: { x: rx + rw, y: 22 + tick }, thickness: 1.5, color: spark });
+
+  const cx = rx + 24;
+  const cw = rw - 48;
+  let y = height - 54;
+
+  // Kicker
+  page.drawText(c.kicker, {
+    x: cx,
     y,
     size: 8,
     font: fontBold,
-    color: muted,
+    color: accentText,
   });
-  y -= 18;
-  page.drawText(input.serviceLabel, {
-    x: 44,
+
+  // Editorial Title
+  y -= 28;
+  page.drawText(c.title, {
+    x: cx,
     y,
-    size: 12.5,
+    size: 20,
     font: fontBold,
     color: dark,
   });
 
+  // Sand Tactile Band for Recipient + Service
+  y -= 20;
+  const bandH = 108;
+  const bandY = y - bandH;
+  page.drawRectangle({
+    x: cx,
+    y: bandY,
+    width: cw,
+    height: bandH,
+    color: sand,
+  });
+
+  page.drawText(c.forLabel.toUpperCase(), {
+    x: cx + 16,
+    y: bandY + bandH - 22,
+    size: 7.5,
+    font: fontBold,
+    color: muted,
+  });
+  page.drawText(input.recipientName.slice(0, 34), {
+    x: cx + 16,
+    y: bandY + bandH - 44,
+    size: 16.5,
+    font: fontBold,
+    color: dark,
+  });
+
+  page.drawText(c.serviceLabel.toUpperCase(), {
+    x: cx + 16,
+    y: bandY + 34,
+    size: 7.5,
+    font: fontBold,
+    color: muted,
+  });
+  page.drawText(input.serviceLabel.slice(0, 48), {
+    x: cx + 16,
+    y: bandY + 15,
+    size: 11.5,
+    font: fontBold,
+    color: dark,
+  });
+
+  y = bandY - 18;
   if (input.notes?.trim()) {
-    y -= 18;
-    page.drawText(input.notes.trim().slice(0, 80), {
-      x: 44,
+    page.drawText(`“${input.notes.trim().slice(0, 65)}”`, {
+      x: cx,
       y,
-      size: 9.5,
+      size: 9,
       font: fontRegular,
       color: muted,
     });
   }
 
+  // QR Code (bottom-right inside frame)
   if (input.publicUrl) {
     try {
       const qrBuf = await QRCode.toBuffer(input.publicUrl, {
@@ -1056,9 +1139,9 @@ export async function generateGiftCertificatePdf(
         },
       });
       const qrImage = await pdfDoc.embedPng(qrBuf);
-      const qrSize = 72;
-      const qrX = width - 44 - qrSize;
-      const qrY = 84;
+      const qrSize = 66;
+      const qrX = cx + cw - qrSize;
+      const qrY = 58;
       page.drawRectangle({
         x: qrX - 3,
         y: qrY - 3,
@@ -1079,28 +1162,19 @@ export async function generateGiftCertificatePdf(
     }
   }
 
-  // Bottom details bar
-  page.drawLine({
-    start: { x: 44, y: 74 },
-    end: { x: width - 44, y: 74 },
-    thickness: 0.75,
-    color: border,
-  });
-
+  // Bottom Metadata (left of QR)
   page.drawText(`${c.fromLabel}: ${input.buyerName}`, {
-    x: 44,
-    y: 52,
-    size: 9.5,
+    x: cx,
+    y: 94,
+    size: 9,
     font: fontRegular,
     color: dark,
   });
 
-  const validStr = `${c.validUntil}: ${fmtDate(input.expiresAt)}`;
-  const validW = fontBold.widthOfTextAtSize(validStr, 9.5);
-  page.drawText(validStr, {
-    x: width - 44 - validW,
-    y: 52,
-    size: 9.5,
+  page.drawText(`${c.validUntil}: ${fmtDate(input.expiresAt)}`, {
+    x: cx,
+    y: 78,
+    size: 9,
     font: fontBold,
     color: dark,
   });
@@ -1109,15 +1183,14 @@ export async function generateGiftCertificatePdf(
     input.studio.ownerName,
     input.studio.phone,
     input.studio.email,
-    input.studio.address,
   ]
     .filter(Boolean)
     .join(" · ");
   if (contactFooter) {
-    page.drawText(contactFooter.slice(0, 95), {
-      x: 44,
-      y: 34,
-      size: 8,
+    page.drawText(contactFooter.slice(0, 56), {
+      x: cx,
+      y: 42,
+      size: 7.5,
       font: fontRegular,
       color: muted,
     });
