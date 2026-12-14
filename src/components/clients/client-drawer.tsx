@@ -14,6 +14,11 @@ import {
 } from "lucide-react";
 import { refreshClientAvatarAction } from "@/app/actions/clients";
 import { ClientFormDialog } from "@/components/clients/client-form-dialog";
+import { DeleteClientButton } from "@/components/clients/delete-client-button";
+import {
+  MergeClientDialog,
+  type SimpleMergeClientOption,
+} from "@/components/clients/merge-client-dialog";
 import {
   ActivityTimeline,
   ClientAvatar,
@@ -59,10 +64,12 @@ function formatLtvSummary(ltvByCurrency: Partial<Record<Currency, number>>) {
 
 export function ClientDrawer({
   client,
+  allClients = [],
   open,
   onClose,
 }: {
   client: ClientDrawerItem | null;
+  allClients?: SimpleMergeClientOption[];
   open: boolean;
   onClose: () => void;
 }) {
@@ -149,6 +156,23 @@ export function ClientDrawer({
                 <ArrowUpRight className="h-3.5 w-3.5" />
               </Link>
             </Button>
+            {allClients.length > 1 ? (
+              <MergeClientDialog
+                sourceClient={{
+                  id: client.id,
+                  name: client.name,
+                  companyName: client.companyName,
+                  shootsCount: client.shootsCount,
+                }}
+                otherClients={allClients}
+                onMerged={() => onClose()}
+              />
+            ) : null}
+            <DeleteClientButton
+              clientId={client.id}
+              compact
+              onDeleted={onClose}
+            />
           </div>
         </div>
 

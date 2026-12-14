@@ -20,6 +20,7 @@ import { requireAdminSession } from "@/lib/server-auth";
 import { formatDateTimeUk, formatMoney } from "@/lib/utils";
 import { ClientFormDialog } from "@/components/clients/client-form-dialog";
 import { DeleteClientButton } from "@/components/clients/delete-client-button";
+import { MergeClientDialog } from "@/components/clients/merge-client-dialog";
 import {
   ActivityTimeline,
   ClientAvatar,
@@ -41,21 +42,28 @@ export default async function ClientDetailPage({
   const session = await requireAdminSession();
   const { id } = await params;
 
-  const client = await db.client.findFirst({
-    where: { id, studioId: session.studioId },
-    include: {
-      shoots: {
-        orderBy: { startTime: "desc" },
+  const [client, otherClients] = await Promise.all([
+    db.client.findFirst({
+      where: { id, studioId: session.studioId },
+      include: {
+        shoots: {
+          orderBy: { startTime: "desc" },
+        },
+        leads: {
+          orderBy: { createdAt: "desc" },
+        },
+        activities: {
+          orderBy: { createdAt: "desc" },
+          take: 40,
+        },
       },
-      leads: {
-        orderBy: { createdAt: "desc" },
-      },
-      activities: {
-        orderBy: { createdAt: "desc" },
-        take: 40,
-      },
-    },
-  });
+    }),
+    db.client.findMany({
+      where: { studioId: session.studioId, id: { not: id } },
+      select: { id: true, name: true, companyName: true },
+      orderBy: { name: "asc" },
+    }),
+  ]);
 
   if (!client) {
     notFound();
@@ -136,6 +144,20 @@ export default async function ClientDetailPage({
               <Button variant="outline" size="sm" className="gap-1.5">
                 <Pencil className="h-4 w-4" />
                 <span>{uk.common.edit}</span>
+              </Button>
+            }
+          />
+          <MergeClientDialog
+            sourceClient={{
+              id: client.id,
+              name: client.name,
+              companyName: client.companyName,
+              shootsCount: client.shoots.length,
+            }}
+            otherClients={otherClients}
+            trigger={
+              <Button variant="outline" size="sm" className="gap-1.5">
+                <span>Обʼєднати з іншим</span>
               </Button>
             }
           />

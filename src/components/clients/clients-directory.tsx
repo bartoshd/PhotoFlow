@@ -443,6 +443,11 @@ export function ClientsDirectory({
 
       <ClientDrawer
         client={drawerClient}
+        allClients={clients.map((c) => ({
+          id: c.id,
+          name: c.name,
+          companyName: c.companyName,
+        }))}
         open={Boolean(drawerClient)}
         onClose={() => setDrawerClientId(null)}
       />

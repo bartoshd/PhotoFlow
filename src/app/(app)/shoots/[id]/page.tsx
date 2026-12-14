@@ -174,17 +174,27 @@ export default async function ShootDetailPage({
               />
             ) : null}
           </div>
-          <Link
-            href={`/clients/${shoot.client.id}`}
-            className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-          >
-            <User className="h-3.5 w-3.5" />
-            <span>
-              {shoot.client.companyName
-                ? `${shoot.client.name} (${shoot.client.companyName})`
-                : shoot.client.name}
-            </span>
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href={`/clients/${shoot.client.id}`}
+              className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+            >
+              <User className="h-3.5 w-3.5" />
+              <span>
+                {shoot.client.companyName
+                  ? `${shoot.client.name} (${shoot.client.companyName})`
+                  : shoot.client.name}
+              </span>
+            </Link>
+            {shoot.client.name.trim().toLowerCase() === "новий клієнт" ? (
+              <Badge
+                variant="outline"
+                className="border-[#FF6600]/40 bg-[#FF6600]/10 text-[11px] font-medium text-[#FF6600]"
+              >
+                Тимчасовий клієнт — натисніть «Редагувати», щоб привʼязати існуючого
+              </Badge>
+            ) : null}
+          </div>
         </div>
 
         <ShootFormDialog

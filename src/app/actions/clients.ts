@@ -185,8 +185,7 @@ export async function deleteClientAction(id: string): Promise<ActionResult> {
   if (shootsCount > 0) {
     return {
       ok: false,
-      error:
-        "Неможливо видалити клієнта, поки в нього є зйомки. Спочатку видаліть зйомки цього клієнта.",
+      error: `Неможливо видалити клієнта, поки в нього є зйомки (${shootsCount}). Натисніть «Обʼєднати» і перенесіть зйомки на іншого клієнта або видаліть зйомки.`,
     };
   }
 
@@ -194,7 +193,121 @@ export async function deleteClientAction(id: string): Promise<ActionResult> {
 
   revalidatePath("/clients");
   revalidatePath("/leads");
+  revalidatePath("/shoots");
+  revalidatePath("/");
   return { ok: true };
+}
+
+export async function mergeClientsAction(input: {
+  sourceClientId: string;
+  targetClientId: string;
+}): Promise<ActionResult<{ targetClientId: string; movedShoots: number }>> {
+  const session = await requireAdminSession();
+  const studioId = session.studioId;
+  const { sourceClientId, targetClientId } = input;
+
+  if (!sourceClientId || !targetClientId) {
+    return { ok: false, error: "Оберіть цільового клієнта для обʼєднання" };
+  }
+  if (sourceClientId === targetClientId) {
+    return { ok: false, error: "Не можна обʼєднати клієнта самого з собою" };
+  }
+
+  const [source, target] = await Promise.all([
+    db.client.findFirst({ where: { id: sourceClientId, studioId } }),
+    db.client.findFirst({ where: { id: targetClientId, studioId } }),
+  ]);
+
+  if (!source || !target) {
+    return { ok: false, error: "Одного з клієнтів не знайдено" };
+  }
+
+  const mergedTags = Array.from(new Set([...(target.tags ?? []), ...(source.tags ?? [])]));
+  let mergedNotes = target.notes ?? null;
+  if (source.notes && source.notes.trim()) {
+    if (!mergedNotes || !mergedNotes.trim()) {
+      mergedNotes = source.notes.trim();
+    } else if (!mergedNotes.includes(source.notes.trim())) {
+      mergedNotes = `${mergedNotes.trim()}\n\n[З дубля «${source.name}»]:\n${source.notes.trim()}`;
+    }
+  }
+
+  const { movedShoots } = await db.$transaction(async (tx) => {
+    const shootsRes = await tx.shoot.updateMany({
+      where: { clientId: sourceClientId, studioId },
+      data: { clientId: targetClientId },
+    });
+
+    await tx.lead.updateMany({
+      where: { clientId: sourceClientId, studioId },
+      data: { clientId: targetClientId },
+    });
+
+    await tx.quote.updateMany({
+      where: { clientId: sourceClientId, studioId },
+      data: { clientId: targetClientId },
+    });
+
+    await tx.shootBrief.updateMany({
+      where: { clientId: sourceClientId, studioId },
+      data: { clientId: targetClientId },
+    });
+
+    await tx.clientActivity.updateMany({
+      where: { clientId: sourceClientId },
+      data: { clientId: targetClientId },
+    });
+
+    await tx.albumProject.updateMany({
+      where: { clientId: sourceClientId, studioId },
+      data: { clientId: targetClientId },
+    });
+
+    await tx.client.update({
+      where: { id: targetClientId },
+      data: {
+        email: target.email || source.email,
+        phone: target.phone || source.phone,
+        whatsapp: target.whatsapp || source.whatsapp,
+        telegram: target.telegram || source.telegram,
+        instagram: target.instagram || source.instagram,
+        facebook: target.facebook || source.facebook,
+        billingAddress: target.billingAddress || source.billingAddress,
+        companyName: target.companyName || source.companyName,
+        avatarUrl: target.avatarUrl || source.avatarUrl,
+        language: target.language || source.language,
+        birthDate: target.birthDate || source.birthDate,
+        followUpAt: target.followUpAt || source.followUpAt,
+        followUpNote: target.followUpNote || source.followUpNote,
+        tags: mergedTags,
+        notes: mergedNotes,
+      },
+    });
+
+    await tx.clientActivity.create({
+      data: {
+        clientId: targetClientId,
+        type: "NOTE",
+        content: `Обʼєднано дубль «${source.name}» → «${target.name}» (перенесено зйомок: ${shootsRes.count})`,
+      },
+    });
+
+    await tx.client.delete({ where: { id: sourceClientId } });
+
+    return { movedShoots: shootsRes.count };
+  });
+
+  await pushClientToGoogleSheets(targetClientId).catch(() => {});
+
+  revalidatePath("/clients");
+  revalidatePath(`/clients/${targetClientId}`);
+  revalidatePath("/shoots");
+  revalidatePath("/leads");
+  revalidatePath("/offers");
+  revalidatePath("/albums");
+  revalidatePath("/");
+
+  return { ok: true, data: { targetClientId, movedShoots } };
 }
 
 export async function createClientActivityAction(input: {
