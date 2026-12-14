@@ -29,6 +29,7 @@ import {
   verifyStudentPinAction,
   type ParentPortalPayload,
 } from "@/app/actions/albums";
+import { MasonryGrid } from "@/components/shared/masonry-grid";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -870,12 +871,13 @@ export function ParentAlbumPortal({
                 </Badge>
               </div>
 
-              <div className="columns-1 gap-4 space-y-4 sm:columns-2 lg:columns-3">
-                {portal.commonPhotos.map((photo, idx) => (
+              <MasonryGrid
+                items={portal.commonPhotos}
+                getKey={(photo) => photo.id}
+                renderItem={(photo, idx) => (
                   <div
-                    key={photo.id}
                     className={cn(
-                      "break-inside-avoid overflow-hidden border bg-card transition-all duration-300 hover:-translate-y-0.5",
+                      "overflow-hidden border bg-card transition-all duration-300 hover:-translate-y-0.5",
                       photo.isLiked && "border-primary ring-2 ring-primary/40"
                     )}
                   >
@@ -940,8 +942,8 @@ export function ParentAlbumPortal({
                       </div>
                     </div>
                   </div>
-                ))}
-              </div>
+                )}
+              />
             </div>
           )
         ) : null}

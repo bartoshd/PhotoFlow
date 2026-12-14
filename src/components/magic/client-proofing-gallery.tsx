@@ -24,11 +24,12 @@ import {
   saveProofingFeedbackAction,
   submitProofingSelectionAction,
 } from "@/app/actions/proofing";
+import { MasonryGrid } from "@/components/shared/masonry-grid";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
+import { cn, compareFilenamesNatural } from "@/lib/utils";
 
 export type ProofingTag = "RETOUCH" | "PRINT" | "PHOTOBOOK";
 
@@ -147,21 +148,29 @@ export function ClientProofingGallery({
     };
   }, []);
 
+  const orderedImages = useMemo(
+    () =>
+      [...images].sort((a, b) =>
+        compareFilenamesNatural(a.filename, b.filename)
+      ),
+    [images]
+  );
+
   const counts = useMemo(() => {
     return {
-      all: images.length,
-      fav: images.filter((i) => i.isFavorite).length,
-      RETOUCH: images.filter((i) => i.tags.includes("RETOUCH")).length,
-      PRINT: images.filter((i) => i.tags.includes("PRINT")).length,
-      PHOTOBOOK: images.filter((i) => i.tags.includes("PHOTOBOOK")).length,
+      all: orderedImages.length,
+      fav: orderedImages.filter((i) => i.isFavorite).length,
+      RETOUCH: orderedImages.filter((i) => i.tags.includes("RETOUCH")).length,
+      PRINT: orderedImages.filter((i) => i.tags.includes("PRINT")).length,
+      PHOTOBOOK: orderedImages.filter((i) => i.tags.includes("PHOTOBOOK")).length,
     };
-  }, [images]);
+  }, [orderedImages]);
 
   const visible = useMemo(() => {
-    if (filter === "ALL") return images;
-    if (filter === "FAV") return images.filter((i) => i.isFavorite);
-    return images.filter((i) => i.tags.includes(filter));
-  }, [images, filter]);
+    if (filter === "ALL") return orderedImages;
+    if (filter === "FAV") return orderedImages.filter((i) => i.isFavorite);
+    return orderedImages.filter((i) => i.tags.includes(filter));
+  }, [orderedImages, filter]);
 
   const lightboxIndex = useMemo(
     () => visible.findIndex((i) => i.id === lightboxId),
@@ -186,10 +195,10 @@ export function ClientProofingGallery({
     return () => window.removeEventListener("keydown", onKey);
   }, [lightboxId, lightboxIndex, visible]);
 
-  if (images.length === 0) return null;
+  if (orderedImages.length === 0) return null;
 
-  const heroFrames = images.slice(0, 3);
-  const selectedImages = images.filter(
+  const heroFrames = orderedImages.slice(0, 3);
+  const selectedImages = orderedImages.filter(
     (i) => i.isFavorite || i.tags.length > 0
   );
 
@@ -385,9 +394,10 @@ export function ClientProofingGallery({
                 <Button
                   type="button"
                   size="sm"
+                  variant="accent"
                   disabled={Boolean(zipProgress)}
-                  onClick={() => void handleDownloadZip(images, "all")}
-                  className="gap-2 font-medium text-[#1F1A17]"
+                  onClick={() => void handleDownloadZip(orderedImages, "all")}
+                  className="gap-2 font-medium"
                 >
                   <Archive className="h-4 w-4" />
                   <span>Завантажити весь архів (.zip)</span>
@@ -595,9 +605,10 @@ export function ClientProofingGallery({
             <Button
               type="button"
               size="sm"
+              variant={selectedImages.length > 0 ? "accent" : "outline"}
               disabled={isPending || selectedImages.length === 0}
               onClick={handleFinalizeSelection}
-              className="h-8 gap-1.5 text-xs font-medium text-[#1F1A17]"
+              className="h-8 gap-1.5 text-xs font-medium"
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
               <span>
@@ -624,14 +635,15 @@ export function ClientProofingGallery({
           </CardContent>
         </Card>
       ) : (
-        <div className="columns-1 gap-4 sm:columns-2 lg:columns-3">
-          {visible.map((img) => {
+        <MasonryGrid
+          items={visible}
+          getKey={(img) => img.id}
+          renderItem={(img) => {
             const isSelected = img.isFavorite || img.tags.length > 0;
             return (
               <article
-                key={img.id}
                 className={cn(
-                  "group mb-4 break-inside-avoid overflow-hidden border bg-card transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg",
+                  "group overflow-hidden border bg-card transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg",
                   isSelected && "border-[#FF6600]"
                 )}
               >
@@ -763,8 +775,8 @@ export function ClientProofingGallery({
                 </div>
               </article>
             );
-          })}
-        </div>
+          }}
+        />
       )}
 
       {/* Fullscreen Lightbox */}
@@ -911,9 +923,10 @@ export function ClientProofingGallery({
                 <Button
                   type="button"
                   size="sm"
+                  variant="accent"
                   onClick={() => saveComment(lightboxImage)}
                   disabled={isPending}
-                  className="h-8 px-3 text-xs font-medium text-[#1F1A17]"
+                  className="h-8 px-3 text-xs font-medium"
                 >
                   OK
                 </Button>

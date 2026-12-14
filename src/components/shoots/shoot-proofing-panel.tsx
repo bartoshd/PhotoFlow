@@ -35,7 +35,7 @@ import {
   stripFileExtension,
 } from "@/lib/client-image-upload";
 import { uk } from "@/lib/i18n/uk";
-import { cn, formatDateTimeUk } from "@/lib/utils";
+import { cn, compareFilenamesNatural, formatDateTimeUk } from "@/lib/utils";
 
 export interface ProofingImageRow {
   id: string;
@@ -93,21 +93,29 @@ export function ShootProofingPanel({
       .catch(() => {});
   }, []);
 
+  const orderedImages = useMemo(
+    () =>
+      [...images].sort((a, b) =>
+        compareFilenamesNatural(a.filename, b.filename)
+      ),
+    [images]
+  );
+
   const stats = useMemo(() => {
-    const fav = images.filter((i) => i.isFavorite);
-    const retouch = images.filter((i) => i.tags.includes("RETOUCH"));
-    const print = images.filter((i) => i.tags.includes("PRINT"));
-    const photobook = images.filter((i) => i.tags.includes("PHOTOBOOK"));
+    const fav = orderedImages.filter((i) => i.isFavorite);
+    const retouch = orderedImages.filter((i) => i.tags.includes("RETOUCH"));
+    const print = orderedImages.filter((i) => i.tags.includes("PRINT"));
+    const photobook = orderedImages.filter((i) => i.tags.includes("PHOTOBOOK"));
     return { fav, retouch, print, photobook };
-  }, [images]);
+  }, [orderedImages]);
 
   const visibleImages = useMemo(() => {
-    if (filter === "ALL") return images;
+    if (filter === "ALL") return orderedImages;
     if (filter === "FAV") return stats.fav;
     if (filter === "RETOUCH") return stats.retouch;
     if (filter === "PRINT") return stats.print;
     return stats.photobook;
-  }, [images, filter, stats]);
+  }, [orderedImages, filter, stats]);
 
   async function copyLightroomList(scope: string, subset: ProofingImageRow[]) {
     const str = subset.map((i) => stripFileExtension(i.filename)).join(", ");
@@ -127,7 +135,9 @@ export function ShootProofingPanel({
     setError(null);
     setStatusNotice(null);
 
-    const files = Array.from(fileList).slice(0, r2Configured ? 60 : 20);
+    const files = Array.from(fileList)
+      .sort((a, b) => compareFilenamesNatural(a.name, b.name))
+      .slice(0, r2Configured ? 60 : 20);
     try {
       setUploadProgress(`Стиснення ${files.length} фото...`);
       const compressed: { filename: string; blob: Blob }[] = [];
@@ -162,12 +172,12 @@ export function ShootProofingPanel({
           };
 
           if (data.configured && data.uploads.length === compressed.length) {
-            const itemsToSave: {
+            const itemsToSave = new Array<{
               filename: string;
               previewUrl: string;
               downloadUrl: string;
               storageKey: string;
-            }[] = [];
+            }>(compressed.length);
 
             for (let i = 0; i < compressed.length; i += 4) {
               const batchIdx = [i, i + 1, i + 2, i + 3].filter(
@@ -185,12 +195,12 @@ export function ShootProofingPanel({
                   if (!putRes.ok) {
                     throw new Error("Помилка завантаження у Cloudflare R2");
                   }
-                  itemsToSave.push({
+                  itemsToSave[idx] = {
                     filename: item.filename,
                     previewUrl: target.publicUrl,
                     downloadUrl: target.publicUrl,
                     storageKey: target.key,
-                  });
+                  };
                 })
               );
               setUploadProgress(

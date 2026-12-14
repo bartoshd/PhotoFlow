@@ -1,3 +1,5 @@
+import { compareFilenamesNatural } from "@/lib/utils";
+
 export interface DriveGalleryFile {
   id: string;
   filename: string;
@@ -78,7 +80,7 @@ async function fetchViaDriveApi(
     pageToken = json.nextPageToken;
   }
 
-  return files;
+  return files.sort((a, b) => compareFilenamesNatural(a.filename, b.filename));
 }
 
 async function fetchViaPublicFolderHtml(
@@ -136,7 +138,7 @@ async function fetchViaPublicFolderHtml(
   }
 
   return Array.from(filesById.values()).sort((a, b) =>
-    a.filename.localeCompare(b.filename, undefined, { numeric: true })
+    compareFilenamesNatural(a.filename, b.filename)
   );
 }
 

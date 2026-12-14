@@ -81,6 +81,15 @@ export function toDateTimeLocalValue(
   return `${ymdString}T${hhmm}`;
 }
 
+const NATURAL_FILENAME_COLLATOR = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: "base",
+});
+
+export function compareFilenamesNatural(a: string, b: string): number {
+  return NATURAL_FILENAME_COLLATOR.compare(a, b);
+}
+
 export function resolveShootLocationDisplay(params: {
   locationName?: string | null;
   locationAddress?: string | null;
