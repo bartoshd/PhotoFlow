@@ -1622,6 +1622,62 @@ export async function runTelegramSchedulerTick(options?: {
           });
         }
       }
+
+      // Client Birthday reminders
+      if (settings.birthdayReminderEnabled) {
+        const bdayTargetYmd = addDaysToYmd(
+          todayYmd,
+          settings.birthdayReminderDaysBefore ?? 1
+        );
+        const bdayClients = await db.client.findMany({
+          where: {
+            studioId: studio.id,
+            birthDate: { not: null },
+            OR: [
+              { lastBirthdayNotifiedYear: null },
+              { lastBirthdayNotifiedYear: { lt: bdayTargetYmd.year } },
+            ],
+          },
+          select: {
+            id: true,
+            name: true,
+            birthDate: true,
+            language: true,
+          },
+        });
+
+        for (const c of bdayClients) {
+          if (!c.birthDate) continue;
+          const bYmd = getZonedYmd(c.birthDate, timeZone);
+          if (
+            bYmd.month === bdayTargetYmd.month &&
+            bYmd.day === bdayTargetYmd.day
+          ) {
+            const whenLabel =
+              (settings.birthdayReminderDaysBefore ?? 1) === 0
+                ? "сьогодні"
+                : `через ${settings.birthdayReminderDaysBefore} дн.`;
+            const msg = [
+              `🎂 <b>День народження клієнта (${whenLabel})!</b>`,
+              `👤 <b>${escapeTelegramHtml(c.name)}</b>`,
+              c.language ? `🌐 Мова: ${escapeTelegramHtml(c.language)}` : null,
+              `💡 Гарний привід надіслати привітання або подарунковий сертифікат.`,
+              `<a href="${config.appUrl}/clients/${c.id}">Відкрити картку клієнта →</a>`,
+            ]
+              .filter(Boolean)
+              .join("\n");
+
+            const sentBday = await sendTelegramMessage(msg, target);
+            if (sentBday.ok) {
+              totalRemindersSent += 1;
+              await db.client.update({
+                where: { id: c.id },
+                data: { lastBirthdayNotifiedYear: bdayTargetYmd.year },
+              });
+            }
+          }
+        }
+      }
     }
   }
 

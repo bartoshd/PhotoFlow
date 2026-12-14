@@ -57,6 +57,8 @@ export default async function SettingsPage() {
         deliveryReminderEnabled: settings.deliveryReminderEnabled,
         deliveryReminderDaysBefore: settings.deliveryReminderDaysBefore,
         crewReminderDaysBefore: settings.crewReminderDaysBefore,
+        birthdayReminderEnabled: settings.birthdayReminderEnabled,
+        birthdayReminderDaysBefore: settings.birthdayReminderDaysBefore,
         logoUrl: settings.logoUrl,
         brandColor:
           settings.brandColor && settings.brandColor !== "#18181b"

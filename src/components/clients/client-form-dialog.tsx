@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { uk } from "@/lib/i18n/uk";
+import { toDateInputValue } from "@/lib/utils";
 
 export interface ClientFormValues {
   id?: string;
@@ -40,6 +41,9 @@ export interface ClientFormValues {
   facebook?: string | null;
   avatarUrl?: string | null;
   language?: string | null;
+  birthDate?: string | null;
+  followUpAt?: string | null;
+  followUpNote?: string | null;
   tags?: string[];
   notes: string | null;
 }
@@ -272,6 +276,36 @@ export function ClientFormDialog({
                 value={tagsInput}
                 onChange={(e) => setTagsInput(e.target.value)}
                 placeholder="VIP, Весілля, Кельн"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="space-y-2">
+              <Label htmlFor="client-birthday">День народження</Label>
+              <Input
+                id="client-birthday"
+                name="birthDate"
+                type="date"
+                defaultValue={toDateInputValue(client?.birthDate)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="client-followup">Нагадати звʼязатися</Label>
+              <Input
+                id="client-followup"
+                name="followUpAt"
+                type="date"
+                defaultValue={toDateInputValue(client?.followUpAt)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="client-followup-note">Примітка нагадування</Label>
+              <Input
+                id="client-followup-note"
+                name="followUpNote"
+                defaultValue={client?.followUpNote ?? ""}
+                placeholder="Запропонувати осінню зйомку"
               />
             </div>
           </div>

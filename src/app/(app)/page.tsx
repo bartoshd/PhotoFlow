@@ -3,10 +3,12 @@ import type { Currency } from "@prisma/client";
 import {
   AlertTriangle,
   ArrowRight,
+  Cake,
   Calendar,
   Clock,
   KanbanSquare,
   MapPin,
+  PhoneCall,
   TrendingDown,
   TrendingUp,
   Wallet,
@@ -51,6 +53,8 @@ export default async function DashboardPage() {
     activeLeadsCount,
     clients,
     leadFollowUps,
+    clientFollowUps,
+    birthdayClients,
     studioSettings,
   ] = await Promise.all([
     db.shoot.findMany({
@@ -113,11 +117,73 @@ export default async function DashboardPage() {
       orderBy: { nextActionAt: "asc" },
       take: 6,
     }),
+    db.client.findMany({
+      where: {
+        studioId,
+        followUpAt: {
+          not: null,
+          lte: new Date(todayStart.getTime() + 7 * 86_400_000),
+        },
+      },
+      select: {
+        id: true,
+        name: true,
+        followUpAt: true,
+        followUpNote: true,
+        phone: true,
+      },
+      orderBy: { followUpAt: "asc" },
+      take: 6,
+    }),
+    db.client.findMany({
+      where: {
+        studioId,
+        birthDate: { not: null },
+      },
+      select: {
+        id: true,
+        name: true,
+        birthDate: true,
+        phone: true,
+      },
+    }),
     db.studioSettings.findUnique({
       where: { studioId },
       select: { monthlyGoal: true, monthlyGoalCurrency: true },
     }),
   ]);
+
+  const upcomingBirthdays = birthdayClients
+    .map((c) => {
+      if (!c.birthDate) return null;
+      const bYmd = getZonedYmd(c.birthDate, studioTz);
+      const thisYearDate = new Date(
+        Date.UTC(todayYmd.year, bYmd.month - 1, bYmd.day)
+      );
+      const todayUtc = new Date(
+        Date.UTC(todayYmd.year, todayYmd.month - 1, todayYmd.day)
+      );
+      let diffDays = Math.round(
+        (thisYearDate.getTime() - todayUtc.getTime()) / 86_400_000
+      );
+      if (diffDays < 0) {
+        const nextYearDate = new Date(
+          Date.UTC(todayYmd.year + 1, bYmd.month - 1, bYmd.day)
+        );
+        diffDays = Math.round(
+          (nextYearDate.getTime() - todayUtc.getTime()) / 86_400_000
+        );
+      }
+      if (diffDays > 7) return null;
+      return { id: c.id, name: c.name, diffDays, birthDate: c.birthDate };
+    })
+    .filter(Boolean) as Array<{
+    id: string;
+    name: string;
+    diffDays: number;
+    birthDate: Date;
+  }>;
+  upcomingBirthdays.sort((a, b) => a.diffDays - b.diffDays);
 
   const revenueByCurrency: Record<Currency, number> = { EUR: 0, UAH: 0, USD: 0 };
   const expensesByCurrency: Record<Currency, number> = { EUR: 0, UAH: 0, USD: 0 };
@@ -411,6 +477,86 @@ export default async function DashboardPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Contact Today: Client Follow-ups & Birthdays */}
+      {clientFollowUps.length > 0 || upcomingBirthdays.length > 0 ? (
+        <Card className="border-[#FF6600]/40">
+          <CardHeader className="flex flex-row items-center justify-between">
+            <CardTitle className="flex items-center gap-2 text-base font-semibold">
+              <PhoneCall className="h-4 w-4 text-[#FF6600]" />
+              <span>Звʼязатися сьогодні та Дні народження</span>
+            </CardTitle>
+            <Link
+              href="/clients"
+              className="text-xs font-medium text-muted-foreground hover:text-foreground"
+            >
+              {uk.dashboard.viewAll}
+            </Link>
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {clientFollowUps.map((c) => {
+              const fDate = c.followUpAt!;
+              const diffDays = Math.ceil(
+                (new Date(fDate).setHours(0, 0, 0, 0) - todayStart.getTime()) /
+                  86_400_000
+              );
+              return (
+                <Link
+                  key={c.id}
+                  href={`/clients/${c.id}`}
+                  className="flex items-center justify-between gap-3 border p-3 transition-colors hover:bg-muted/50"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="truncate font-medium">{c.name}</p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {c.followUpNote || "Запланований контакт із клієнтом"}
+                    </p>
+                  </div>
+                  <span
+                    className={cn(
+                      "shrink-0 px-2 py-0.5 text-xs font-medium",
+                      diffDays <= 0
+                        ? "bg-[#FF6600] text-[#1F1A17]"
+                        : "bg-secondary text-secondary-foreground"
+                    )}
+                  >
+                    {diffDays < 0
+                      ? `Прострочено (${formatDateUk(fDate)})`
+                      : diffDays === 0
+                        ? "Сьогодні"
+                        : formatDateUk(fDate)}
+                  </span>
+                </Link>
+              );
+            })}
+
+            {upcomingBirthdays.map((b) => (
+              <Link
+                key={`bday-${b.id}`}
+                href={`/clients/${b.id}`}
+                className="flex items-center justify-between gap-3 border border-amber-300/60 bg-amber-50/40 p-3 transition-colors hover:bg-amber-50 dark:border-amber-800/50 dark:bg-amber-950/20"
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <Cake className="h-4 w-4 shrink-0 text-[#FF6600]" />
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">{b.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      День народження — гарний привід надіслати привітання
+                    </p>
+                  </div>
+                </div>
+                <span className="shrink-0 bg-[#FF6600] px-2 py-0.5 text-xs font-semibold text-[#1F1A17]">
+                  {b.diffDays === 0
+                    ? "Сьогодні 🎂"
+                    : b.diffDays === 1
+                      ? "Завтра"
+                      : `Через ${b.diffDays} дн.`}
+                </span>
+              </Link>
+            ))}
+          </CardContent>
+        </Card>
+      ) : null}
 
       {/* Lead Next Actions / Follow-ups */}
       {leadFollowUps.length > 0 ? (

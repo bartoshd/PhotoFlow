@@ -26,6 +26,7 @@ import {
 import { logoutAction } from "@/app/actions/auth";
 import { switchActiveStudioAction } from "@/app/actions/superadmin";
 import { CommandPalette } from "@/components/layout/command-palette";
+import { OfflineFieldSync } from "@/components/layout/offline-field-sync";
 import { Button } from "@/components/ui/button";
 import { uk } from "@/lib/i18n/uk";
 import { setRuntimeStudioTimezone } from "@/lib/timezone";
@@ -316,6 +317,7 @@ export function AppShell({
           </div>
         ) : null}
         <div className="mx-auto max-w-7xl px-4 py-5 pb-24 sm:px-6 md:py-8 md:pb-10 lg:px-8">
+          <OfflineFieldSync />
           {children}
         </div>
       </main>

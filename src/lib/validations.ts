@@ -108,6 +108,9 @@ export const clientInputSchema = z.object({
   facebook: optionalString,
   avatarUrl: optionalUrl,
   language: optionalString,
+  birthDate: optionalDate,
+  followUpAt: optionalDate,
+  followUpNote: optionalString,
   tags: z
     .union([
       z.array(z.string().trim()),
@@ -368,6 +371,8 @@ export const studioSettingsSchema = z.object({
   deliveryReminderEnabled: z.boolean().default(true),
   deliveryReminderDaysBefore: z.coerce.number().int().min(0).max(30).default(2),
   crewReminderDaysBefore: z.coerce.number().int().min(1).max(30).default(3),
+  birthdayReminderEnabled: z.boolean().default(true),
+  birthdayReminderDaysBefore: z.coerce.number().int().min(0).max(14).default(1),
   logoUrl: z
     .string()
     .trim()

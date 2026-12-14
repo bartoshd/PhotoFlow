@@ -132,6 +132,10 @@ model Client {
   facebook       String?
   avatarUrl      String?
   language       String?
+  birthDate      DateTime?
+  followUpAt     DateTime?
+  followUpNote   String?
+  lastBirthdayNotifiedYear Int?
   tags           String[]   @default([])
   notes          String?    @db.Text
   syncUpdatedAt  DateTime?
@@ -393,6 +397,8 @@ model StudioSettings {
   deliveryReminderEnabled  Boolean  @default(true)
   deliveryReminderDaysBefore Int    @default(2)
   crewReminderDaysBefore   Int      @default(3)
+  birthdayReminderEnabled  Boolean  @default(true)
+  birthdayReminderDaysBefore Int    @default(1)
   googleSheetsEnabled      Boolean  @default(false)
   googleSheetsWebAppUrl    String?
   googleSheetsSyncSecret   String?

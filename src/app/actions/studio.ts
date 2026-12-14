@@ -59,6 +59,11 @@ export async function updateStudioSettingsAction(
       formData.get("deliveryReminderDaysBefore")?.toString() ?? "2",
     crewReminderDaysBefore:
       formData.get("crewReminderDaysBefore")?.toString() ?? "3",
+    birthdayReminderEnabled:
+      formData.get("birthdayReminderEnabled") === "on" ||
+      formData.get("birthdayReminderEnabled") === "true",
+    birthdayReminderDaysBefore:
+      formData.get("birthdayReminderDaysBefore")?.toString() ?? "1",
     logoUrl: formData.get("logoUrl")?.toString(),
     brandColor: formData.get("brandColor")?.toString() || "#18181b",
     monthlyGoal: formData.get("monthlyGoal")?.toString(),

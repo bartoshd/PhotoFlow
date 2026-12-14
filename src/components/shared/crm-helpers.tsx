@@ -267,7 +267,7 @@ interface TemplateBuildContext {
 }
 
 const RESPONSE_TEMPLATES: Array<{
-  id: "price" | "deposit" | "decline" | "gallery" | "review";
+  id: "price" | "deposit" | "decline" | "gallery" | "review" | "birthday";
   labels: Record<TemplateLang, string>;
   subjects: Record<TemplateLang, string>;
   build: Record<TemplateLang, (ctx: TemplateBuildContext) => string>;
@@ -377,6 +377,27 @@ const RESPONSE_TEMPLATES: Array<{
         `Hi ${name}, thank you again for a wonderful shoot! Once you have had a chance to view the photos, I would really appreciate a short review or an Instagram tag.`,
     },
   },
+  {
+    id: "birthday",
+    labels: {
+      uk: "День народження",
+      de: "Geburtstag",
+      en: "Birthday",
+    },
+    subjects: {
+      uk: "З Днем народження! Подарунок від фотостудії",
+      de: "Herzlichen Glückwunsch zum Geburtstag!",
+      en: "Happy Birthday! A special gift from our studio",
+    },
+    build: {
+      uk: ({ name }) =>
+        `Вітаю з Днем народження, ${name}! 🎉 Нехай рік буде сповнений теплих митей та щирих емоцій. Із нагоди свята дарую вам бонус на нову портретну чи сімейну зйомку або подарунковий сертифікат — буду радий побачитись у кадрі!`,
+      de: ({ name }) =>
+        `Herzlichen Glückwunsch zum Geburtstag, ${name}! 🎉 Ich wünsche Ihnen ein wunderbares neues Lebensjahr voller unvergesslicher Momente. Als kleines Geburtstagsgeschenk erhalten Sie bei Ihrem nächsten Fotoshooting ein persönliches Extra-Paket von mir!`,
+      en: ({ name }) =>
+        `Happy Birthday, ${name}! 🎉 Wishing you a joyful year filled with unforgettable moments. To celebrate, I would love to offer you a special birthday bonus on your next portrait or family session!`,
+    },
+  },
 ];
 
 function detectInitialTemplateLang(clientLanguage?: string | null): TemplateLang {
@@ -418,7 +439,7 @@ export function MessageTemplatesCard({
   depositLabel?: string | null;
   galleryPath?: string | null;
   portalPath?: string | null;
-  defaultTemplateId?: "price" | "deposit" | "decline" | "gallery" | "review";
+  defaultTemplateId?: "price" | "deposit" | "decline" | "gallery" | "review" | "birthday";
   onActivityAdded?: (item: ActivityFeedItem) => void;
 }) {
   const [lang, setLang] = useState<TemplateLang>(() =>

@@ -72,6 +72,8 @@ export interface StudioSettingsFullValues {
   deliveryReminderEnabled: boolean;
   deliveryReminderDaysBefore: number;
   crewReminderDaysBefore: number;
+  birthdayReminderEnabled: boolean;
+  birthdayReminderDaysBefore: number;
   logoUrl: string | null;
   brandColor: string;
   monthlyGoal: number | null;
@@ -136,6 +138,12 @@ export function SettingsWorkspace({
   );
   const [crewReminderDaysBefore, setCrewReminderDaysBefore] = useState(
     String(settings.crewReminderDaysBefore)
+  );
+  const [birthdayReminderEnabled, setBirthdayReminderEnabled] = useState(
+    settings.birthdayReminderEnabled
+  );
+  const [birthdayReminderDaysBefore, setBirthdayReminderDaysBefore] = useState(
+    String(settings.birthdayReminderDaysBefore)
   );
 
   const [isKleinunternehmer, setIsKleinunternehmer] = useState(
@@ -276,6 +284,8 @@ export function SettingsWorkspace({
     formData.set("deliveryReminderEnabled", String(deliveryReminderEnabled));
     formData.set("deliveryReminderDaysBefore", deliveryReminderDaysBefore);
     formData.set("crewReminderDaysBefore", crewReminderDaysBefore);
+    formData.set("birthdayReminderEnabled", String(birthdayReminderEnabled));
+    formData.set("birthdayReminderDaysBefore", birthdayReminderDaysBefore);
     formData.set("isKleinunternehmer", String(isKleinunternehmer));
     formData.set("invoiceLocale", invoiceLocale);
     formData.set("fopGroup", fopGroup);
@@ -587,6 +597,35 @@ export function SettingsWorkspace({
               </div>
               <p className="text-[11px] text-muted-foreground">
                 Підсвічує підрядників, які ще не підтвердили виїзд через Call Sheet.
+              </p>
+            </div>
+
+            {/* Client Birthdays */}
+            <div className="space-y-2 border p-3.5 sm:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+                  <input
+                    type="checkbox"
+                    checked={birthdayReminderEnabled}
+                    onChange={(e) => setBirthdayReminderEnabled(e.target.checked)}
+                    className="h-4 w-4"
+                  />
+                  <span>Нагадування про дні народження клієнтів</span>
+                </label>
+                <select
+                  value={birthdayReminderDaysBefore}
+                  onChange={(e) => setBirthdayReminderDaysBefore(e.target.value)}
+                  disabled={!birthdayReminderEnabled}
+                  className="flex h-8 border border-input bg-background px-2.5 text-xs"
+                >
+                  <option value="0">У день народження (0 дн)</option>
+                  <option value="1">За 1 день</option>
+                  <option value="3">За 3 дні</option>
+                  <option value="7">За 7 днів</option>
+                </select>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Нагадує в Telegram та на Дашборді про клієнтів, у яких скоро день народження (зручно надіслати привітання або сертифікат).
               </p>
             </div>
           </div>

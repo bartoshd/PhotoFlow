@@ -25,6 +25,9 @@ function extractFieldData(formData: FormData) {
     facebook: formData.get("facebook")?.toString(),
     avatarUrl: formData.get("avatarUrl")?.toString(),
     language: formData.get("language")?.toString(),
+    birthDate: formData.get("birthDate")?.toString(),
+    followUpAt: formData.get("followUpAt")?.toString(),
+    followUpNote: formData.get("followUpNote")?.toString(),
     tags: formData.get("tags")?.toString() ?? "",
     notes: formData.get("notes")?.toString(),
   };
