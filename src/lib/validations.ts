@@ -534,6 +534,7 @@ export const quoteClientResponseSchema = z.object({
 
 export const publicBriefSchema = z.object({
   studioSlug: optionalString,
+  certificateId: optionalString,
   language: z.enum(["uk", "de", "en"]).default("uk"),
   clientName: z.string().trim().min(1, "Name is required"),
   email: optionalEmail,

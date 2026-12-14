@@ -86,6 +86,15 @@ const STUDIO_CARD_COPY: Record<
   },
 };
 
+export interface CertificatePrefillData {
+  id: string;
+  code: string;
+  recipientName: string;
+  serviceLabel: string;
+  amount: number;
+  currency: Currency;
+}
+
 export function PublicStudioCard({
   initialLang,
   studioSlug,
@@ -97,6 +106,7 @@ export function PublicStudioCard({
   packages,
   availability,
   legal,
+  certificatePrefill,
 }: {
   initialLang: BriefLang;
   studioSlug: string;
@@ -131,6 +141,7 @@ export function PublicStudioCard({
     studioAddress: string | null;
   };
   legal: PublicLegalInfo;
+  certificatePrefill?: CertificatePrefillData;
 }) {
   const [lang, setLang] = useState<BriefLang>(initialLang);
   const bookingRef = useRef<HTMLDivElement>(null);
@@ -423,10 +434,22 @@ export function PublicStudioCard({
       ) : null}
 
       {/* Embedded Trilingual Booking & Brief Form */}
-      <section ref={bookingRef} className="space-y-2.5 scroll-mt-6">
+      <section id="booking" ref={bookingRef} className="space-y-2.5 scroll-mt-6">
         <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#6B625B]">
           {copy.bookingSection}
         </p>
+        {certificatePrefill ? (
+          <div className="border border-[#E6E0D9] bg-[#F3E6DA] px-4 py-3 text-xs text-[#1F1A17]">
+            <span className="font-mono font-semibold text-[#A84300]">
+              {certificatePrefill.code}
+            </span>
+            {" · "}
+            <span className="font-semibold">{certificatePrefill.serviceLabel}</span>
+            {" ("}
+            {formatMoney(certificatePrefill.amount, certificatePrefill.currency)}
+            {")"}
+          </div>
+        ) : null}
         <PublicBriefForm
           initialLang={lang}
           controlledLang={lang}
@@ -440,6 +463,7 @@ export function PublicStudioCard({
           }}
           availability={availability}
           legal={legal}
+          certificatePrefill={certificatePrefill}
         />
       </section>
 

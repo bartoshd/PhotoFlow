@@ -7,7 +7,7 @@
   },
   "scripts": {
     "dev": "next dev --turbopack",
-    "build": "next build",
+    "build": "prisma generate && node -e \"if(process.env.VERCEL){require('child_process').execSync('npx prisma db push',{stdio:'inherit'})}\" && next build",
     "vercel-build": "prisma generate && prisma db push && next build",
     "start": "next start",
     "lint": "next lint",

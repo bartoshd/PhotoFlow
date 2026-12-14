@@ -339,7 +339,9 @@ export default async function PublicCertificatePage({
                     variant="outline"
                     className="rounded-[4px] border-[#E6E0D9] text-[#1F1A17] hover:bg-[#F3E6DA]/50"
                   >
-                    <Link href={`/s/studio/${studioRecord.slug}`}>
+                    <Link
+                      href={`/s/studio/${studioRecord.slug}?lang=${effectiveLang}&cert=${encodeURIComponent(cert.id)}#booking`}
+                    >
                       <span>{t.bookShoot}</span>
                       <ExternalLink className="ml-2 h-4 w-4" />
                     </Link>

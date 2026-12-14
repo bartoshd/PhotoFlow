@@ -250,6 +250,7 @@ export function PublicBriefForm({
   embedded = false,
   controlledLang,
   onLangChange,
+  certificatePrefill,
 }: {
   initialLang: BriefLang;
   studioSlug?: string;
@@ -269,11 +270,21 @@ export function PublicBriefForm({
   embedded?: boolean;
   controlledLang?: BriefLang;
   onLangChange?: (lang: BriefLang) => void;
+  certificatePrefill?: {
+    id: string;
+    code: string;
+    recipientName: string;
+    serviceLabel: string;
+    amount: number;
+    currency: string;
+  };
 }) {
   const [internalLang, setInternalLang] = useState<BriefLang>(initialLang);
   const lang = controlledLang ?? internalLang;
   const setLang = onLangChange ?? setInternalLang;
-  const [clientName, setClientName] = useState("");
+  const [clientName, setClientName] = useState(
+    certificatePrefill?.recipientName ?? ""
+  );
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [instagram, setInstagram] = useState("");
@@ -283,8 +294,16 @@ export function PublicBriefForm({
   const [desiredDate, setDesiredDate] = useState("");
   const [preferredSlot, setPreferredSlot] = useState("Flexible");
   const [location, setLocation] = useState("");
-  const [budget, setBudget] = useState("");
-  const [moodNotes, setMoodNotes] = useState("");
+  const [budget, setBudget] = useState(
+    certificatePrefill
+      ? `${certificatePrefill.amount} ${certificatePrefill.currency}`
+      : ""
+  );
+  const [moodNotes, setMoodNotes] = useState(
+    certificatePrefill
+      ? `${certificatePrefill.code}: ${certificatePrefill.serviceLabel}`
+      : ""
+  );
   const [referencesText, setReferencesText] = useState("");
   const [gdprConsent, setGdprConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -329,6 +348,7 @@ export function PublicBriefForm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           studioSlug,
+          certificateId: certificatePrefill?.id,
           language: lang,
           clientName,
           email,

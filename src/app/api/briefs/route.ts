@@ -155,9 +155,17 @@ export async function POST(request: NextRequest) {
     d.referencesText ? `Референси:\n${d.referencesText}` : null,
   ].filter(Boolean);
 
-  const leadTitle = d.shootType
-    ? `${d.shootType} — ${d.clientName}`
-    : `Запит (бріф) — ${d.clientName}`;
+  const cert = d.certificateId
+    ? await db.giftCertificate.findFirst({
+        where: { id: d.certificateId, studioId },
+      })
+    : null;
+
+  const leadTitle = cert
+    ? `${cert.serviceLabel} (${cert.code}) — ${d.clientName}`
+    : d.shootType
+      ? `${d.shootType} — ${d.clientName}`
+      : `Запит (бріф) — ${d.clientName}`;
 
   const result = await db.$transaction(async (tx) => {
     const existingClient = await tx.client.findFirst({
@@ -221,15 +229,47 @@ export async function POST(request: NextRequest) {
         studioId,
         title: leadTitle,
         clientId,
-        status: "NEW",
-        source: "Brief",
-        estimatedPrice: budgetParsed.amount,
-        currency: budgetParsed.currency,
+        status: cert ? "BOOKED" : "NEW",
+        source: cert ? "Gift Certificate" : "Brief",
+        estimatedPrice: cert ? cert.amount : budgetParsed.amount,
+        currency: cert ? cert.currency : budgetParsed.currency,
         desiredDate: d.desiredDate,
         notes: summaryLines.join("\n\n") || null,
       },
       select: { id: true },
     });
+
+    if (cert && !cert.redeemedShootId) {
+      const startTime =
+        d.desiredDate ?? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      const createdShoot = await tx.shoot.create({
+        data: {
+          studioId,
+          title: `${cert.serviceLabel} — ${d.clientName}`,
+          shootType: d.shootType ?? "Portrait",
+          status: "PLANNED",
+          clientId,
+          leadId: lead.id,
+          startTime,
+          locationName: d.location ?? null,
+          price: cert.amount,
+          deposit: 0,
+          isDepositPaid: cert.isPaid,
+          isFullyPaid: cert.isPaid,
+          currency: cert.currency,
+          clientNotes: `Подарунковий сертифікат ${cert.code} (${cert.serviceLabel})`,
+        },
+        select: { id: true },
+      });
+
+      await tx.giftCertificate.update({
+        where: { id: cert.id },
+        data: {
+          redeemedShootId: createdShoot.id,
+          redeemedAt: new Date(),
+        },
+      });
+    }
 
     await tx.shootBrief.create({
       data: {
@@ -281,6 +321,8 @@ export async function POST(request: NextRequest) {
 
   revalidatePath("/leads");
   revalidatePath("/clients");
+  revalidatePath("/shoots");
+  revalidatePath("/finances");
   revalidatePath("/");
 
   return NextResponse.json({ ok: true, leadId: result.leadId });

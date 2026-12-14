@@ -14,10 +14,10 @@ export default async function PublicStudioLinkInBioPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ lang?: string }>;
+  searchParams: Promise<{ lang?: string; cert?: string }>;
 }) {
   const { slug } = await params;
-  const { lang } = await searchParams;
+  const { lang, cert: certIdParam } = await searchParams;
 
   const cleanSlug = slug.trim().toLowerCase();
   const studio = await db.studio.findUnique({
@@ -55,6 +55,20 @@ export default async function PublicStudioLinkInBioPage({
         leadDaysBuffer: settings?.publicLeadDaysBuffer ?? 2,
       })
     : { todayYmd: "", busyDates: [] };
+
+  const certPrefillRecord = certIdParam?.trim()
+    ? await db.giftCertificate.findFirst({
+        where: { id: certIdParam.trim(), studioId: studio.id },
+        select: {
+          id: true,
+          code: true,
+          recipientName: true,
+          serviceLabel: true,
+          amount: true,
+          currency: true,
+        },
+      })
+    : null;
 
   const businessName = settings?.businessName || studio.name;
 
@@ -136,6 +150,18 @@ export default async function PublicStudioLinkInBioPage({
           impressumText: settings?.impressumText ?? null,
           privacyPolicyUrl: settings?.privacyPolicyUrl ?? null,
         }}
+        certificatePrefill={
+          certPrefillRecord
+            ? {
+                id: certPrefillRecord.id,
+                code: certPrefillRecord.code,
+                recipientName: certPrefillRecord.recipientName,
+                serviceLabel: certPrefillRecord.serviceLabel,
+                amount: Number(certPrefillRecord.amount),
+                currency: certPrefillRecord.currency,
+              }
+            : undefined
+        }
       />
     </main>
   );
