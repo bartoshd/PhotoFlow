@@ -35,6 +35,7 @@ function extractShootData(formData: FormData, timeZone: string) {
     deposit: formData.get("deposit")?.toString() ?? "0",
     isDepositPaid: formData.get("isDepositPaid") === "on" || formData.get("isDepositPaid") === "true",
     isFullyPaid: formData.get("isFullyPaid") === "on" || formData.get("isFullyPaid") === "true",
+    isTfp: formData.get("isTfp") === "on" || formData.get("isTfp") === "true",
     currency: formData.get("currency")?.toString() || "EUR",
   };
 }
@@ -260,6 +261,10 @@ export async function createExpenseAction(
     amount: formData.get("amount")?.toString() ?? "",
     currency: formData.get("currency")?.toString() || "EUR",
     isPaid: formData.get("isPaid") === "on" || formData.get("isPaid") === "true",
+    payerType:
+      formData.get("payerType")?.toString() === "CLIENT_COMPENSATED"
+        ? "CLIENT_COMPENSATED"
+        : "STUDIO",
     date: formData.get("date")?.toString(),
   });
 

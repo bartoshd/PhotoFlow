@@ -163,6 +163,11 @@ export interface InvoicePdfInput {
     isFullyPaid: boolean;
     currency: Currency;
   };
+  extraItems?: Array<{
+    title: string;
+    amount: number;
+    kind?: "EXTRA" | "EXPENSE";
+  }>;
   client: {
     name: string;
     companyName: string | null;
@@ -418,6 +423,35 @@ export async function generateInvoicePdf(
     { x: 50, y, size: 9.5, font: fontRegular, color: muted }
   );
 
+  const extraItems = (input.extraItems ?? []).filter((item) => item.amount > 0);
+  let extrasTotal = 0;
+  for (const item of extraItems) {
+    extrasTotal += item.amount;
+    y -= 20;
+    const prefix =
+      item.kind === "EXPENSE"
+        ? isUk
+          ? "Компенсація витрат: "
+          : "Auslagenersatz: "
+        : isUk
+          ? "Додатково: "
+          : "Zusatzleistung: ";
+    page.drawText(`${prefix}${item.title}`, {
+      x: 50,
+      y,
+      size: 10,
+      font: fontRegular,
+      color: dark,
+    });
+    drawRight(
+      formatMoneyLocale(item.amount, input.shoot.currency, locale),
+      y,
+      fontRegular,
+      10,
+      dark
+    );
+  }
+
   // Totals
   y -= 34;
   page.drawLine({
@@ -427,10 +461,11 @@ export async function generateInvoicePdf(
     color: line,
   });
 
+  const grossTotal = input.shoot.price + extrasTotal;
   const paidDeposit = input.shoot.isDepositPaid ? input.shoot.deposit : 0;
   const amountDue = input.shoot.isFullyPaid
     ? 0
-    : Math.max(0, input.shoot.price - paidDeposit);
+    : Math.max(0, grossTotal - paidDeposit);
 
   if (paidDeposit > 0) {
     page.drawText(isUk ? "Сплачений завдаток:" : "Bereits geleistete Anzahlung:", {
@@ -760,6 +795,297 @@ export async function generateModelReleasePdf(
     font: fontRegular,
     color: muted,
   });
+
+  return pdfDoc.save();
+}
+
+export interface GiftCertificatePdfInput {
+  code: string;
+  language: "uk" | "de" | "en";
+  buyerName: string;
+  recipientName: string;
+  serviceLabel: string;
+  amount: number;
+  currency: Currency;
+  issuedAt: Date;
+  expiresAt?: Date | null;
+  notes?: string | null;
+  studio: {
+    businessName: string;
+    ownerName?: string | null;
+    email?: string | null;
+    phone?: string | null;
+    address?: string | null;
+    logoUrl?: string | null;
+    brandColor?: string | null;
+    isDefaultStudio?: boolean;
+  };
+}
+
+const CERT_COPY: Record<
+  "uk" | "de" | "en",
+  {
+    kicker: string;
+    title: string;
+    forLabel: string;
+    serviceLabel: string;
+    valueLabel: string;
+    fromLabel: string;
+    validUntil: string;
+    noExpiry: string;
+    codeLabel: string;
+    localeTag: string;
+  }
+> = {
+  uk: {
+    kicker: "GIFT VOUCHER · ПОДАРУНКОВИЙ СЕРТИФІКАТ",
+    title: "Сертифікат на фотозйомку",
+    forLabel: "Для кого",
+    serviceLabel: "Послуга / Формат",
+    valueLabel: "Номінал",
+    fromLabel: "Від",
+    validUntil: "Дійсний до",
+    noExpiry: "Безстроковий",
+    codeLabel: "Код сертифіката",
+    localeTag: "uk-UA",
+  },
+  de: {
+    kicker: "GESCHENKGUTSCHEIN · GIFT VOUCHER",
+    title: "Gutschein für ein Fotoshooting",
+    forLabel: "Für",
+    serviceLabel: "Leistung / Paket",
+    valueLabel: "Wert",
+    fromLabel: "Von",
+    validUntil: "Gültig bis",
+    noExpiry: "Unbegrenzt gültig",
+    codeLabel: "Gutscheincode",
+    localeTag: "de-DE",
+  },
+  en: {
+    kicker: "GIFT CERTIFICATE · PHOTOGRAPHY",
+    title: "Photoshoot Gift Voucher",
+    forLabel: "Presented to",
+    serviceLabel: "Experience / Package",
+    valueLabel: "Value",
+    fromLabel: "From",
+    validUntil: "Valid until",
+    noExpiry: "No expiration",
+    codeLabel: "Voucher Code",
+    localeTag: "en-US",
+  },
+};
+
+export async function generateGiftCertificatePdf(
+  input: GiftCertificatePdfInput
+): Promise<Uint8Array> {
+  const pdfDoc = await PDFDocument.create();
+  pdfDoc.registerFontkit(fontkit);
+  const { regular, bold } = await loadFixelFonts();
+  const fontRegular = await pdfDoc.embedFont(regular);
+  const fontBold = await pdfDoc.embedFont(bold);
+
+  // A5 Landscape: 595 x 420
+  const page = pdfDoc.addPage([595, 420]);
+  const { width, height } = page.getSize();
+
+  const paper = rgb(0.98, 0.973, 0.96);
+  const dark = rgb(0.122, 0.102, 0.09);
+  const muted = rgb(0.42, 0.384, 0.357);
+  const border = rgb(0.9, 0.878, 0.85);
+  const accent = hexToPdfRgb(input.studio.brandColor);
+
+  page.drawRectangle({
+    x: 0,
+    y: 0,
+    width,
+    height,
+    color: paper,
+  });
+
+  // Outer editorial frame + top accent bar
+  page.drawRectangle({
+    x: 20,
+    y: 20,
+    width: width - 40,
+    height: height - 40,
+    borderColor: border,
+    borderWidth: 1.5,
+  });
+  page.drawRectangle({
+    x: 20,
+    y: height - 26,
+    width: width - 40,
+    height: 6,
+    color: accent,
+  });
+
+  const c = CERT_COPY[input.language];
+  const fmtDate = (d?: Date | null) =>
+    d
+      ? new Intl.DateTimeFormat(c.localeTag, {
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+        }).format(d)
+      : c.noExpiry;
+
+  const formattedValue = new Intl.NumberFormat(c.localeTag, {
+    style: "currency",
+    currency: input.currency,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  })
+    .format(input.amount)
+    .replace(/[\u00A0\u202F]/g, " ");
+
+  let y = height - 60;
+  page.drawText(c.kicker, {
+    x: 44,
+    y,
+    size: 8.5,
+    font: fontBold,
+    color: accent,
+  });
+
+  const codeText = `${c.codeLabel}: ${input.code}`;
+  const codeW = fontBold.widthOfTextAtSize(codeText, 9.5);
+  page.drawText(codeText, {
+    x: width - 44 - codeW,
+    y,
+    size: 9.5,
+    font: fontBold,
+    color: dark,
+  });
+
+  y -= 34;
+  page.drawText(c.title, {
+    x: 44,
+    y,
+    size: 22,
+    font: fontBold,
+    color: dark,
+  });
+
+  y -= 18;
+  page.drawText(input.studio.businessName, {
+    x: 44,
+    y,
+    size: 11,
+    font: fontRegular,
+    color: muted,
+  });
+
+  y -= 28;
+  page.drawLine({
+    start: { x: 44, y },
+    end: { x: width - 44, y },
+    thickness: 1,
+    color: border,
+  });
+
+  y -= 28;
+  page.drawText(c.forLabel.toUpperCase(), {
+    x: 44,
+    y,
+    size: 8,
+    font: fontBold,
+    color: muted,
+  });
+  page.drawText(c.valueLabel.toUpperCase(), {
+    x: 390,
+    y,
+    size: 8,
+    font: fontBold,
+    color: muted,
+  });
+
+  y -= 22;
+  page.drawText(input.recipientName, {
+    x: 44,
+    y,
+    size: 18,
+    font: fontBold,
+    color: dark,
+  });
+  page.drawText(formattedValue, {
+    x: 390,
+    y,
+    size: 18,
+    font: fontBold,
+    color: accent,
+  });
+
+  y -= 34;
+  page.drawText(c.serviceLabel.toUpperCase(), {
+    x: 44,
+    y,
+    size: 8,
+    font: fontBold,
+    color: muted,
+  });
+  y -= 18;
+  page.drawText(input.serviceLabel, {
+    x: 44,
+    y,
+    size: 12.5,
+    font: fontBold,
+    color: dark,
+  });
+
+  if (input.notes?.trim()) {
+    y -= 18;
+    page.drawText(input.notes.trim().slice(0, 90), {
+      x: 44,
+      y,
+      size: 9.5,
+      font: fontRegular,
+      color: muted,
+    });
+  }
+
+  // Bottom details bar
+  page.drawLine({
+    start: { x: 44, y: 74 },
+    end: { x: width - 44, y: 74 },
+    thickness: 0.75,
+    color: border,
+  });
+
+  page.drawText(`${c.fromLabel}: ${input.buyerName}`, {
+    x: 44,
+    y: 52,
+    size: 9.5,
+    font: fontRegular,
+    color: dark,
+  });
+
+  const validStr = `${c.validUntil}: ${fmtDate(input.expiresAt)}`;
+  const validW = fontBold.widthOfTextAtSize(validStr, 9.5);
+  page.drawText(validStr, {
+    x: width - 44 - validW,
+    y: 52,
+    size: 9.5,
+    font: fontBold,
+    color: dark,
+  });
+
+  const contactFooter = [
+    input.studio.ownerName,
+    input.studio.phone,
+    input.studio.email,
+    input.studio.address,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  if (contactFooter) {
+    page.drawText(contactFooter.slice(0, 95), {
+      x: 44,
+      y: 34,
+      size: 8,
+      font: fontRegular,
+      color: muted,
+    });
+  }
 
   return pdfDoc.save();
 }

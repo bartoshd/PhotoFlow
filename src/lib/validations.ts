@@ -199,6 +199,7 @@ export const shootInputSchema = z.object({
   deposit: requiredDecimal,
   isDepositPaid: z.boolean().default(false),
   isFullyPaid: z.boolean().default(false),
+  isTfp: z.boolean().default(false),
   currency: currencySchema.default("EUR"),
 });
 
@@ -233,6 +234,7 @@ export const expenseInputSchema = z.object({
     .transform((v) => Number(v)),
   currency: currencySchema.default("EUR"),
   isPaid: z.boolean().default(true),
+  payerType: z.enum(["STUDIO", "CLIENT_COMPENSATED"]).default("STUDIO"),
   date: z
     .string()
     .trim()
@@ -324,6 +326,10 @@ export const studioSettingsSchema = z.object({
   bankName: optionalString,
   mfo: optionalString,
   fopGroupNote: optionalString,
+  fopGroup: z
+    .enum(["NONE", "GROUP_1", "GROUP_2", "GROUP_3_5", "GROUP_3_3"])
+    .default("NONE"),
+  fopIncludeEsv: z.boolean().default(true),
   paymentUrl: optionalUrl,
   isKleinunternehmer: z.boolean().default(true),
   nextInvoiceNumber: z.coerce.number().int().min(1).default(1),
@@ -620,6 +626,25 @@ export const registerStudioSchema = z
     message: "Паролі не співпадають",
     path: ["confirmPassword"],
   });
+
+export const shootExtraInputSchema = z.object({
+  shootId: z.string().trim().min(1),
+  title: z.string().trim().min(1, "Опис доплати обов’язковий").max(160),
+  amount: requiredDecimal,
+  isPaid: z.boolean().default(false),
+});
+
+export const giftCertificateInputSchema = z.object({
+  buyerName: z.string().trim().min(1, "Вкажіть ім’я замовника"),
+  recipientName: z.string().trim().min(1, "Вкажіть ім’я отримувача"),
+  serviceLabel: z.string().trim().min(1, "Вкажіть послугу або формат зйомки"),
+  amount: requiredDecimal,
+  currency: currencySchema.default("EUR"),
+  language: z.enum(["uk", "de", "en"]).default("uk"),
+  expiresAt: optionalDate,
+  isPaid: z.boolean().default(true),
+  notes: optionalString,
+});
 
 export const savedLocationInputSchema = z.object({
   name: z.string().trim().min(1, "Вкажіть назву локації").max(120),

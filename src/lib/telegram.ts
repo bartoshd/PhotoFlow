@@ -1586,6 +1586,42 @@ export async function runTelegramSchedulerTick(options?: {
           });
         }
       }
+
+      // Gift certificate 14-day expiry reminder
+      const in14Days = new Date(now.getTime() + 14 * 86_400_000);
+      const expiringCerts = await db.giftCertificate.findMany({
+        where: {
+          studioId: studio.id,
+          redeemedShootId: null,
+          reminderSentAt: null,
+          expiresAt: { gte: now, lte: in14Days },
+        },
+        take: 5,
+      });
+
+      for (const cert of expiringCerts) {
+        const msg = [
+          `🎁 <b>Нагадування: спливає термін дії сертифіката</b>`,
+          `🏷 Код: <code>${escapeTelegramHtml(cert.code)}</code>`,
+          `👤 Отримувач: <b>${escapeTelegramHtml(cert.recipientName)}</b> (від ${escapeTelegramHtml(cert.buyerName)})`,
+          `📷 Послуга: ${escapeTelegramHtml(cert.serviceLabel)}`,
+          cert.expiresAt
+            ? `📅 Дійсний до: ${escapeTelegramHtml(formatZonedDateUk(cert.expiresAt, timeZone))}`
+            : null,
+          `<a href="${config.appUrl}/finances">Відкрити сертифікати у PhotoFlow →</a>`,
+        ]
+          .filter(Boolean)
+          .join("\n");
+
+        const sentCert = await sendTelegramMessage(msg, target);
+        if (sentCert.ok) {
+          totalRemindersSent += 1;
+          await db.giftCertificate.update({
+            where: { id: cert.id },
+            data: { reminderSentAt: now },
+          });
+        }
+      }
     }
   }
 

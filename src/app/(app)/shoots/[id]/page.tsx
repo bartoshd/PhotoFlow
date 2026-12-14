@@ -46,7 +46,7 @@ export default async function ShootDetailPage({
   void studioTz;
   await autoAdvancePastPlannedShoots(studioId);
 
-  const [shoot, clients, contractors, gearPresets, studioSettings, savedLocations] = await Promise.all([
+  const [shoot, clients, contractors, gearPresets, studioSettings, savedLocations, availableCertificates] = await Promise.all([
     db.shoot.findFirst({
       where: { id, studioId },
       include: {
@@ -62,6 +62,10 @@ export default async function ShootDetailPage({
         references: { orderBy: { id: "asc" } },
         proofingImages: { orderBy: [{ sortOrder: "asc" }, { id: "asc" }] },
         modelRelease: true,
+        extras: { orderBy: { createdAt: "asc" } },
+        redeemedCertificates: {
+          select: { id: true, code: true, amount: true, currency: true },
+        },
         albumProjects: {
           orderBy: { createdAt: "desc" },
           include: {
@@ -91,6 +95,17 @@ export default async function ShootDetailPage({
     db.savedLocation.findMany({
       where: { studioId },
       orderBy: { createdAt: "desc" },
+    }),
+    db.giftCertificate.findMany({
+      where: { studioId, redeemedShootId: null },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        code: true,
+        recipientName: true,
+        amount: true,
+        currency: true,
+      },
     }),
   ]);
 
@@ -194,6 +209,7 @@ export default async function ShootDetailPage({
             deposit: Number(shoot.deposit),
             isDepositPaid: shoot.isDepositPaid,
             isFullyPaid: shoot.isFullyPaid,
+            isTfp: shoot.isTfp,
             currency: shoot.currency,
           }}
           clients={clients}
@@ -405,7 +421,30 @@ export default async function ShootDetailPage({
             deposit={Number(shoot.deposit)}
             isDepositPaid={shoot.isDepositPaid}
             isFullyPaid={shoot.isFullyPaid}
+            isTfp={shoot.isTfp}
             currency={shoot.currency}
+            extras={shoot.extras.map((ex) => ({
+              id: ex.id,
+              title: ex.title,
+              amount: Number(ex.amount),
+              isPaid: ex.isPaid,
+            }))}
+            redeemedCertificate={
+              shoot.redeemedCertificates[0]
+                ? {
+                    code: shoot.redeemedCertificates[0].code,
+                    amount: Number(shoot.redeemedCertificates[0].amount),
+                    currency: shoot.redeemedCertificates[0].currency,
+                  }
+                : null
+            }
+            availableCertificates={availableCertificates.map((c) => ({
+              id: c.id,
+              code: c.code,
+              recipientName: c.recipientName,
+              amount: Number(c.amount),
+              currency: c.currency,
+            }))}
             crewFees={shoot.crew.map((c) => ({
               fee: Number(c.fee),
               currency: c.currency,
@@ -416,6 +455,7 @@ export default async function ShootDetailPage({
               amount: Number(e.amount),
               currency: e.currency,
               isPaid: e.isPaid,
+              payerType: e.payerType,
               date: e.date.toISOString(),
             }))}
           />

@@ -23,6 +23,10 @@ export async function updateStudioSettingsAction(
     bankName: formData.get("bankName")?.toString(),
     mfo: formData.get("mfo")?.toString(),
     fopGroupNote: formData.get("fopGroupNote")?.toString(),
+    fopGroup: formData.get("fopGroup")?.toString() || "NONE",
+    fopIncludeEsv:
+      formData.get("fopIncludeEsv") === "on" ||
+      formData.get("fopIncludeEsv") === "true",
     paymentUrl: formData.get("paymentUrl")?.toString(),
     email: formData.get("email")?.toString(),
     phone: formData.get("phone")?.toString(),

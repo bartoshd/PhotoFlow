@@ -35,6 +35,8 @@ export default async function SettingsPage() {
         bankName: settings.bankName,
         mfo: settings.mfo,
         fopGroupNote: settings.fopGroupNote,
+        fopGroup: settings.fopGroup,
+        fopIncludeEsv: settings.fopIncludeEsv,
         paymentUrl: settings.paymentUrl,
         email: settings.email,
         phone: settings.phone,

@@ -2,7 +2,14 @@
 
 import { useState, useTransition } from "react";
 import type { Currency } from "@prisma/client";
-import { CheckCircle2, Circle, Plus, Trash2 } from "lucide-react";
+import { CheckCircle2, Circle, Gift, Plus, Sparkles, Trash2 } from "lucide-react";
+import {
+  createShootExtraAction,
+  deleteShootExtraAction,
+  redeemGiftCertificateAction,
+  toggleShootExtraPaidAction,
+  toggleShootTfpAction,
+} from "@/app/actions/finances-pro";
 import {
   createExpenseAction,
   deleteExpenseAction,
@@ -30,7 +37,15 @@ export interface ExpenseItem {
   amount: number;
   currency: Currency;
   isPaid: boolean;
+  payerType?: string;
   date: string;
+}
+
+export interface ShootExtraItem {
+  id: string;
+  title: string;
+  amount: number;
+  isPaid: boolean;
 }
 
 export function ShootFinancesPanel({
@@ -39,7 +54,11 @@ export function ShootFinancesPanel({
   deposit,
   isDepositPaid,
   isFullyPaid,
+  isTfp = false,
   currency,
+  extras = [],
+  redeemedCertificate = null,
+  availableCertificates = [],
   expenses,
   crewFees = [],
 }: {
@@ -48,16 +67,35 @@ export function ShootFinancesPanel({
   deposit: number;
   isDepositPaid: boolean;
   isFullyPaid: boolean;
+  isTfp?: boolean;
   currency: Currency;
+  extras?: ShootExtraItem[];
+  redeemedCertificate?: { code: string; amount: number; currency: Currency } | null;
+  availableCertificates?: Array<{
+    id: string;
+    code: string;
+    recipientName: string;
+    amount: number;
+    currency: Currency;
+  }>;
   expenses: ExpenseItem[];
   crewFees?: { fee: number; currency: Currency }[];
 }) {
   const [expCurrency, setExpCurrency] = useState<Currency>(currency);
+  const [expPayerType, setExpPayerType] = useState<"STUDIO" | "CLIENT_COMPENSATED">("STUDIO");
+  const [selectedCertId, setSelectedCertId] = useState<string>(
+    availableCertificates[0]?.id ?? ""
+  );
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
+  const extrasTotal = extras.reduce((sum, ex) => sum + ex.amount, 0);
+  const compensatedExpenses = expenses
+    .filter((e) => e.payerType === "CLIENT_COMPENSATED" && e.currency === currency)
+    .reduce((sum, e) => sum + e.amount, 0);
+
   const sameCurrencyExpenses = expenses
-    .filter((e) => e.currency === currency)
+    .filter((e) => e.currency === currency && e.payerType !== "CLIENT_COMPENSATED")
     .reduce((sum, e) => sum + e.amount, 0);
   const sameCurrencyCrewFees = crewFees
     .filter((c) => c.currency === currency)
@@ -66,15 +104,18 @@ export function ShootFinancesPanel({
     expenses.some((e) => e.currency !== currency) ||
     crewFees.some((c) => c.currency !== currency);
 
-  const balance = isFullyPaid
-    ? 0
-    : Math.max(0, price - (isDepositPaid ? deposit : 0));
-  const netProfit = price - sameCurrencyExpenses - sameCurrencyCrewFees;
+  const grossTotal = isTfp ? 0 : price + extrasTotal + compensatedExpenses;
+  const balance =
+    isTfp || isFullyPaid
+      ? 0
+      : Math.max(0, grossTotal - (isDepositPaid ? deposit : 0));
+  const netProfit = (isTfp ? 0 : price + extrasTotal) - sameCurrencyExpenses - sameCurrencyCrewFees;
 
   function handleAddExpense(formData: FormData) {
     setError(null);
     formData.set("shootId", shootId);
     formData.set("currency", expCurrency);
+    formData.set("payerType", expPayerType);
 
     startTransition(async () => {
       const res = await createExpenseAction(formData);
@@ -89,10 +130,51 @@ export function ShootFinancesPanel({
     });
   }
 
+  function handleAddExtra(formData: FormData) {
+    setError(null);
+    formData.set("shootId", shootId);
+    startTransition(async () => {
+      const res = await createShootExtraAction(formData);
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      const form = document.getElementById(
+        "add-extra-form"
+      ) as HTMLFormElement | null;
+      form?.reset();
+    });
+  }
+
   return (
     <Card>
-      <CardHeader>
-        <CardTitle className="text-base">{uk.shoots.finances.title}</CardTitle>
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+        <CardTitle className="flex items-center gap-2 text-base">
+          <span>{uk.shoots.finances.title}</span>
+          {isTfp ? (
+            <Badge className="bg-violet-600 text-[10px] text-white">TFP</Badge>
+          ) : null}
+          {redeemedCertificate ? (
+            <Badge className="bg-emerald-600 text-[10px] text-white">
+              Сертифікат {redeemedCertificate.code}
+            </Badge>
+          ) : null}
+        </CardTitle>
+        <Button
+          type="button"
+          size="sm"
+          variant={isTfp ? "default" : "outline"}
+          disabled={isPending}
+          onClick={() =>
+            startTransition(async () => {
+              await toggleShootTfpAction(shootId, !isTfp);
+            })
+          }
+          className="h-7 gap-1 text-xs"
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          <span>{isTfp ? "TFP увімкнено" : "Позначити як TFP"}</span>
+        </Button>
       </CardHeader>
       <CardContent className="space-y-6">
         {/* Financial Summary */}
@@ -102,8 +184,13 @@ export function ShootFinancesPanel({
               {uk.shoots.finances.price}
             </p>
             <p className="mt-1 text-lg font-bold">
-              {formatMoney(price, currency)}
+              {isTfp ? "TFP (0)" : formatMoney(grossTotal, currency)}
             </p>
+            {extrasTotal > 0 && !isTfp ? (
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                +доплати {formatMoney(extrasTotal, currency)}
+              </p>
+            ) : null}
           </div>
 
           <div className="rounded-lg border p-3">
@@ -177,6 +264,149 @@ export function ShootFinancesPanel({
 
         <Separator />
 
+        {/* Extras & Gift Certificate Redemption */}
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold">Доплати до зйомки (дод. ретуш / година)</h3>
+            {!redeemedCertificate && availableCertificates.length > 0 && !isFullyPaid ? (
+              <div className="flex items-center gap-1.5">
+                <select
+                  value={selectedCertId}
+                  onChange={(e) => setSelectedCertId(e.target.value)}
+                  className="h-8 border border-input bg-background px-2 text-xs"
+                >
+                  {availableCertificates.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.code} · {c.recipientName} ({formatMoney(c.amount, c.currency)})
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={isPending || !selectedCertId}
+                  onClick={() =>
+                    startTransition(async () => {
+                      const res = await redeemGiftCertificateAction(
+                        selectedCertId,
+                        shootId
+                      );
+                      if (!res.ok) setError(res.error);
+                    })
+                  }
+                  className="h-8 gap-1 text-xs"
+                >
+                  <Gift className="h-3.5 w-3.5 text-[#FF6600]" />
+                  <span>Погасити сертифікатом</span>
+                </Button>
+              </div>
+            ) : null}
+          </div>
+
+          {extras.length > 0 ? (
+            <div className="space-y-1.5">
+              {extras.map((ex) => (
+                <div
+                  key={ex.id}
+                  className="flex items-center justify-between gap-2 border px-3 py-2 text-sm"
+                >
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      onClick={() =>
+                        startTransition(async () => {
+                          await toggleShootExtraPaidAction(
+                            ex.id,
+                            !ex.isPaid,
+                            shootId
+                          );
+                        })
+                      }
+                      className="text-muted-foreground hover:text-foreground"
+                    >
+                      {ex.isPaid ? (
+                        <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                      ) : (
+                        <Circle className="h-4 w-4" />
+                      )}
+                    </button>
+                    <span className="font-medium">{ex.title}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono font-semibold">
+                      +{formatMoney(ex.amount, currency)}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                      disabled={isPending}
+                      onClick={() =>
+                        startTransition(async () => {
+                          await deleteShootExtraAction(ex.id, shootId);
+                        })
+                      }
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : null}
+
+          <form
+            id="add-extra-form"
+            action={handleAddExtra}
+            className="grid grid-cols-1 gap-2 border bg-muted/30 p-2.5 sm:grid-cols-12 sm:items-end"
+          >
+            <div className="space-y-1 sm:col-span-7">
+              <Label htmlFor="extra-title" className="text-xs">
+                Послуга / доплата (потрапить у PDF-інвойс)
+              </Label>
+              <Input
+                id="extra-title"
+                name="title"
+                required
+                placeholder="Напр. Додаткова ретуш 10 фото / +1 година"
+                className="h-8 bg-background text-xs"
+              />
+            </div>
+            <div className="space-y-1 sm:col-span-3">
+              <Label htmlFor="extra-amount" className="text-xs">
+                Сума ({currency})
+              </Label>
+              <Input
+                id="extra-amount"
+                name="amount"
+                type="number"
+                step="0.01"
+                min="0.01"
+                required
+                placeholder="40"
+                className="h-8 bg-background text-xs"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <Button
+                type="submit"
+                size="sm"
+                variant="secondary"
+                disabled={isPending}
+                className="h-8 w-full gap-1 text-xs"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Додати</span>
+              </Button>
+            </div>
+          </form>
+        </div>
+
+        <Separator />
+
         {/* Expenses List */}
         <div className="space-y-3">
           <h3 className="text-sm font-semibold">
@@ -217,7 +447,14 @@ export function ShootFinancesPanel({
                       )}
                     </button>
                     <div className="min-w-0">
-                      <p className="truncate font-medium">{exp.title}</p>
+                      <p className="truncate font-medium">
+                        {exp.title}{" "}
+                        {exp.payerType === "CLIENT_COMPENSATED" ? (
+                          <span className="ml-1 border border-[#FF6600]/50 bg-[#FF6600]/15 px-1.5 py-0.5 text-[10px] font-normal text-[#A84300] dark:text-[#FF7A1F]">
+                            Компенсує клієнт (в інвойс)
+                          </span>
+                        ) : null}
+                      </p>
                       <p className="text-xs text-muted-foreground">
                         {formatDateUk(exp.date)} •{" "}
                         {exp.isPaid ? uk.common.paid : uk.common.unpaid}
@@ -256,7 +493,7 @@ export function ShootFinancesPanel({
             action={handleAddExpense}
             className="grid grid-cols-1 gap-3 rounded-lg border bg-muted/40 p-3 sm:grid-cols-12 sm:items-end"
           >
-            <div className="space-y-1 sm:col-span-5">
+            <div className="space-y-1 sm:col-span-4">
               <Label htmlFor="exp-title" className="text-xs">
                 {uk.shoots.finances.expenseTitle}
               </Label>
@@ -302,18 +539,31 @@ export function ShootFinancesPanel({
               </Select>
             </div>
 
-            <div className="space-y-1 sm:col-span-2">
-              <Label htmlFor="exp-date" className="text-xs">
-                Дата
-              </Label>
-              <Input
-                id="exp-date"
-                name="date"
-                type="date"
-                defaultValue={toDateInputValue(new Date())}
-                className="h-9 bg-background"
-              />
+            <div className="space-y-1 sm:col-span-3">
+              <Label className="text-xs">Хто сплачує</Label>
+              <Select
+                value={expPayerType}
+                onValueChange={(v) =>
+                  setExpPayerType(v as "STUDIO" | "CLIENT_COMPENSATED")
+                }
+              >
+                <SelectTrigger className="h-9 bg-background text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="STUDIO">Витрата студії</SelectItem>
+                  <SelectItem value="CLIENT_COMPENSATED">
+                    Компенсує клієнт (в інвойс)
+                  </SelectItem>
+                </SelectContent>
+              </Select>
             </div>
+
+            <input
+              type="hidden"
+              name="date"
+              value={toDateInputValue(new Date())}
+            />
 
             <input type="hidden" name="isPaid" value="true" />
 

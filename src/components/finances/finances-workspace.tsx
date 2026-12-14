@@ -12,6 +12,7 @@ import {
   Copy,
   FileSpreadsheet,
   FileText,
+  Gift,
   Plus,
   Receipt,
   Settings,
@@ -27,6 +28,11 @@ import {
   toggleExpensePaidAction,
   updateShootPaymentStatusAction,
 } from "@/app/actions/shoots";
+import {
+  GiftCertificatesTab,
+  TaxComplianceCards,
+  type GiftCertificateRow,
+} from "@/components/finances/finances-pro-panels";
 import { ExportCsvButton } from "@/components/shared/export-csv-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,6 +48,10 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { uk } from "@/lib/i18n/uk";
+import {
+  calculateFopTaxReserve,
+  calculateKleinunternehmerProgress,
+} from "@/lib/tax-calculator";
 import { cn, formatDateUk, formatMoney, toDateInputValue } from "@/lib/utils";
 
 export interface FinanceShootRow {
@@ -53,6 +63,9 @@ export interface FinanceShootRow {
   deposit: number;
   isDepositPaid: boolean;
   isFullyPaid: boolean;
+  isTfp?: boolean;
+  extrasTotal?: number;
+  redeemedCertificateCode?: string | null;
   currency: Currency;
   invoiceNumber: string | null;
   invoiceIssuedAt: string | null;
@@ -68,6 +81,7 @@ export interface FinanceExpenseRow {
   amount: number;
   currency: Currency;
   isPaid: boolean;
+  payerType?: string;
   date: string;
 }
 
@@ -83,6 +97,8 @@ export interface StudioSettingsValues {
   email: string | null;
   phone: string | null;
   isKleinunternehmer: boolean;
+  fopGroup?: string;
+  fopIncludeEsv?: boolean;
   nextInvoiceNumber: number;
   webhookSecret: string | null;
   digestEnabled: boolean;
@@ -105,10 +121,12 @@ function monthKey(iso: string): string {
 export function FinancesWorkspace({
   shoots,
   expenses,
+  certificates = [],
   studioSettings,
 }: {
   shoots: FinanceShootRow[];
   expenses: FinanceExpenseRow[];
+  certificates?: GiftCertificateRow[];
   studioSettings: StudioSettingsValues;
 }) {
   const currentMonth = new Date().toISOString().slice(0, 7);
@@ -139,8 +157,10 @@ export function FinancesWorkspace({
     let overdueCount = 0;
 
     for (const s of shoots) {
-      const paid = s.isFullyPaid ? s.price : s.isDepositPaid ? s.deposit : 0;
-      const due = Math.max(0, s.price - paid);
+      if (s.isTfp) continue;
+      const effectiveTotal = s.price + (s.extrasTotal ?? 0);
+      const paid = s.isFullyPaid ? effectiveTotal : s.isDepositPaid ? s.deposit : 0;
+      const due = Math.max(0, effectiveTotal - paid);
       if (!s.isFullyPaid && due > 0) {
         outstandingByCur[s.currency] += due;
         unpaidCount += 1;
@@ -264,10 +284,20 @@ export function FinancesWorkspace({
     const crew: Record<Currency, number> = { EUR: 0, UAH: 0, USD: 0 };
 
     for (const s of periodShoots) {
-      rev[s.currency] += s.price;
+      if (!s.isTfp && !s.redeemedCertificateCode) {
+        rev[s.currency] += s.price + (s.extrasTotal ?? 0);
+      }
       for (const c of s.crewFees) {
         crew[c.currency] += c.fee;
       }
+    }
+
+    const periodCerts =
+      period === "ALL"
+        ? certificates.filter((c) => c.isPaid)
+        : certificates.filter((c) => c.isPaid && monthKey(c.issuedAt) === period);
+    for (const cert of periodCerts) {
+      rev[cert.currency] += cert.amount;
     }
 
     const allPeriodExpenses =
@@ -287,7 +317,51 @@ export function FinancesWorkspace({
       crew,
       currencies: active.length > 0 ? active : (["EUR"] as Currency[]),
     };
-  }, [periodShoots, expenses, period]);
+  }, [periodShoots, expenses, certificates, period]);
+
+  const fopEstimate = useMemo(
+    () =>
+      calculateFopTaxReserve({
+        group: studioSettings.fopGroup,
+        includeEsv: studioSettings.fopIncludeEsv ?? true,
+        monthlyIncomeUah: totals.rev.UAH,
+      }),
+    [studioSettings.fopGroup, studioSettings.fopIncludeEsv, totals.rev.UAH]
+  );
+
+  const kleinunternehmerProgress = useMemo(() => {
+    if (!studioSettings.isKleinunternehmer || studioSettings.invoiceLocale === "uk") {
+      return null;
+    }
+    const yearNum = Number(eurYear) || new Date().getFullYear();
+    const yearEurShoots = shoots
+      .filter(
+        (s) =>
+          !s.isTfp &&
+          !s.redeemedCertificateCode &&
+          s.currency === "EUR" &&
+          new Date(s.startTime).getFullYear() === yearNum
+      )
+      .reduce((sum, s) => sum + s.price + (s.extrasTotal ?? 0), 0);
+    const yearEurCerts = certificates
+      .filter(
+        (c) =>
+          c.isPaid &&
+          c.currency === "EUR" &&
+          new Date(c.issuedAt).getFullYear() === yearNum
+      )
+      .reduce((sum, c) => sum + c.amount, 0);
+    return calculateKleinunternehmerProgress(
+      yearNum,
+      yearEurShoots + yearEurCerts
+    );
+  }, [
+    studioSettings.isKleinunternehmer,
+    studioSettings.invoiceLocale,
+    eurYear,
+    shoots,
+    certificates,
+  ]);
 
   function handleAddGeneralExpense(formData: FormData) {
     setError(null);
@@ -378,9 +452,23 @@ export function FinancesWorkspace({
               </Badge>
             ) : null}
           </TabsTrigger>
+          <TabsTrigger value="certificates" className="gap-1.5">
+            <Gift className="h-4 w-4" />
+            <span>Сертифікати</span>
+            {certificates.length > 0 ? (
+              <Badge variant="secondary" className="ml-0.5 h-5 px-1.5 text-[10px]">
+                {certificates.length}
+              </Badge>
+            ) : null}
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="space-y-6">
+
+      <TaxComplianceCards
+        fopEstimate={fopEstimate}
+        kleinunternehmer={kleinunternehmerProgress}
+      />
 
       {/* KPIs */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -1004,6 +1092,13 @@ export function FinancesWorkspace({
               )}
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="certificates" className="space-y-6">
+          <GiftCertificatesTab
+            certificates={certificates}
+            defaultLocale={studioSettings.invoiceLocale === "uk" ? "uk" : "de"}
+          />
         </TabsContent>
       </Tabs>
     </div>

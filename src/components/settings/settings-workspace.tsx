@@ -19,6 +19,7 @@ import {
 import type { Currency } from "@prisma/client";
 import { updateStudioSettingsAction } from "@/app/actions/studio";
 import { parsePublicLinks, type PublicCustomLink } from "@/lib/public-availability";
+import { FOP_GROUP_LABELS } from "@/lib/tax-calculator";
 import { CopyLinkButton } from "@/components/shared/copy-link-button";
 import { TimezoneSelect } from "@/components/shared/timezone-select";
 import { Badge } from "@/components/ui/badge";
@@ -49,6 +50,8 @@ export interface StudioSettingsFullValues {
   bankName: string | null;
   mfo: string | null;
   fopGroupNote: string | null;
+  fopGroup: string;
+  fopIncludeEsv: boolean;
   paymentUrl: string | null;
   email: string | null;
   phone: string | null;
@@ -140,6 +143,10 @@ export function SettingsWorkspace({
   );
   const [invoiceLocale, setInvoiceLocale] = useState<"de" | "uk">(
     settings.invoiceLocale === "uk" ? "uk" : "de"
+  );
+  const [fopGroup, setFopGroup] = useState<string>(settings.fopGroup || "NONE");
+  const [fopIncludeEsv, setFopIncludeEsv] = useState<boolean>(
+    settings.fopIncludeEsv
   );
   const [publicCardEnabled, setPublicCardEnabled] = useState<boolean>(
     settings.publicCardEnabled
@@ -271,6 +278,8 @@ export function SettingsWorkspace({
     formData.set("crewReminderDaysBefore", crewReminderDaysBefore);
     formData.set("isKleinunternehmer", String(isKleinunternehmer));
     formData.set("invoiceLocale", invoiceLocale);
+    formData.set("fopGroup", fopGroup);
+    formData.set("fopIncludeEsv", String(fopIncludeEsv));
     formData.set("publicCardEnabled", String(publicCardEnabled));
     formData.set("showPublicAvailability", String(showPublicAvailability));
     formData.set(
@@ -840,7 +849,7 @@ export function SettingsWorkspace({
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="st-fop">Статус оподаткування (ФОП / ПДВ)</Label>
+                <Label htmlFor="st-fop">Статус оподаткування (рядок в інвойс)</Label>
                 <Input
                   id="st-fop"
                   name="fopGroupNote"
@@ -861,6 +870,35 @@ export function SettingsWorkspace({
                   className="font-mono text-xs"
                 />
               </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 border bg-secondary/30 p-3 sm:grid-cols-2 sm:items-center">
+              <div className="space-y-1">
+                <Label htmlFor="st-fop-group" className="text-xs">
+                  Калькулятор податкового резерву ФОП (UA у «Фінансах»)
+                </Label>
+                <select
+                  id="st-fop-group"
+                  value={fopGroup}
+                  onChange={(e) => setFopGroup(e.target.value)}
+                  className="h-9 w-full border border-input bg-background px-2.5 text-xs"
+                >
+                  {Object.entries(FOP_GROUP_LABELS).map(([k, lbl]) => (
+                    <option key={k} value={k}>
+                      {lbl}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <label className="flex cursor-pointer items-center gap-2 pt-3 text-xs">
+                <input
+                  type="checkbox"
+                  checked={fopIncludeEsv}
+                  onChange={(e) => setFopIncludeEsv(e.target.checked)}
+                  className="h-4 w-4"
+                />
+                <span>Включати місячний ЄСВ (1 902,34 ₴) у розрахунок резерву</span>
+              </label>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

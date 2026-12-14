@@ -16,7 +16,14 @@ export async function GET(
 
   const shoot = await db.shoot.findFirst({
     where: { id, studioId: session.studioId },
-    include: { client: true },
+    include: {
+      client: true,
+      extras: { orderBy: { createdAt: "asc" } },
+      expenses: {
+        where: { payerType: "CLIENT_COMPENSATED" },
+        orderBy: { date: "asc" },
+      },
+    },
   });
   if (!shoot) {
     return NextResponse.json({ error: "Shoot not found" }, { status: 404 });
@@ -98,6 +105,20 @@ export async function GET(
       isFullyPaid: shoot.isFullyPaid,
       currency: shoot.currency,
     },
+    extraItems: [
+      ...shoot.extras.map((ex) => ({
+        title: ex.title,
+        amount: Number(ex.amount),
+        kind: "EXTRA" as const,
+      })),
+      ...shoot.expenses
+        .filter((e) => e.currency === shoot.currency)
+        .map((e) => ({
+          title: e.title,
+          amount: Number(e.amount),
+          kind: "EXPENSE" as const,
+        })),
+    ],
     client: {
       name: shoot.client.name,
       companyName: shoot.client.companyName,

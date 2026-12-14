@@ -56,6 +56,7 @@ export interface ShootFormValues {
   deposit: number;
   isDepositPaid: boolean;
   isFullyPaid: boolean;
+  isTfp?: boolean;
   currency: Currency;
 }
 
@@ -105,6 +106,7 @@ export function ShootFormDialog({
   const [isFullyPaid, setIsFullyPaid] = useState<boolean>(
     shoot?.isFullyPaid ?? false
   );
+  const [isTfp, setIsTfp] = useState<boolean>(shoot?.isTfp ?? false);
   const initialStart = shoot?.startTime
     ? toDateTimeLocalValue(shoot.startTime)
     : defaultStartTime ?? toDateTimeLocalValue(new Date());
@@ -140,6 +142,7 @@ export function ShootFormDialog({
     formData.set("currency", currency);
     formData.set("isDepositPaid", String(isDepositPaid));
     formData.set("isFullyPaid", String(isFullyPaid));
+    formData.set("isTfp", String(isTfp));
     if (deadlineOffset) {
       formData.set("deadlineDaysOffset", String(deadlineOffset));
     }
@@ -173,6 +176,7 @@ export function ShootFormDialog({
           setCurrency(shoot?.currency ?? "EUR");
           setIsDepositPaid(shoot?.isDepositPaid ?? false);
           setIsFullyPaid(shoot?.isFullyPaid ?? false);
+          setIsTfp(shoot?.isTfp ?? false);
           setStartVal(
             shoot?.startTime
               ? toDateTimeLocalValue(shoot.startTime)
@@ -476,6 +480,16 @@ export function ShootFormDialog({
                     className="h-4 w-4 rounded border-zinc-300"
                   />
                   <span>{uk.shoots.finances.fullyPaid}</span>
+                </label>
+
+                <label className="flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={isTfp}
+                    onChange={(e) => setIsTfp(e.target.checked)}
+                    className="h-4 w-4 rounded border-zinc-300"
+                  />
+                  <span>TFP (творча зйомка)</span>
                 </label>
               </div>
             </div>

@@ -98,6 +98,7 @@ model Studio {
   albumProjects   AlbumProject[]
   savedLocations  SavedLocation[]
   blockedDates    StudioBlockedDate[]
+  giftCertificates GiftCertificate[]
 }
 
 model User {
@@ -215,6 +216,7 @@ model Shoot {
   deposit          Decimal     @default(0) @db.Decimal(10, 2)
   isDepositPaid    Boolean     @default(false)
   isFullyPaid      Boolean     @default(false)
+  isTfp            Boolean     @default(false)
   currency         Currency    @default(EUR)
 
   // Magic Link Token for Client
@@ -237,6 +239,8 @@ model Shoot {
   gearItems        ShootGearItem[]
   references       ShootReference[]
   proofingImages   ProofingImage[]
+  extras           ShootExtra[]
+  redeemedCertificates GiftCertificate[]
   modelRelease     ModelRelease?
   albumProjects    AlbumProject[]
 
@@ -291,6 +295,7 @@ model Expense {
   amount      Decimal  @db.Decimal(10, 2)
   currency    Currency @default(EUR)
   isPaid      Boolean  @default(true)
+  payerType   String   @default("STUDIO") // STUDIO | CLIENT_COMPENSATED
   date        DateTime @default(now())
 
   @@index([studioId])
@@ -368,6 +373,9 @@ model StudioSettings {
   bankName                 String?
   mfo                      String?
   fopGroupNote             String?
+  fopGroup                 String    @default("NONE") // NONE | GROUP_1 | GROUP_2 | GROUP_3_5 | GROUP_3_3
+  fopIncludeEsv            Boolean   @default(true)
+  nextCertificateNumber    Int       @default(1)
   paymentUrl               String?
   isKleinunternehmer       Boolean   @default(true)
   nextInvoiceNumber        Int      @default(1)
@@ -602,4 +610,41 @@ model StudioBlockedDate {
 
   @@unique([studioId, ymd])
   @@index([studioId, ymd])
+}
+
+model ShootExtra {
+  id        String   @id @default(cuid())
+  shootId   String
+  shoot     Shoot    @relation(fields: [shootId], references: [id], onDelete: Cascade)
+  title     String
+  amount    Decimal  @db.Decimal(10, 2)
+  isPaid    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([shootId])
+}
+
+model GiftCertificate {
+  id              String    @id @default(cuid())
+  studioId        String    @default("default")
+  studio          Studio    @relation(fields: [studioId], references: [id], onDelete: Cascade)
+  code            String
+  buyerName       String
+  recipientName   String
+  serviceLabel    String
+  amount          Decimal   @db.Decimal(10, 2)
+  currency        Currency  @default(EUR)
+  language        String    @default("uk")
+  issuedAt        DateTime  @default(now())
+  expiresAt       DateTime?
+  isPaid          Boolean   @default(true)
+  redeemedShootId String?
+  redeemedShoot   Shoot?    @relation(fields: [redeemedShootId], references: [id], onDelete: SetNull)
+  redeemedAt      DateTime?
+  reminderSentAt  DateTime?
+  notes           String?
+  createdAt       DateTime  @default(now())
+
+  @@unique([studioId, code])
+  @@index([studioId, isPaid])
 }
