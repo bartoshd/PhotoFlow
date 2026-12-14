@@ -45,6 +45,7 @@ export async function GET(
     issuedAt: cert.issuedAt,
     expiresAt: cert.expiresAt,
     notes: cert.notes,
+    publicUrl: `${request.nextUrl.origin}/s/certificate/${cert.id}`,
     studio: {
       businessName: studio?.businessName ?? "PhotoFlow Studio",
       ownerName: studio?.ownerName ?? null,

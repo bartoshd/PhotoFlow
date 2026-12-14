@@ -488,10 +488,16 @@ export const packageAddonSchema = z.object({
 
 export const servicePackageInputSchema = z.object({
   name: z.string().trim().min(1, "Назва пакета обов’язкова"),
+  nameDe: optionalString,
+  nameEn: optionalString,
   shootType: optionalString,
   description: optionalString,
+  descriptionDe: optionalString,
+  descriptionEn: optionalString,
   durationHours: optionalDecimal,
   deliverables: optionalString,
+  deliverablesDe: optionalString,
+  deliverablesEn: optionalString,
   price: z.coerce.number().min(0, "Ціна не може бути від’ємною").default(0),
   currency: currencySchema.default("EUR"),
   depositPercent: z.coerce.number().int().min(0).max(100).default(30),

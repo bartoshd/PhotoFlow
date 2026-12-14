@@ -33,9 +33,15 @@ import { cn, formatMoney } from "@/lib/utils";
 export interface PublicServicePackageCard {
   id: string;
   name: string;
+  nameDe?: string | null;
+  nameEn?: string | null;
   description: string | null;
+  descriptionDe?: string | null;
+  descriptionEn?: string | null;
   durationHours: number | null;
   deliverables: string | null;
+  deliverablesDe?: string | null;
+  deliverablesEn?: string | null;
   price: number;
   currency: Currency;
 }
@@ -358,39 +364,60 @@ export function PublicStudioCard({
             {copy.packagesSection}
           </p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {packages.map((pkg) => (
-              <div
-                key={pkg.id}
-                className="flex flex-col justify-between border border-[#E6E0D9] bg-[#FFFFFF] p-4"
-              >
-                <div className="space-y-1.5">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <h3 className="font-semibold text-[#1F1A17]">{pkg.name}</h3>
-                    <span className="font-mono text-sm font-semibold text-[#1F1A17]">
-                      {formatMoney(pkg.price, pkg.currency)}
-                    </span>
-                  </div>
-                  {pkg.durationHours ? (
-                    <p className="inline-flex items-center gap-1 text-xs text-[#6B625B]">
-                      <Clock className="h-3 w-3" />
-                      <span>
-                        {pkg.durationHours} {copy.hoursSuffix}
+            {packages.map((pkg) => {
+              const pkgName =
+                lang === "de"
+                  ? pkg.nameDe || pkg.name
+                  : lang === "en"
+                    ? pkg.nameEn || pkg.name
+                    : pkg.name;
+              const pkgDescription =
+                lang === "de"
+                  ? pkg.descriptionDe || pkg.description
+                  : lang === "en"
+                    ? pkg.descriptionEn || pkg.description
+                    : pkg.description;
+              const pkgDeliverables =
+                lang === "de"
+                  ? pkg.deliverablesDe || pkg.deliverables
+                  : lang === "en"
+                    ? pkg.deliverablesEn || pkg.deliverables
+                    : pkg.deliverables;
+
+              return (
+                <div
+                  key={pkg.id}
+                  className="flex flex-col justify-between border border-[#E6E0D9] bg-[#FFFFFF] p-4"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <h3 className="font-semibold text-[#1F1A17]">{pkgName}</h3>
+                      <span className="shrink-0 whitespace-nowrap font-mono text-sm font-semibold text-[#1F1A17]">
+                        {formatMoney(pkg.price, pkg.currency)}
                       </span>
-                    </p>
-                  ) : null}
-                  {pkg.description ? (
-                    <p className="text-xs leading-relaxed text-[#6B625B]">
-                      {pkg.description}
+                    </div>
+                    {pkg.durationHours ? (
+                      <p className="inline-flex items-center gap-1 text-xs text-[#6B625B]">
+                        <Clock className="h-3 w-3" />
+                        <span>
+                          {pkg.durationHours} {copy.hoursSuffix}
+                        </span>
+                      </p>
+                    ) : null}
+                    {pkgDescription ? (
+                      <p className="text-xs leading-relaxed text-[#6B625B]">
+                        {pkgDescription}
+                      </p>
+                    ) : null}
+                  </div>
+                  {pkgDeliverables ? (
+                    <p className="mt-3 border-t border-[#E6E0D9] pt-2 text-[11px] text-[#6B625B]">
+                      {pkgDeliverables}
                     </p>
                   ) : null}
                 </div>
-                {pkg.deliverables ? (
-                  <p className="mt-3 border-t border-[#E6E0D9] pt-2 text-[11px] text-[#6B625B]">
-                    {pkg.deliverables}
-                  </p>
-                ) : null}
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       ) : null}

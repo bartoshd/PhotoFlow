@@ -468,10 +468,16 @@ model ServicePackage {
   studioId       String   @default("default")
   studio         Studio   @relation(fields: [studioId], references: [id], onDelete: Cascade)
   name           String
+  nameDe         String?
+  nameEn         String?
   shootType      String?
   description    String?  @db.Text
+  descriptionDe  String?  @db.Text
+  descriptionEn  String?  @db.Text
   durationHours  Decimal? @db.Decimal(4, 1)
   deliverables   String?  @db.Text
+  deliverablesDe String?  @db.Text
+  deliverablesEn String?  @db.Text
   price          Decimal  @db.Decimal(10, 2)
   currency       Currency @default(EUR)
   depositPercent Int      @default(30)

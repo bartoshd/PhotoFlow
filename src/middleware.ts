@@ -20,6 +20,7 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/api/albums/") ||
     pathname.startsWith("/api/proofing/image") ||
     pathname.startsWith("/api/quotes/") ||
+    pathname.startsWith("/api/certificates/public/") ||
     pathname.startsWith("/api/calendar/") ||
     pathname.startsWith("/api/webhooks/") ||
     pathname === "/api/telegram/webhook" ||

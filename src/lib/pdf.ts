@@ -810,6 +810,7 @@ export interface GiftCertificatePdfInput {
   issuedAt: Date;
   expiresAt?: Date | null;
   notes?: string | null;
+  publicUrl?: string | null;
   studio: {
     businessName: string;
     ownerName?: string | null;
@@ -1034,13 +1035,48 @@ export async function generateGiftCertificatePdf(
 
   if (input.notes?.trim()) {
     y -= 18;
-    page.drawText(input.notes.trim().slice(0, 90), {
+    page.drawText(input.notes.trim().slice(0, 80), {
       x: 44,
       y,
       size: 9.5,
       font: fontRegular,
       color: muted,
     });
+  }
+
+  if (input.publicUrl) {
+    try {
+      const qrBuf = await QRCode.toBuffer(input.publicUrl, {
+        type: "png",
+        width: 240,
+        margin: 1,
+        color: {
+          dark: "#1F1A17",
+          light: "#FAF8F5",
+        },
+      });
+      const qrImage = await pdfDoc.embedPng(qrBuf);
+      const qrSize = 72;
+      const qrX = width - 44 - qrSize;
+      const qrY = 84;
+      page.drawRectangle({
+        x: qrX - 3,
+        y: qrY - 3,
+        width: qrSize + 6,
+        height: qrSize + 6,
+        borderColor: border,
+        borderWidth: 0.75,
+        color: paper,
+      });
+      page.drawImage(qrImage, {
+        x: qrX,
+        y: qrY,
+        width: qrSize,
+        height: qrSize,
+      });
+    } catch {
+      // Skip QR if generation fails
+    }
   }
 
   // Bottom details bar

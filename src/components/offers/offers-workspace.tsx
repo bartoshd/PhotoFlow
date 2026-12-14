@@ -59,10 +59,16 @@ export interface PackageAddon {
 export interface ServicePackageRow {
   id: string;
   name: string;
+  nameDe: string | null;
+  nameEn: string | null;
   shootType: string | null;
   description: string | null;
+  descriptionDe: string | null;
+  descriptionEn: string | null;
   durationHours: number | null;
   deliverables: string | null;
+  deliverablesDe: string | null;
+  deliverablesEn: string | null;
   price: number;
   currency: Currency;
   depositPercent: number;
@@ -284,7 +290,7 @@ function PackageFormDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="pkg-desc">Опис</Label>
+            <Label htmlFor="pkg-desc">Опис (UA)</Label>
             <Textarea
               id="pkg-desc"
               name="description"
@@ -293,6 +299,76 @@ function PackageFormDialog({
               placeholder="Допомога з позуванням, підбір образів..."
             />
           </div>
+
+          <details className="rounded-lg border border-border bg-muted/20 p-3">
+            <summary className="cursor-pointer text-xs font-semibold text-foreground">
+              Переклади для публічної вітрини (DE / EN)
+            </summary>
+            <div className="mt-3 space-y-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label htmlFor="pkg-name-de" className="text-xs">Назва (DE)</Label>
+                  <Input
+                    id="pkg-name-de"
+                    name="nameDe"
+                    defaultValue={pkg?.nameDe ?? ""}
+                    placeholder="Familien- & Porträtshooting"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="pkg-name-en" className="text-xs">Назва (EN)</Label>
+                  <Input
+                    id="pkg-name-en"
+                    name="nameEn"
+                    defaultValue={pkg?.nameEn ?? ""}
+                    placeholder="Family & Portrait Shoot"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label htmlFor="pkg-deliv-de" className="text-xs">Що входить (DE)</Label>
+                  <Input
+                    id="pkg-deliv-de"
+                    name="deliverablesDe"
+                    defaultValue={pkg?.deliverablesDe ?? ""}
+                    placeholder="Alle Fotos farblich bearbeitet"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="pkg-deliv-en" className="text-xs">Що входить (EN)</Label>
+                  <Input
+                    id="pkg-deliv-en"
+                    name="deliverablesEn"
+                    defaultValue={pkg?.deliverablesEn ?? ""}
+                    placeholder="All photos color graded"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label htmlFor="pkg-desc-de" className="text-xs">Опис (DE)</Label>
+                  <Textarea
+                    id="pkg-desc-de"
+                    name="descriptionDe"
+                    rows={2}
+                    defaultValue={pkg?.descriptionDe ?? ""}
+                    placeholder="1 Stunde Shooting inklusive..."
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="pkg-desc-en" className="text-xs">Опис (EN)</Label>
+                  <Textarea
+                    id="pkg-desc-en"
+                    name="descriptionEn"
+                    rows={2}
+                    defaultValue={pkg?.descriptionEn ?? ""}
+                    placeholder="1 hour photography session..."
+                  />
+                </div>
+              </div>
+            </div>
+          </details>
 
           <div className="space-y-2 rounded-lg border bg-muted/40 p-3">
             <div className="flex items-center justify-between">

@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Circle,
   Download,
+  ExternalLink,
   Gift,
   Landmark,
   Plus,
@@ -18,6 +19,7 @@ import {
   deleteGiftCertificateAction,
   toggleGiftCertificatePaidAction,
 } from "@/app/actions/finances-pro";
+import { CopyLinkButton } from "@/components/shared/copy-link-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -446,6 +448,29 @@ export function GiftCertificatesTab({
                   <span className="font-mono font-semibold">
                     {formatMoney(cert.amount, cert.currency)}
                   </span>
+
+                  <CopyLinkButton
+                    path={`/s/certificate/${cert.id}`}
+                    label="Лінк"
+                    variant="outline"
+                    size="sm"
+                  />
+
+                  <Button
+                    asChild
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 w-7 p-0"
+                    title="Відкрити публічну сторінку сертифіката"
+                  >
+                    <a
+                      href={`/s/certificate/${cert.id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  </Button>
 
                   {(["uk", "de", "en"] as const).map((code) => (
                     <Button

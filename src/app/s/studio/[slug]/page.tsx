@@ -107,9 +107,15 @@ export default async function PublicStudioLinkInBioPage({
         packages={studio.servicePackages.map((p) => ({
           id: p.id,
           name: p.name,
+          nameDe: p.nameDe,
+          nameEn: p.nameEn,
           description: p.description,
+          descriptionDe: p.descriptionDe,
+          descriptionEn: p.descriptionEn,
           durationHours: p.durationHours ? Number(p.durationHours) : null,
           deliverables: p.deliverables,
+          deliverablesDe: p.deliverablesDe,
+          deliverablesEn: p.deliverablesEn,
           price: Number(p.price),
           currency: p.currency,
         }))}
