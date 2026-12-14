@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { listPublicDriveFolderImages } from "@/lib/google-drive";
 import { deleteR2Objects } from "@/lib/r2";
 import { requireAdminSession } from "@/lib/server-auth";
-import { notifyProofingSubmitted, notifyProofingUpdated } from "@/lib/telegram";
+import { notifyProofingSubmitted } from "@/lib/telegram";
 import {
   gallerySettingsSchema,
   proofingFeedbackSchema,
@@ -146,6 +146,7 @@ export async function updateShootGallerySettingsAction(
   shootId: string,
   input: {
     allowGalleryDownload: boolean;
+    allowDeleteTag?: boolean;
     galleryDriveUrl?: string;
     galleryArchiveUrl?: string;
   }
@@ -172,6 +173,7 @@ export async function updateShootGallerySettingsAction(
     where: { id: parsed.data.shootId },
     data: {
       allowGalleryDownload: parsed.data.allowGalleryDownload,
+      allowDeleteTag: parsed.data.allowDeleteTag,
       galleryDriveUrl: parsed.data.galleryDriveUrl,
       galleryArchiveUrl: parsed.data.galleryArchiveUrl,
     },
@@ -212,7 +214,7 @@ export async function saveProofingFeedbackAction(input: {
   clientToken: string;
   imageId: string;
   isFavorite: boolean;
-  tags?: ("RETOUCH" | "PRINT" | "PHOTOBOOK")[];
+  tags?: ("RETOUCH" | "PRINT" | "PHOTOBOOK" | "DELETE")[];
   comment?: string;
 }): Promise<ActionResult> {
   const parsed = proofingFeedbackSchema.safeParse(input);
@@ -227,7 +229,14 @@ export async function saveProofingFeedbackAction(input: {
       shootId: true,
       filename: true,
       comment: true,
-      shoot: { select: { clientToken: true, title: true, studioId: true } },
+      shoot: {
+        select: {
+          clientToken: true,
+          title: true,
+          studioId: true,
+          allowDeleteTag: true,
+        },
+      },
     },
   });
 
@@ -235,33 +244,20 @@ export async function saveProofingFeedbackAction(input: {
     return { ok: false, error: "Доступ заборонено" };
   }
 
+  const sanitizedTags = parsed.data.tags
+    ? image.shoot.allowDeleteTag
+      ? parsed.data.tags
+      : parsed.data.tags.filter((t) => t !== "DELETE")
+    : undefined;
+
   await db.proofingImage.update({
     where: { id: image.id },
     data: {
       isFavorite: parsed.data.isFavorite,
-      ...(parsed.data.tags ? { tags: parsed.data.tags } : {}),
+      ...(sanitizedTags ? { tags: sanitizedTags } : {}),
       comment: parsed.data.comment,
     },
   });
-
-  const commentChanged =
-    Boolean(parsed.data.comment?.trim()) &&
-    parsed.data.comment?.trim() !== (image.comment ?? "").trim();
-
-  if (commentChanged) {
-    const totalFavorites = await db.proofingImage.count({
-      where: { shootId: image.shootId, isFavorite: true },
-    });
-    await notifyProofingUpdated({
-      studioId: image.shoot.studioId,
-      shootId: image.shootId,
-      shootTitle: image.shoot.title,
-      filename: image.filename,
-      isFavorite: parsed.data.isFavorite,
-      comment: parsed.data.comment,
-      totalFavorites,
-    });
-  }
 
   revalidatePath(`/s/client/${parsed.data.clientToken}`);
   revalidatePath(`/s/gallery/${parsed.data.clientToken}`);
@@ -281,7 +277,7 @@ export async function submitProofingSelectionAction(
       status: true,
       client: { select: { id: true, name: true } },
       proofingImages: {
-        select: { isFavorite: true, tags: true },
+        select: { isFavorite: true, tags: true, comment: true },
       },
     },
   });
@@ -301,6 +297,12 @@ export async function submitProofingSelectionAction(
   const photobookCount = shoot.proofingImages.filter((i) =>
     i.tags.includes("PHOTOBOOK")
   ).length;
+  const deleteCount = shoot.proofingImages.filter((i) =>
+    i.tags.includes("DELETE")
+  ).length;
+  const commentsCount = shoot.proofingImages.filter((i) =>
+    Boolean(i.comment?.trim())
+  ).length;
 
   await db.shoot.update({
     where: { id: shoot.id },
@@ -318,7 +320,7 @@ export async function submitProofingSelectionAction(
     data: {
       clientId: shoot.client.id,
       type: "STATUS_CHANGE",
-      content: `Клієнт підтвердив відбір у галереї «${shoot.title}» (❤️ ${favoritesCount}, Ретуш ${retouchCount}, Друк ${printCount}, Фотокнига ${photobookCount})`,
+      content: `Клієнт підтвердив відбір у галереї «${shoot.title}» (❤️ ${favoritesCount}, Ретуш ${retouchCount}, Друк ${printCount}, Фотокнига ${photobookCount}, Видалити ${deleteCount}, Коментарі ${commentsCount})`,
     },
   });
 
@@ -332,6 +334,8 @@ export async function submitProofingSelectionAction(
     retouchCount,
     printCount,
     photobookCount,
+    deleteCount,
+    commentsCount,
   });
 
   revalidatePath(`/s/client/${clientToken}`);

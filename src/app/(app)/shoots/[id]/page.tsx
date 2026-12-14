@@ -379,6 +379,7 @@ export default async function ShootDetailPage({
               shootId={shoot.id}
               clientToken={shoot.clientToken}
               initialAllowDownload={shoot.allowGalleryDownload}
+              initialAllowDeleteTag={shoot.allowDeleteTag}
               initialDriveUrl={shoot.galleryDriveUrl}
               initialArchiveUrl={shoot.galleryArchiveUrl}
               selectionSubmittedAt={

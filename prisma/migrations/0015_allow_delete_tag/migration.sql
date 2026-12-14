@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "Shoot" ADD COLUMN IF NOT EXISTS "allowDeleteTag" BOOLEAN NOT NULL DEFAULT false;

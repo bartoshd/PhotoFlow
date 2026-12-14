@@ -18,6 +18,7 @@ import {
   Printer,
   Send,
   Sparkles,
+  Trash2,
   X,
 } from "lucide-react";
 import {
@@ -31,7 +32,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { cn, compareFilenamesNatural } from "@/lib/utils";
 
-export type ProofingTag = "RETOUCH" | "PRINT" | "PHOTOBOOK";
+export type ProofingTag = "RETOUCH" | "PRINT" | "PHOTOBOOK" | "DELETE";
 
 export interface GalleryImageItem {
   id: string;
@@ -69,6 +70,13 @@ const TAG_META: {
     activeClass:
       "border-amber-600 bg-amber-500 text-[#1F1A17] dark:border-amber-400 dark:bg-amber-400",
   },
+  {
+    key: "DELETE",
+    label: "Видалити",
+    icon: Trash2,
+    activeClass:
+      "border-rose-700 bg-rose-600 text-white dark:border-rose-500 dark:bg-rose-600",
+  },
 ];
 
 function resolveDisplaySrc(img: GalleryImageItem, clientToken: string): string {
@@ -89,6 +97,7 @@ export function ClientProofingGallery({
   locationName,
   initialImages,
   allowDownload = true,
+  allowDeleteTag = false,
   galleryDriveUrl = null,
   galleryArchiveUrl = null,
   initialSubmittedAt = null,
@@ -100,6 +109,7 @@ export function ClientProofingGallery({
   locationName?: string | null;
   initialImages: GalleryImageItem[];
   allowDownload?: boolean;
+  allowDeleteTag?: boolean;
   galleryDriveUrl?: string | null;
   galleryArchiveUrl?: string | null;
   initialSubmittedAt?: string | null;
@@ -148,6 +158,11 @@ export function ClientProofingGallery({
     };
   }, []);
 
+  const availableTags = useMemo(
+    () => TAG_META.filter((t) => allowDeleteTag || t.key !== "DELETE"),
+    [allowDeleteTag]
+  );
+
   const orderedImages = useMemo(
     () =>
       [...images].sort((a, b) =>
@@ -163,6 +178,7 @@ export function ClientProofingGallery({
       RETOUCH: orderedImages.filter((i) => i.tags.includes("RETOUCH")).length,
       PRINT: orderedImages.filter((i) => i.tags.includes("PRINT")).length,
       PHOTOBOOK: orderedImages.filter((i) => i.tags.includes("PHOTOBOOK")).length,
+      DELETE: orderedImages.filter((i) => i.tags.includes("DELETE")).length,
     };
   }, [orderedImages]);
 
@@ -199,7 +215,10 @@ export function ClientProofingGallery({
 
   const heroFrames = orderedImages.slice(0, 3);
   const selectedImages = orderedImages.filter(
-    (i) => i.isFavorite || i.tags.length > 0
+    (i) => i.isFavorite || i.tags.some((t) => t !== "DELETE")
+  );
+  const hasAnyFeedback = orderedImages.some(
+    (i) => i.isFavorite || i.tags.length > 0 || Boolean(i.comment?.trim())
   );
 
   function persistFeedback(
@@ -230,7 +249,10 @@ export function ClientProofingGallery({
         isFavorite: nextFav,
         tags: nextTags.filter(
           (t): t is ProofingTag =>
-            t === "RETOUCH" || t === "PRINT" || t === "PHOTOBOOK"
+            t === "RETOUCH" ||
+            t === "PRINT" ||
+            t === "PHOTOBOOK" ||
+            t === "DELETE"
         ),
         comment:
           nextComment !== undefined
@@ -574,7 +596,7 @@ export function ClientProofingGallery({
               <Heart className="h-3.5 w-3.5" />
               <span>Обране ({counts.fav})</span>
             </Button>
-            {TAG_META.map((t) => {
+            {availableTags.map((t) => {
               const Icon = t.icon;
               return (
                 <Button
@@ -607,8 +629,8 @@ export function ClientProofingGallery({
             <Button
               type="button"
               size="sm"
-              variant={selectedImages.length > 0 ? "accent" : "outline"}
-              disabled={isPending || selectedImages.length === 0}
+              variant={hasAnyFeedback ? "accent" : "outline"}
+              disabled={isPending || !hasAnyFeedback}
               onClick={handleFinalizeSelection}
               className="h-8 gap-1.5 text-xs font-medium"
             >
@@ -641,12 +663,20 @@ export function ClientProofingGallery({
           items={visible}
           getKey={(img) => img.id}
           renderItem={(img) => {
-            const isSelected = img.isFavorite || img.tags.length > 0;
+            const isDeleteMarked =
+              allowDeleteTag && img.tags.includes("DELETE");
+            const visibleTags = allowDeleteTag
+              ? img.tags
+              : img.tags.filter((t) => t !== "DELETE");
+            const isSelected =
+              img.isFavorite || img.tags.some((t) => t !== "DELETE");
             return (
               <article
                 className={cn(
                   "group overflow-hidden border bg-card transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg",
-                  isSelected && "border-[#FF6600]"
+                  isDeleteMarked
+                    ? "border-rose-500/80 opacity-75"
+                    : isSelected && "border-[#FF6600]"
                 )}
               >
                 <div className="relative overflow-hidden bg-muted">
@@ -714,16 +744,16 @@ export function ClientProofingGallery({
                     <span className="truncate font-mono text-xs font-medium text-muted-foreground">
                       {img.filename}
                     </span>
-                    {img.tags.length > 0 ? (
+                    {visibleTags.length > 0 ? (
                       <span className="text-[11px] font-medium text-[#A84300] dark:text-[#FF7A1F]">
-                        {img.tags.length} тег(и)
+                        {visibleTags.length} тег(и)
                       </span>
                     ) : null}
                   </div>
 
                   {/* Selection Purpose Tags */}
                   <div className="flex flex-wrap gap-1.5">
-                    {TAG_META.map((t) => {
+                    {availableTags.map((t) => {
                       const Icon = t.icon;
                       const active = img.tags.includes(t.key);
                       return (
@@ -887,7 +917,7 @@ export function ClientProofingGallery({
                   />
                   <span>Обране</span>
                 </button>
-                {TAG_META.map((t) => {
+                {availableTags.map((t) => {
                   const Icon = t.icon;
                   const active = lightboxImage.tags.includes(t.key);
                   return (

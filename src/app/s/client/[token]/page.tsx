@@ -54,6 +54,7 @@ export default async function ClientMagicLinkPage({
       locationMapsUrl: true,
       clientNotes: true,
       allowGalleryDownload: true,
+      allowDeleteTag: true,
       galleryDriveUrl: true,
       galleryArchiveUrl: true,
       gallerySelectionSubmittedAt: true,
@@ -269,6 +270,7 @@ export default async function ClientMagicLinkPage({
             downloadUrl: shoot.allowGalleryDownload ? img.downloadUrl : null,
           }))}
           allowDownload={shoot.allowGalleryDownload}
+          allowDeleteTag={shoot.allowDeleteTag}
           galleryDriveUrl={
             shoot.allowGalleryDownload ? shoot.galleryDriveUrl : null
           }

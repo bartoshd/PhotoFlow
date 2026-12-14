@@ -223,6 +223,7 @@ model Shoot {
   galleryDriveUrl             String?
   galleryArchiveUrl           String?
   allowGalleryDownload        Boolean   @default(true)
+  allowDeleteTag              Boolean   @default(false)
   gallerySelectionSubmittedAt DateTime?
 
   createdAt        DateTime    @default(now())

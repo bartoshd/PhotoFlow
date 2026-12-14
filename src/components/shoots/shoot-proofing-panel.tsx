@@ -59,6 +59,7 @@ export function ShootProofingPanel({
   clientToken,
   images,
   initialAllowDownload = true,
+  initialAllowDeleteTag = false,
   initialDriveUrl = null,
   initialArchiveUrl = null,
   selectionSubmittedAt = null,
@@ -67,6 +68,7 @@ export function ShootProofingPanel({
   clientToken: string;
   images: ProofingImageRow[];
   initialAllowDownload?: boolean;
+  initialAllowDeleteTag?: boolean;
   initialDriveUrl?: string | null;
   initialArchiveUrl?: string | null;
   selectionSubmittedAt?: string | null;
@@ -76,7 +78,10 @@ export function ShootProofingPanel({
   const [driveUrl, setDriveUrl] = useState(initialDriveUrl ?? "");
   const [archiveUrl, setArchiveUrl] = useState(initialArchiveUrl ?? "");
   const [allowDownload, setAllowDownload] = useState(initialAllowDownload);
-  const [filter, setFilter] = useState<"ALL" | "FAV" | ProofingTag>("ALL");
+  const [allowDeleteTag, setAllowDeleteTag] = useState(initialAllowDeleteTag);
+  const [filter, setFilter] = useState<
+    "ALL" | "FAV" | "COMMENTS" | ProofingTag
+  >("ALL");
   const [copiedScope, setCopiedScope] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -106,16 +111,34 @@ export function ShootProofingPanel({
     const retouch = orderedImages.filter((i) => i.tags.includes("RETOUCH"));
     const print = orderedImages.filter((i) => i.tags.includes("PRINT"));
     const photobook = orderedImages.filter((i) => i.tags.includes("PHOTOBOOK"));
-    return { fav, retouch, print, photobook };
+    const markedDelete = orderedImages.filter((i) => i.tags.includes("DELETE"));
+    const comments = orderedImages.filter((i) => Boolean(i.comment?.trim()));
+    return { fav, retouch, print, photobook, markedDelete, comments };
   }, [orderedImages]);
 
   const visibleImages = useMemo(() => {
     if (filter === "ALL") return orderedImages;
     if (filter === "FAV") return stats.fav;
+    if (filter === "COMMENTS") return stats.comments;
     if (filter === "RETOUCH") return stats.retouch;
     if (filter === "PRINT") return stats.print;
+    if (filter === "DELETE") return stats.markedDelete;
     return stats.photobook;
   }, [orderedImages, filter, stats]);
+
+  async function copyCommentsReport() {
+    if (stats.comments.length === 0) return;
+    const str = stats.comments
+      .map((i) => `${stripFileExtension(i.filename)}: ${i.comment?.trim() ?? ""}`)
+      .join("\n");
+    try {
+      await navigator.clipboard.writeText(str);
+      setCopiedScope("COMMENTS");
+      setTimeout(() => setCopiedScope(null), 2200);
+    } catch {
+      window.prompt("Коментарі до кадрів:", str);
+    }
+  }
 
   async function copyLightroomList(scope: string, subset: ProofingImageRow[]) {
     const str = subset.map((i) => stripFileExtension(i.filename)).join(", ");
@@ -269,6 +292,7 @@ export function ShootProofingPanel({
     startTransition(async () => {
       const res = await updateShootGallerySettingsAction(shootId, {
         allowGalleryDownload: allowDownload,
+        allowDeleteTag,
         galleryDriveUrl: driveUrl,
         galleryArchiveUrl: archiveUrl,
       });
@@ -400,15 +424,26 @@ export function ShootProofingPanel({
                 className="h-9 bg-background text-xs"
               />
             </div>
-            <label className="flex h-9 cursor-pointer items-center gap-2 text-xs sm:col-span-4">
-              <input
-                type="checkbox"
-                checked={allowDownload}
-                onChange={(e) => setAllowDownload(e.target.checked)}
-                className="h-4 w-4"
-              />
-              <span>Дозволити клієнту скачування (ZIP, Drive, фото)</span>
-            </label>
+            <div className="space-y-1.5 sm:col-span-4">
+              <label className="flex cursor-pointer items-center gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  checked={allowDownload}
+                  onChange={(e) => setAllowDownload(e.target.checked)}
+                  className="h-4 w-4"
+                />
+                <span>Дозволити клієнту скачування (ZIP, Drive, фото)</span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  checked={allowDeleteTag}
+                  onChange={(e) => setAllowDeleteTag(e.target.checked)}
+                  className="h-4 w-4"
+                />
+                <span>Дозволити клієнту тег «Видалити»</span>
+              </label>
+            </div>
             <div className="sm:col-span-2">
               <Button
                 type="button"
@@ -436,6 +471,8 @@ export function ShootProofingPanel({
                     ["RETOUCH", `✨ Ретуш (${stats.retouch.length})`],
                     ["PRINT", `🖨 Друк (${stats.print.length})`],
                     ["PHOTOBOOK", `📖 Фотокнига (${stats.photobook.length})`],
+                    ["DELETE", `🗑 Видалити (${stats.markedDelete.length})`],
+                    ["COMMENTS", `💬 Коментарі (${stats.comments.length})`],
                   ] as const
                 ).map(([key, label]) => (
                   <Button
@@ -458,6 +495,7 @@ export function ShootProofingPanel({
                     ["RETOUCH", "Ретуш", stats.retouch],
                     ["PRINT", "Друк", stats.print],
                     ["PHOTOBOOK", "Фотокнига", stats.photobook],
+                    ["DELETE", "Видалити", stats.markedDelete],
                   ] as const
                 ).map(([scope, label, subset]) =>
                   subset.length > 0 ? (
@@ -480,8 +518,50 @@ export function ShootProofingPanel({
                     </Button>
                   ) : null
                 )}
+                {stats.comments.length > 0 ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void copyCommentsReport()}
+                    className="h-7 gap-1 text-[11px]"
+                  >
+                    {copiedScope === "COMMENTS" ? (
+                      <Check className="h-3 w-3 text-emerald-600" />
+                    ) : (
+                      <Copy className="h-3 w-3" />
+                    )}
+                    <span>Коментарі ({stats.comments.length})</span>
+                  </Button>
+                ) : null}
               </div>
             </div>
+
+            {stats.comments.length > 0 ? (
+              <details
+                open={filter === "COMMENTS"}
+                className="border-t pt-2 text-xs"
+              >
+                <summary className="cursor-pointer select-none font-medium text-muted-foreground hover:text-foreground">
+                  💬 Зібрані коментарі клієнта ({stats.comments.length}) — збережено в базі
+                </summary>
+                <div className="mt-2 max-h-60 divide-y overflow-y-auto border bg-muted/30">
+                  {stats.comments.map((c) => (
+                    <div
+                      key={c.id}
+                      className="flex flex-wrap items-baseline justify-between gap-2 px-3 py-1.5"
+                    >
+                      <span className="font-mono font-medium text-foreground">
+                        {c.filename}
+                      </span>
+                      <span className="flex-1 text-foreground">
+                        {c.comment}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </details>
+            ) : null}
           </div>
         ) : null}
 
@@ -535,6 +615,12 @@ export function ShootProofingPanel({
                         <span className="inline-flex items-center gap-0.5 bg-amber-400 px-1.5 py-0.5 text-[9px] font-semibold text-[#1F1A17]">
                           <BookOpen className="h-2.5 w-2.5" />
                           Книга
+                        </span>
+                      ) : null}
+                      {img.tags.includes("DELETE") ? (
+                        <span className="inline-flex items-center gap-0.5 bg-rose-600 px-1.5 py-0.5 text-[9px] font-semibold text-white">
+                          <Trash2 className="h-2.5 w-2.5" />
+                          Видалити
                         </span>
                       ) : null}
                     </div>

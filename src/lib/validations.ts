@@ -377,7 +377,12 @@ export const studioSettingsSchema = z.object({
   ),
 });
 
-export const proofingTagSchema = z.enum(["RETOUCH", "PRINT", "PHOTOBOOK"]);
+export const proofingTagSchema = z.enum([
+  "RETOUCH",
+  "PRINT",
+  "PHOTOBOOK",
+  "DELETE",
+]);
 
 export const proofingImageInputSchema = z.object({
   shootId: z.string().trim().min(1),
@@ -409,6 +414,7 @@ export const proofingFeedbackSchema = z.object({
 export const gallerySettingsSchema = z.object({
   shootId: z.string().trim().min(1),
   allowGalleryDownload: z.boolean().default(true),
+  allowDeleteTag: z.boolean().default(false),
   galleryDriveUrl: optionalUrl,
   galleryArchiveUrl: optionalUrl,
 });

@@ -902,36 +902,6 @@ export async function notifyCrewConfirmed(params: {
   }
 }
 
-export async function notifyProofingUpdated(params: {
-  studioId?: string;
-  shootId: string;
-  shootTitle: string;
-  filename: string;
-  isFavorite: boolean;
-  comment?: string | null;
-  totalFavorites: number;
-}): Promise<void> {
-  try {
-    const { appUrl } = getTelegramConfig();
-    const target = await resolveStudioTelegramTarget(params.studioId);
-    if (!target) return;
-
-    const lines = [
-      `❤️ <b>Відбір кадрів клієнтом</b>`,
-      `🎬 ${escapeTelegramHtml(params.shootTitle)}`,
-      `🖼 Файл: <code>${escapeTelegramHtml(params.filename)}</code> · Обрано всього: <b>${params.totalFavorites}</b>`,
-    ];
-    if (params.comment?.trim()) {
-      lines.push(`💬 Коментар: «${escapeTelegramHtml(params.comment.trim())}»`);
-    }
-    lines.push(`<a href="${appUrl}/shoots/${params.shootId}">Переглянути відбір →</a>`);
-
-    await sendTelegramMessage(lines.join("\n"), target);
-  } catch (error) {
-    console.error("Telegram proofing alert failed:", error);
-  }
-}
-
 export async function notifyProofingSubmitted(params: {
   studioId?: string;
   shootId: string;
@@ -942,6 +912,8 @@ export async function notifyProofingSubmitted(params: {
   retouchCount: number;
   printCount: number;
   photobookCount: number;
+  deleteCount?: number;
+  commentsCount?: number;
 }): Promise<void> {
   try {
     const { appUrl } = getTelegramConfig();
@@ -956,7 +928,13 @@ export async function notifyProofingSubmitted(params: {
       `• ✨ На ретуш: <b>${params.retouchCount}</b>`,
       `• 🖨 На друк: <b>${params.printCount}</b>`,
       `• 📖 У фотокнигу: <b>${params.photobookCount}</b>`,
-      `<a href="${appUrl}/shoots/${params.shootId}">Відкрити списки для Lightroom →</a>`,
+      ...(params.deleteCount && params.deleteCount > 0
+        ? [`• 🗑 На видалення: <b>${params.deleteCount}</b>`]
+        : []),
+      ...(params.commentsCount && params.commentsCount > 0
+        ? [`• 💬 Коментарів до кадрів: <b>${params.commentsCount}</b>`]
+        : []),
+      `<a href="${appUrl}/shoots/${params.shootId}">Відкрити списки та коментарі в PhotoFlow →</a>`,
     ];
 
     await sendTelegramMessage(lines.join("\n"), target);

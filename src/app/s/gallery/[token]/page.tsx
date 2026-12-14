@@ -24,6 +24,7 @@ export default async function ClientShowcaseGalleryPage({
       startTime: true,
       locationName: true,
       allowGalleryDownload: true,
+      allowDeleteTag: true,
       galleryDriveUrl: true,
       galleryArchiveUrl: true,
       gallerySelectionSubmittedAt: true,
@@ -107,6 +108,7 @@ export default async function ClientShowcaseGalleryPage({
             downloadUrl: shoot.allowGalleryDownload ? img.downloadUrl : null,
           }))}
           allowDownload={shoot.allowGalleryDownload}
+          allowDeleteTag={shoot.allowDeleteTag}
           galleryDriveUrl={
             shoot.allowGalleryDownload ? shoot.galleryDriveUrl : null
           }
