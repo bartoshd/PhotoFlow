@@ -384,8 +384,10 @@ export function ClientProofingGallery({
 
             <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
               Обирайте кадри для <strong>Ретуші</strong>, <strong>Друку</strong>{" "}
-              або <strong>Фотокниги</strong>, залишайте коментарі та
-              завантажуйте фото окремо або одним повним архівом.
+              або <strong>Фотокниги</strong>
+              {allowDownload
+                ? ", залишайте коментарі та завантажуйте фото окремо або одним повним архівом."
+                : " та залишайте коментарі для фотографа."}
             </p>
 
             {/* Primary Download & Action Bar */}
@@ -420,7 +422,7 @@ export function ClientProofingGallery({
                 </Button>
               ) : null}
 
-              {galleryArchiveUrl ? (
+              {allowDownload && galleryArchiveUrl ? (
                 <Button
                   asChild
                   size="sm"
@@ -435,7 +437,7 @@ export function ClientProofingGallery({
                 </Button>
               ) : null}
 
-              {galleryDriveUrl ? (
+              {allowDownload && galleryDriveUrl ? (
                 <Button
                   asChild
                   size="sm"

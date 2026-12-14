@@ -407,7 +407,7 @@ export function ShootProofingPanel({
                 onChange={(e) => setAllowDownload(e.target.checked)}
                 className="h-4 w-4"
               />
-              <span>Дозволити клієнту скачування / ZIP</span>
+              <span>Дозволити клієнту скачування (ZIP, Drive, фото)</span>
             </label>
             <div className="sm:col-span-2">
               <Button

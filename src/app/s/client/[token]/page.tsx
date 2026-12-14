@@ -264,10 +264,17 @@ export default async function ClientMagicLinkPage({
           shootTitle={shoot.title}
           shootDateLabel={formatDateUk(shoot.startTime)}
           locationName={shoot.locationName}
-          initialImages={shoot.proofingImages}
+          initialImages={shoot.proofingImages.map((img) => ({
+            ...img,
+            downloadUrl: shoot.allowGalleryDownload ? img.downloadUrl : null,
+          }))}
           allowDownload={shoot.allowGalleryDownload}
-          galleryDriveUrl={shoot.galleryDriveUrl}
-          galleryArchiveUrl={shoot.galleryArchiveUrl}
+          galleryDriveUrl={
+            shoot.allowGalleryDownload ? shoot.galleryDriveUrl : null
+          }
+          galleryArchiveUrl={
+            shoot.allowGalleryDownload ? shoot.galleryArchiveUrl : null
+          }
           initialSubmittedAt={
             shoot.gallerySelectionSubmittedAt
               ? shoot.gallerySelectionSubmittedAt.toISOString()
