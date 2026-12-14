@@ -4,7 +4,17 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { Currency, ShootStatus } from "@prisma/client";
 import type { SimpleClientOption } from "@/components/leads/lead-form-dialog";
-import { createShootAction, updateShootAction } from "@/app/actions/shoots";
+import {
+  createShootAction,
+  updateShootAction,
+  type SavedLocationDto,
+} from "@/app/actions/shoots";
+import {
+  DeadlinePresetsRow,
+  SavedLocationsBar,
+  addDaysToLocalInputDate,
+} from "@/components/shoots/saved-locations-and-deadline";
+import { SunWeatherBadge } from "@/components/shoots/sun-weather-badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -36,6 +46,7 @@ export interface ShootFormValues {
   startTime: string;
   endTime: string | null;
   deliveryDeadline: string | null;
+  deadlineDaysOffset?: number | null;
   locationName: string | null;
   locationAddress: string | null;
   locationMapsUrl: string | null;
@@ -62,6 +73,8 @@ const CREATE_NEW_CLIENT_VALUE = "__create_new_client__";
 export function ShootFormDialog({
   shoot,
   clients,
+  savedLocations = [],
+  studioAddress = null,
   trigger,
   defaultStartTime,
   controlledOpen,
@@ -69,6 +82,8 @@ export function ShootFormDialog({
 }: {
   shoot?: ShootFormValues;
   clients: SimpleClientOption[];
+  savedLocations?: SavedLocationDto[];
+  studioAddress?: string | null;
   trigger?: React.ReactNode;
   defaultStartTime?: string;
   controlledOpen?: boolean;
@@ -90,6 +105,23 @@ export function ShootFormDialog({
   const [isFullyPaid, setIsFullyPaid] = useState<boolean>(
     shoot?.isFullyPaid ?? false
   );
+  const initialStart = shoot?.startTime
+    ? toDateTimeLocalValue(shoot.startTime)
+    : defaultStartTime ?? toDateTimeLocalValue(new Date());
+  const [startVal, setStartVal] = useState<string>(initialStart);
+  const [endVal, setEndVal] = useState<string>(
+    toDateTimeLocalValue(shoot?.endTime)
+  );
+  const [deadlineVal, setDeadlineVal] = useState<string>(
+    toDateInputValue(shoot?.deliveryDeadline)
+  );
+  const [deadlineOffset, setDeadlineOffset] = useState<number | null>(
+    shoot?.deadlineDaysOffset ?? null
+  );
+  const [clearOffset, setClearOffset] = useState<boolean>(false);
+  const [locName, setLocName] = useState<string>(shoot?.locationName ?? "");
+  const [locAddr, setLocAddr] = useState<string>(shoot?.locationAddress ?? "");
+  const [locMaps, setLocMaps] = useState<string>(shoot?.locationMapsUrl ?? "");
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -108,6 +140,12 @@ export function ShootFormDialog({
     formData.set("currency", currency);
     formData.set("isDepositPaid", String(isDepositPaid));
     formData.set("isFullyPaid", String(isFullyPaid));
+    if (deadlineOffset) {
+      formData.set("deadlineDaysOffset", String(deadlineOffset));
+    }
+    if (clearOffset) {
+      formData.set("clearDeadlineOffset", "1");
+    }
 
     startTransition(async () => {
       const res =
@@ -135,6 +173,18 @@ export function ShootFormDialog({
           setCurrency(shoot?.currency ?? "EUR");
           setIsDepositPaid(shoot?.isDepositPaid ?? false);
           setIsFullyPaid(shoot?.isFullyPaid ?? false);
+          setStartVal(
+            shoot?.startTime
+              ? toDateTimeLocalValue(shoot.startTime)
+              : defaultStartTime ?? toDateTimeLocalValue(new Date())
+          );
+          setEndVal(toDateTimeLocalValue(shoot?.endTime));
+          setDeadlineVal(toDateInputValue(shoot?.deliveryDeadline));
+          setDeadlineOffset(shoot?.deadlineDaysOffset ?? null);
+          setClearOffset(false);
+          setLocName(shoot?.locationName ?? "");
+          setLocAddr(shoot?.locationAddress ?? "");
+          setLocMaps(shoot?.locationMapsUrl ?? "");
           setError(null);
         }
       }}
@@ -247,12 +297,18 @@ export function ShootFormDialog({
                   name="startTime"
                   type="datetime-local"
                   required
-                  key={defaultStartTime ?? shoot?.startTime ?? "new"}
-                  defaultValue={
-                    shoot?.startTime
-                      ? toDateTimeLocalValue(shoot.startTime)
-                      : defaultStartTime ?? toDateTimeLocalValue(new Date())
-                  }
+                  value={startVal}
+                  onChange={(e) => {
+                    const nextStart = e.target.value;
+                    setStartVal(nextStart);
+                    if (deadlineOffset) {
+                      const nextDl = addDaysToLocalInputDate(
+                        nextStart,
+                        deadlineOffset
+                      );
+                      if (nextDl) setDeadlineVal(nextDl);
+                    }
+                  }}
                 />
               </div>
 
@@ -262,11 +318,12 @@ export function ShootFormDialog({
                   id="shoot-end"
                   name="endTime"
                   type="datetime-local"
-                  defaultValue={toDateTimeLocalValue(shoot?.endTime)}
+                  value={endVal}
+                  onChange={(e) => setEndVal(e.target.value)}
                 />
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-1">
                 <Label htmlFor="shoot-deadline">
                   {uk.shoots.fields.deliveryDeadline}
                 </Label>
@@ -274,10 +331,46 @@ export function ShootFormDialog({
                   id="shoot-deadline"
                   name="deliveryDeadline"
                   type="date"
-                  defaultValue={toDateInputValue(shoot?.deliveryDeadline)}
+                  value={deadlineVal}
+                  onChange={(e) => {
+                    setDeadlineVal(e.target.value);
+                    setDeadlineOffset(null);
+                    setClearOffset(true);
+                  }}
+                />
+                <DeadlinePresetsRow
+                  activeOffset={deadlineOffset}
+                  onSelectPreset={(days) => {
+                    setDeadlineOffset(days);
+                    setClearOffset(false);
+                    const nextDl = addDaysToLocalInputDate(startVal, days);
+                    if (nextDl) setDeadlineVal(nextDl);
+                  }}
                 />
               </div>
             </div>
+
+            <SunWeatherBadge
+              dateOrIso={startVal}
+              endTimeIso={endVal || null}
+              locationName={locName}
+              locationAddress={locAddr}
+              locationMapsUrl={locMaps}
+              studioAddress={studioAddress}
+              checkTimeOverlap
+            />
+
+            <SavedLocationsBar
+              locations={savedLocations}
+              currentName={locName}
+              currentAddress={locAddr}
+              currentMapsUrl={locMaps}
+              onPick={(loc) => {
+                setLocName(loc.name);
+                setLocAddr(loc.address ?? "");
+                setLocMaps(loc.mapsUrl ?? "");
+              }}
+            />
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div className="space-y-2">
@@ -287,7 +380,8 @@ export function ShootFormDialog({
                 <Input
                   id="shoot-loc-name"
                   name="locationName"
-                  defaultValue={shoot?.locationName ?? ""}
+                  value={locName}
+                  onChange={(e) => setLocName(e.target.value)}
                   placeholder="Лофт-студія Light"
                 />
               </div>
@@ -298,7 +392,8 @@ export function ShootFormDialog({
                 <Input
                   id="shoot-loc-addr"
                   name="locationAddress"
-                  defaultValue={shoot?.locationAddress ?? ""}
+                  value={locAddr}
+                  onChange={(e) => setLocAddr(e.target.value)}
                   placeholder="вул. Січових Стрільців, 10"
                 />
               </div>
@@ -310,7 +405,8 @@ export function ShootFormDialog({
                   id="shoot-loc-maps"
                   name="locationMapsUrl"
                   type="url"
-                  defaultValue={shoot?.locationMapsUrl ?? ""}
+                  value={locMaps}
+                  onChange={(e) => setLocMaps(e.target.value)}
                   placeholder="https://maps.google.com/..."
                 />
               </div>

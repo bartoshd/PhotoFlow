@@ -5,9 +5,11 @@ import type { ShootStatus } from "@prisma/client";
 import { db } from "@/lib/db";
 import { pushClientToGoogleSheets } from "@/lib/google-sheets";
 import { requireAdminSession } from "@/lib/server-auth";
+import { computeUpdatedDeadline } from "@/lib/shoot-lifecycle";
 import { getStudioTimezone, reparseFormDate } from "@/lib/studio-timezone";
 import {
   expenseInputSchema,
+  savedLocationInputSchema,
   shootInputSchema,
   shootScheduleLocationSchema,
   shootStatusSchema,
@@ -23,6 +25,7 @@ function extractShootData(formData: FormData, timeZone: string) {
     startTime: reparseFormDate(formData.get("startTime"), timeZone) ?? "",
     endTime: reparseFormDate(formData.get("endTime"), timeZone),
     deliveryDeadline: reparseFormDate(formData.get("deliveryDeadline"), timeZone),
+    deadlineDaysOffset: formData.get("deadlineDaysOffset")?.toString(),
     locationName: formData.get("locationName")?.toString(),
     locationAddress: formData.get("locationAddress")?.toString(),
     locationMapsUrl: formData.get("locationMapsUrl")?.toString(),
@@ -58,8 +61,20 @@ export async function createShootAction(
     return { ok: false, error: "Клієнта не знайдено" };
   }
 
+  const deadlineResolved = computeUpdatedDeadline({
+    newStartTime: parsed.data.startTime,
+    submittedDeadline: parsed.data.deliveryDeadline ?? null,
+    submittedOffset: parsed.data.deadlineDaysOffset ?? null,
+    clearOffset: formData.get("clearDeadlineOffset") === "1",
+  });
+
   const created = await db.shoot.create({
-    data: { studioId: session.studioId, ...parsed.data },
+    data: {
+      studioId: session.studioId,
+      ...parsed.data,
+      deliveryDeadline: deadlineResolved.deliveryDeadline,
+      deadlineDaysOffset: deadlineResolved.deadlineDaysOffset,
+    },
     select: { id: true },
   });
 
@@ -88,18 +103,33 @@ export async function updateShootAction(
 
   const existing = await db.shoot.findFirst({
     where: { id, studioId: session.studioId },
-    select: { startTime: true },
+    select: {
+      startTime: true,
+      deliveryDeadline: true,
+      deadlineDaysOffset: true,
+    },
   });
   if (!existing) {
     return { ok: false, error: "Зйомку не знайдено" };
   }
   const startTimeChanged =
     existing.startTime.getTime() !== parsed.data.startTime.getTime();
+  const deadlineResolved = computeUpdatedDeadline({
+    newStartTime: parsed.data.startTime,
+    oldStartTime: existing.startTime,
+    submittedDeadline: parsed.data.deliveryDeadline ?? null,
+    oldDeadline: existing.deliveryDeadline,
+    submittedOffset: parsed.data.deadlineDaysOffset ?? null,
+    oldOffset: existing.deadlineDaysOffset,
+    clearOffset: formData.get("clearDeadlineOffset") === "1",
+  });
 
   await db.shoot.update({
     where: { id },
     data: {
       ...parsed.data,
+      deliveryDeadline: deadlineResolved.deliveryDeadline,
+      deadlineDaysOffset: deadlineResolved.deadlineDaysOffset,
       ...(startTimeChanged ? { reminderSentAt: null } : {}),
     },
   });
@@ -124,6 +154,7 @@ export async function updateShootScheduleLocationAction(
     startTime: reparseFormDate(formData.get("startTime"), tz) ?? "",
     endTime: reparseFormDate(formData.get("endTime"), tz),
     deliveryDeadline: reparseFormDate(formData.get("deliveryDeadline"), tz),
+    deadlineDaysOffset: formData.get("deadlineDaysOffset")?.toString(),
     locationName: formData.get("locationName")?.toString(),
     locationAddress: formData.get("locationAddress")?.toString(),
     locationMapsUrl: formData.get("locationMapsUrl")?.toString(),
@@ -138,7 +169,13 @@ export async function updateShootScheduleLocationAction(
 
   const existing = await db.shoot.findFirst({
     where: { id, studioId: session.studioId },
-    select: { startTime: true, clientId: true, clientToken: true },
+    select: {
+      startTime: true,
+      deliveryDeadline: true,
+      deadlineDaysOffset: true,
+      clientId: true,
+      clientToken: true,
+    },
   });
   if (!existing) {
     return { ok: false, error: "Зйомку не знайдено" };
@@ -146,11 +183,22 @@ export async function updateShootScheduleLocationAction(
 
   const startTimeChanged =
     existing.startTime.getTime() !== parsed.data.startTime.getTime();
+  const deadlineResolved = computeUpdatedDeadline({
+    newStartTime: parsed.data.startTime,
+    oldStartTime: existing.startTime,
+    submittedDeadline: parsed.data.deliveryDeadline ?? null,
+    oldDeadline: existing.deliveryDeadline,
+    submittedOffset: parsed.data.deadlineDaysOffset ?? null,
+    oldOffset: existing.deadlineDaysOffset,
+    clearOffset: formData.get("clearDeadlineOffset") === "1",
+  });
 
   await db.shoot.update({
     where: { id },
     data: {
       ...parsed.data,
+      deliveryDeadline: deadlineResolved.deliveryDeadline,
+      deadlineDaysOffset: deadlineResolved.deadlineDaysOffset,
       ...(startTimeChanged ? { reminderSentAt: null } : {}),
     },
   });
@@ -308,5 +356,78 @@ export async function updateShootPaymentStatusAction(
   revalidatePath("/shoots");
   revalidatePath(`/shoots/${shootId}`);
   revalidatePath("/");
+  return { ok: true };
+}
+
+export interface SavedLocationDto {
+  id: string;
+  name: string;
+  address: string | null;
+  mapsUrl: string | null;
+  notes: string | null;
+}
+
+export async function createSavedLocationAction(input: {
+  name: string;
+  address?: string;
+  mapsUrl?: string;
+  notes?: string;
+}): Promise<ActionResult<SavedLocationDto>> {
+  const session = await requireAdminSession();
+  const parsed = savedLocationInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Вкажіть коректну локацію",
+    };
+  }
+
+  const existing = await db.savedLocation.findFirst({
+    where: {
+      studioId: session.studioId,
+      name: { equals: parsed.data.name, mode: "insensitive" },
+    },
+  });
+
+  const saved = existing
+    ? await db.savedLocation.update({
+        where: { id: existing.id },
+        data: {
+          address: parsed.data.address ?? existing.address,
+          mapsUrl: parsed.data.mapsUrl ?? existing.mapsUrl,
+          notes: parsed.data.notes ?? existing.notes,
+        },
+      })
+    : await db.savedLocation.create({
+        data: {
+          studioId: session.studioId,
+          name: parsed.data.name,
+          address: parsed.data.address ?? null,
+          mapsUrl: parsed.data.mapsUrl ?? null,
+          notes: parsed.data.notes ?? null,
+        },
+      });
+
+  revalidatePath("/shoots");
+  return {
+    ok: true,
+    data: {
+      id: saved.id,
+      name: saved.name,
+      address: saved.address,
+      mapsUrl: saved.mapsUrl,
+      notes: saved.notes,
+    },
+  };
+}
+
+export async function deleteSavedLocationAction(
+  id: string
+): Promise<ActionResult> {
+  const session = await requireAdminSession();
+  await db.savedLocation.deleteMany({
+    where: { id, studioId: session.studioId },
+  });
+  revalidatePath("/shoots");
   return { ok: true };
 }

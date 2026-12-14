@@ -163,6 +163,10 @@ export const convertLeadToShootSchema = z.object({
     .transform((v) => parseStudioDateInput(v)!),
   endTime: optionalDate,
   deliveryDeadline: optionalDate,
+  deadlineDaysOffset: z.preprocess(
+    (v) => (v === "" || v === null || v === undefined ? undefined : v),
+    z.coerce.number().int().min(1).max(365).optional()
+  ),
   locationName: optionalString,
   price: requiredDecimal,
   deposit: requiredDecimal,
@@ -182,6 +186,10 @@ export const shootInputSchema = z.object({
     .transform((v) => parseStudioDateInput(v)!),
   endTime: optionalDate,
   deliveryDeadline: optionalDate,
+  deadlineDaysOffset: z.preprocess(
+    (v) => (v === "" || v === null || v === undefined ? undefined : v),
+    z.coerce.number().int().min(1).max(365).optional()
+  ),
   locationName: optionalString,
   locationAddress: optionalString,
   locationMapsUrl: optionalUrl,
@@ -203,6 +211,10 @@ export const shootScheduleLocationSchema = z.object({
     .transform((v) => parseStudioDateInput(v)!),
   endTime: optionalDate,
   deliveryDeadline: optionalDate,
+  deadlineDaysOffset: z.preprocess(
+    (v) => (v === "" || v === null || v === undefined ? undefined : v),
+    z.coerce.number().int().min(1).max(365).optional()
+  ),
   locationName: optionalString,
   locationAddress: optionalString,
   locationMapsUrl: optionalUrl,
@@ -595,7 +607,15 @@ export const registerStudioSchema = z
     path: ["confirmPassword"],
   });
 
+export const savedLocationInputSchema = z.object({
+  name: z.string().trim().min(1, "Вкажіть назву локації").max(120),
+  address: optionalString,
+  mapsUrl: optionalUrl,
+  notes: optionalString,
+});
+
 export const superAdminUpdateStudioSchema = z.object({
+
   studioId: z.string().trim().min(1),
   status: z.enum(["PENDING", "APPROVED", "SUSPENDED"]),
   plan: z.string().trim().min(1).max(32).default("TRIAL"),

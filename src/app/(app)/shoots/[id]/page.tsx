@@ -10,9 +10,13 @@ import {
 import { db } from "@/lib/db";
 import { uk } from "@/lib/i18n/uk";
 import { requireAdminSession } from "@/lib/server-auth";
+import { autoAdvancePastPlannedShoots } from "@/lib/shoot-lifecycle";
 import { getStudioTimezone } from "@/lib/studio-timezone";
+import { formatDateTimeUk, formatMoney } from "@/lib/utils";
 import { CopyLinkButton } from "@/components/shared/copy-link-button";
+import { MessageTemplatesCard } from "@/components/shared/crm-helpers";
 import { ShootStatusBadge } from "@/components/shared/status-badge";
+import { GearProgressRing } from "@/components/shoots/saved-locations-and-deadline";
 import { ShootCrewPanel } from "@/components/shoots/shoot-crew-panel";
 import { ShootDetailTabs } from "@/components/shoots/shoot-detail-tabs";
 import { ShootDocumentsPanel } from "@/components/shoots/shoot-documents-panel";
@@ -40,8 +44,9 @@ export default async function ShootDetailPage({
   const { id } = await params;
   const studioTz = await getStudioTimezone(studioId);
   void studioTz;
+  await autoAdvancePastPlannedShoots(studioId);
 
-  const [shoot, clients, contractors, gearPresets, studioSettings] = await Promise.all([
+  const [shoot, clients, contractors, gearPresets, studioSettings, savedLocations] = await Promise.all([
     db.shoot.findFirst({
       where: { id, studioId },
       include: {
@@ -81,7 +86,11 @@ export default async function ShootDetailPage({
     }),
     db.studioSettings.findUnique({
       where: { studioId },
-      select: { invoiceLocale: true },
+      select: { invoiceLocale: true, address: true },
+    }),
+    db.savedLocation.findMany({
+      where: { studioId },
+      orderBy: { createdAt: "desc" },
     }),
   ]);
 
@@ -143,6 +152,12 @@ export default async function ShootDetailPage({
             {shootTypeLabel ? (
               <Badge variant="outline">{shootTypeLabel}</Badge>
             ) : null}
+            {shoot.gearItems.length > 0 ? (
+              <GearProgressRing
+                checked={shoot.gearItems.filter((g) => g.isChecked).length}
+                total={shoot.gearItems.length}
+              />
+            ) : null}
           </div>
           <Link
             href={`/clients/${shoot.client.id}`}
@@ -169,6 +184,7 @@ export default async function ShootDetailPage({
             deliveryDeadline: shoot.deliveryDeadline
               ? shoot.deliveryDeadline.toISOString()
               : null,
+            deadlineDaysOffset: shoot.deadlineDaysOffset,
             locationName: shoot.locationName,
             locationAddress: shoot.locationAddress,
             locationMapsUrl: shoot.locationMapsUrl,
@@ -181,6 +197,14 @@ export default async function ShootDetailPage({
             currency: shoot.currency,
           }}
           clients={clients}
+          savedLocations={savedLocations.map((loc) => ({
+            id: loc.id,
+            name: loc.name,
+            address: loc.address,
+            mapsUrl: loc.mapsUrl,
+            notes: loc.notes,
+          }))}
+          studioAddress={studioSettings?.address ?? null}
           trigger={
             <Button variant="outline" size="sm" className="gap-1.5 self-start">
               <Pencil className="h-4 w-4" />
@@ -257,34 +281,72 @@ export default async function ShootDetailPage({
                   ? shoot.deliveryDeadline.toISOString()
                   : null
               }
+              deadlineDaysOffset={shoot.deadlineDaysOffset}
               locationName={shoot.locationName}
               locationAddress={shoot.locationAddress}
               locationMapsUrl={shoot.locationMapsUrl}
+              savedLocations={savedLocations.map((loc) => ({
+                id: loc.id,
+                name: loc.name,
+                address: loc.address,
+                mapsUrl: loc.mapsUrl,
+                notes: loc.notes,
+              }))}
+              studioAddress={studioSettings?.address ?? null}
             />
 
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Нотатки</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3 text-sm">
-                <div>
-                  <p className="mb-1 text-xs font-medium text-muted-foreground">
-                    {uk.shoots.fields.clientNotes}
-                  </p>
-                  <p className="whitespace-pre-wrap rounded-md border bg-muted/40 p-2.5">
-                    {shoot.clientNotes || "—"}
-                  </p>
-                </div>
-                <div>
-                  <p className="mb-1 text-xs font-medium text-muted-foreground">
-                    {uk.shoots.fields.crewNotes}
-                  </p>
-                  <p className="whitespace-pre-wrap rounded-md border bg-muted/40 p-2.5">
-                    {shoot.crewNotes || "—"}
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
+            <div className="space-y-4">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Нотатки</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3 text-sm">
+                  <div>
+                    <p className="mb-1 text-xs font-medium text-muted-foreground">
+                      {uk.shoots.fields.clientNotes}
+                    </p>
+                    <p className="whitespace-pre-wrap rounded-md border bg-muted/40 p-2.5">
+                      {shoot.clientNotes || "—"}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="mb-1 text-xs font-medium text-muted-foreground">
+                      {uk.shoots.fields.crewNotes}
+                    </p>
+                    <p className="whitespace-pre-wrap rounded-md border bg-muted/40 p-2.5">
+                      {shoot.crewNotes || "—"}
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <MessageTemplatesCard
+                clientName={shoot.client.name}
+                clientLanguage={shoot.client.language}
+                telegram={shoot.client.telegram}
+                whatsapp={shoot.client.whatsapp}
+                instagram={shoot.client.instagram}
+                email={shoot.client.email}
+                phone={shoot.client.phone}
+                clientId={shoot.clientId}
+                shootTitle={shoot.title}
+                shootDateLabel={formatDateTimeUk(shoot.startTime)}
+                depositLabel={
+                  Number(shoot.deposit) > 0
+                    ? formatMoney(Number(shoot.deposit), shoot.currency)
+                    : null
+                }
+                galleryPath={
+                  shoot.proofingImages.length > 0
+                    ? `/s/gallery/${shoot.clientToken}`
+                    : null
+                }
+                portalPath={`/s/client/${shoot.clientToken}`}
+                defaultTemplateId={
+                  shoot.proofingImages.length > 0 ? "gallery" : "deposit"
+                }
+              />
+            </div>
           </div>
         }
         production={

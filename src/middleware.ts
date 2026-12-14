@@ -15,6 +15,7 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/fonts/") ||
     pathname.startsWith("/s/") ||
     pathname === "/api/briefs" ||
+    pathname === "/api/weather" ||
     pathname.startsWith("/api/albums/") ||
     pathname.startsWith("/api/proofing/image") ||
     pathname.startsWith("/api/quotes/") ||

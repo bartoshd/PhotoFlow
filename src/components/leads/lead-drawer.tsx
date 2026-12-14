@@ -16,6 +16,7 @@ import {
   SlideDrawer,
 } from "@/components/shared/crm-helpers";
 import { LeadStatusBadge } from "@/components/shared/status-badge";
+import { SunWeatherBadge } from "@/components/shoots/sun-weather-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatDateUk, formatMoney } from "@/lib/utils";
@@ -112,6 +113,14 @@ export function LeadDrawer({
             <p className="mt-0.5 font-medium">
               {lead.desiredDate ? formatDateUk(lead.desiredDate) : "—"}
             </p>
+            {lead.desiredDate ? (
+              <SunWeatherBadge
+                dateOrIso={lead.desiredDate}
+                locationName={lead.brief?.location}
+                compact
+                className="mt-1"
+              />
+            ) : null}
           </div>
           <div>
             <p className="text-muted-foreground">Наступний контакт</p>
@@ -173,9 +182,16 @@ export function LeadDrawer({
 
         <MessageTemplatesCard
           clientName={lead.clientName || lead.title}
+          clientLanguage={lead.brief?.language || lead.clientLanguage}
           telegram={lead.clientTelegram}
           whatsapp={lead.clientWhatsapp}
+          instagram={lead.clientInstagram}
+          email={lead.clientEmail}
           phone={lead.clientPhone}
+          shootTitle={lead.title}
+          shootDateLabel={
+            lead.desiredDate ? formatDateUk(lead.desiredDate) : null
+          }
           clientId={lead.clientId ?? undefined}
           leadId={lead.id}
         />

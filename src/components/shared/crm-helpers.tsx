@@ -255,57 +255,216 @@ export function QuickContactLinks({
   );
 }
 
-const RESPONSE_TEMPLATES = [
+export type TemplateLang = "uk" | "de" | "en";
+
+interface TemplateBuildContext {
+  name: string;
+  shootTitle?: string | null;
+  shootDateLabel?: string | null;
+  depositLabel?: string | null;
+  galleryUrl?: string | null;
+  portalUrl?: string | null;
+}
+
+const RESPONSE_TEMPLATES: Array<{
+  id: "price" | "deposit" | "decline" | "gallery" | "review";
+  labels: Record<TemplateLang, string>;
+  subjects: Record<TemplateLang, string>;
+  build: Record<TemplateLang, (ctx: TemplateBuildContext) => string>;
+}> = [
   {
     id: "price",
-    label: "Перша відповідь + прайс",
-    build: (name: string) =>
-      `Вітаю, ${name}! Дякую за звернення. Із радістю проведу для вас зйомку. Підкажіть, будь ласка, на яку приблизно дату ви орієнтуєтесь і який формат цікавить — надішлю доступні пакети та вільні віконця.`,
+    labels: {
+      uk: "Перша відповідь",
+      de: "Erste Antwort",
+      en: "Initial Reply",
+    },
+    subjects: {
+      uk: "Фотозйомка — вільні дати та умови",
+      de: "Fotoshooting — freie Termine & Pakete",
+      en: "Photoshoot — availability & packages",
+    },
+    build: {
+      uk: ({ name }) =>
+        `Вітаю, ${name}! Дякую за звернення. Із радістю проведу для вас зйомку. Підкажіть, будь ласка, на яку дату ви орієнтуєтесь і який формат цікавить — надішлю доступні пакети та вільні віконця.`,
+      de: ({ name }) =>
+        `Hallo ${name}, vielen Dank für Ihre Anfrage! Sehr gerne übernehme ich das Fotoshooting für Sie. Teilen Sie mir bitte Ihr Wunschdatum und die Art des Shootings mit — ich sende Ihnen umgehend freie Termine und passende Pakete zu.`,
+      en: ({ name }) =>
+        `Hi ${name}, thank you for reaching out! I would be delighted to photograph your session. Could you let me know your preferred date and shoot style so I can share available slots and packages?`,
+    },
   },
   {
     id: "deposit",
-    label: "Бронювання + завдаток",
-    build: (name: string) =>
-      `${name}, дату за вами попередньо зафіксував! Щоб остаточно підтвердити бронювання, потрібно внести завдаток. Після оплати одразу надішлю вам персональне посилання з підготовкою та локацією.`,
+    labels: {
+      uk: "Бронювання + завдаток",
+      de: "Termin & Anzahlung",
+      en: "Booking & Deposit",
+    },
+    subjects: {
+      uk: "Підтвердження бронювання зйомки",
+      de: "Terminbestätigung & Anzahlung — Fotoshooting",
+      en: "Photoshoot booking confirmation",
+    },
+    build: {
+      uk: ({ name, shootDateLabel, depositLabel, portalUrl }) =>
+        `${name}, дату${shootDateLabel ? ` (${shootDateLabel})` : ""} за вами попередньо зафіксував! Щоб остаточно підтвердити бронювання, потрібно внести завдаток${depositLabel ? ` (${depositLabel})` : ""}.${portalUrl ? ` Деталі зйомки та локація доступні за вашим персональним посиланням: ${portalUrl}` : " Після оплати одразу надішлю персональне посилання з локацією та деталями."}`,
+      de: ({ name, shootDateLabel, depositLabel, portalUrl }) =>
+        `Hallo ${name}, den Termin${shootDateLabel ? ` (${shootDateLabel})` : ""} habe ich für Sie reserviert! Zur verbindlichen Buchung bitte ich um die Anzahlung${depositLabel ? ` in Höhe von ${depositLabel}` : ""}.${portalUrl ? ` Alle Details und den Standort finden Sie in Ihrem Kundenportal: ${portalUrl}` : " Direkt nach Zahlungseingang sende ich Ihnen Ihren persönlichen Portal-Link mit allen Details."}`,
+      en: ({ name, shootDateLabel, depositLabel, portalUrl }) =>
+        `Hi ${name}, I have tentatively reserved your date${shootDateLabel ? ` (${shootDateLabel})` : ""}! To finalize the booking, please submit the deposit${depositLabel ? ` (${depositLabel})` : ""}.${portalUrl ? ` You can view all shoot details and location in your client portal: ${portalUrl}` : " Once received, I will send your personal client portal link with all details."}`,
+    },
   },
   {
-    id: "reactivate",
-    label: "Повторна зйомка",
-    build: (name: string) =>
-      `Привіт, ${name}! Давно не бачились на зйомці. Зараз планую графік на найближчі тижні — якщо захочете оновити портрети чи зробити нову серію, із задоволенням підберу зручний час.`,
+    id: "decline",
+    labels: {
+      uk: "Дата зайнята",
+      de: "Termin belegt",
+      en: "Date Booked",
+    },
+    subjects: {
+      uk: "Щодо вашого запиту на фотозйомку",
+      de: "Bezüglich Ihrer Fotoshooting-Anfrage",
+      en: "Regarding your photoshoot inquiry",
+    },
+    build: {
+      uk: ({ name }) =>
+        `Вітаю, ${name}! Щиро дякую за інтерес до моїх робіт. На жаль, обрана вами дата вже зайнята. Якщо є можливість розглянути сусідні дні — із задоволенням запропоную найближчі вільні віконця!`,
+      de: ({ name }) =>
+        `Hallo ${name}, herzlichen Dank für Ihre Anfrage und Ihr Vertrauen! Leider ist Ihr Wunschtermin bereits vergeben. Falls Sie zeitlich flexibel sind, schlage ich Ihnen sehr gerne alternative freie Termine in derselben Woche vor.`,
+      en: ({ name }) =>
+        `Hi ${name}, thank you so much for your inquiry! Unfortunately, your requested date is already booked. If your schedule is flexible, I would be happy to suggest nearby available dates.`,
+    },
+  },
+  {
+    id: "gallery",
+    labels: {
+      uk: "Галерея готова",
+      de: "Galerie fertig",
+      en: "Gallery Ready",
+    },
+    subjects: {
+      uk: "Ваша онлайн-галерея фотографій готова!",
+      de: "Ihre Online-Fotogalerie ist fertig!",
+      en: "Your online photo gallery is ready!",
+    },
+    build: {
+      uk: ({ name, shootTitle, galleryUrl, portalUrl }) =>
+        `Вітаю, ${name}! Фотографії зі зйомки${shootTitle ? ` «${shootTitle}»` : ""} вже готові 🎉 Переглянути галерею, відмітити улюблені кадри (на ретуш / друк / фотокнигу) або завантажити фото можна за посиланням: ${galleryUrl || portalUrl || ""}`.trim(),
+      de: ({ name, shootTitle, galleryUrl, portalUrl }) =>
+        `Hallo ${name}, Ihre Fotos vom Shooting${shootTitle ? ` „${shootTitle}“` : ""} sind fertig! 🎉 Unter folgendem Link können Sie Ihre Galerie ansehen, Favoriten für Retusche oder Druck auswählen und Fotos herunterladen: ${galleryUrl || portalUrl || ""}`.trim(),
+      en: ({ name, shootTitle, galleryUrl, portalUrl }) =>
+        `Hi ${name}, your photos${shootTitle ? ` from "${shootTitle}"` : ""} are ready! 🎉 You can view your online gallery, mark favorites for retouching or print, and download images here: ${galleryUrl || portalUrl || ""}`.trim(),
+    },
   },
   {
     id: "review",
-    label: "Після здачі фото",
-    build: (name: string) =>
-      `${name}, дякую за чудову зйомку! Буду вдячний за пару слів відгуку або відмітку в Instagram, коли отримаєте й переглянете кадри.`,
+    labels: {
+      uk: "Відгук",
+      de: "Feedback",
+      en: "Review",
+    },
+    subjects: {
+      uk: "Дякую за чудову зйомку!",
+      de: "Vielen Dank für das tolle Fotoshooting!",
+      en: "Thank you for a wonderful photoshoot!",
+    },
+    build: {
+      uk: ({ name }) =>
+        `${name}, дякую за чудову зйомку та легку атмосферу! Буду щиро вдячний за кілька слів відгуку або відмітку в Instagram, коли переглянете кадри.`,
+      de: ({ name }) =>
+        `Hallo ${name}, vielen Dank für das wunderbare Shooting! Ich würde mich sehr über ein kurzes Feedback oder eine Markierung auf Instagram freuen, sobald Sie die Bilder durchgesehen haben.`,
+      en: ({ name }) =>
+        `Hi ${name}, thank you again for a wonderful shoot! Once you have had a chance to view the photos, I would really appreciate a short review or an Instagram tag.`,
+    },
   },
 ];
 
+function detectInitialTemplateLang(clientLanguage?: string | null): TemplateLang {
+  const norm = (clientLanguage ?? "").trim().toLowerCase();
+  if (norm.startsWith("de") || norm.includes("нім")) return "de";
+  if (norm.startsWith("en") || norm.includes("англ")) return "en";
+  return "uk";
+}
+
 export function MessageTemplatesCard({
   clientName,
+  clientLanguage,
   telegram,
   whatsapp,
+  instagram,
+  email,
   phone,
   clientId,
   leadId,
+  shootTitle,
+  shootDateLabel,
+  depositLabel,
+  galleryPath,
+  portalPath,
+  defaultTemplateId = "price",
   onActivityAdded,
 }: {
   clientName: string;
+  clientLanguage?: string | null;
   telegram?: string | null;
   whatsapp?: string | null;
+  instagram?: string | null;
+  email?: string | null;
   phone?: string | null;
   clientId?: string;
   leadId?: string;
+  shootTitle?: string | null;
+  shootDateLabel?: string | null;
+  depositLabel?: string | null;
+  galleryPath?: string | null;
+  portalPath?: string | null;
+  defaultTemplateId?: "price" | "deposit" | "decline" | "gallery" | "review";
   onActivityAdded?: (item: ActivityFeedItem) => void;
 }) {
-  const [selectedId, setSelectedId] = useState(RESPONSE_TEMPLATES[0].id);
+  const [lang, setLang] = useState<TemplateLang>(() =>
+    detectInitialTemplateLang(clientLanguage)
+  );
+  const [selectedId, setSelectedId] = useState(defaultTemplateId);
   const [copied, setCopied] = useState(false);
+  const [origin, setOrigin] = useState("");
 
-  const firstName = clientName.trim().split(/\s+/)[0] || "вітаю";
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      setOrigin(window.location.origin);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (clientLanguage) {
+      setLang(detectInitialTemplateLang(clientLanguage));
+    }
+  }, [clientLanguage]);
+
+  const firstName =
+    clientName.trim().split(/\s+/)[0] ||
+    (lang === "de" ? "Guten Tag" : lang === "en" ? "there" : "вітаю");
   const activeTemplate =
     RESPONSE_TEMPLATES.find((t) => t.id === selectedId) ?? RESPONSE_TEMPLATES[0];
-  const messageText = activeTemplate.build(firstName);
+
+  const galleryUrl = galleryPath
+    ? origin
+      ? `${origin}${galleryPath}`
+      : galleryPath
+    : null;
+  const portalUrl = portalPath
+    ? origin
+      ? `${origin}${portalPath}`
+      : portalPath
+    : null;
+
+  const messageText = activeTemplate.build[lang]({
+    name: firstName,
+    shootTitle,
+    shootDateLabel,
+    depositLabel,
+    galleryUrl,
+    portalUrl,
+  });
 
   async function handleCopy(openUrl?: string | null) {
     try {
@@ -313,17 +472,18 @@ export function MessageTemplatesCard({
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
       if (clientId || leadId) {
+        const label = `${activeTemplate.labels[lang]} (${lang.toUpperCase()})`;
         const res = await createClientActivityAction({
           clientId,
           leadId,
           type: "MESSAGE",
-          content: `Шаблон «${activeTemplate.label}» скопійовано`,
+          content: `Шаблон «${label}» скопійовано`,
         });
         if (res.ok && res.data && onActivityAdded) {
           onActivityAdded({
             id: res.data.id,
             type: "MESSAGE",
-            content: `Шаблон «${activeTemplate.label}» скопійовано`,
+            content: `Шаблон «${label}» скопійовано`,
             createdAt: res.data.createdAt,
           });
         }
@@ -338,33 +498,55 @@ export function MessageTemplatesCard({
 
   const tgUrl = getTelegramHref(telegram);
   const waUrl = getWhatsAppHref(whatsapp || phone);
+  const igUrl = getInstagramHref(instagram);
+  const mailUrl = email
+    ? `mailto:${email}?subject=${encodeURIComponent(activeTemplate.subjects[lang])}&body=${encodeURIComponent(messageText)}`
+    : null;
 
   return (
-    <div className="space-y-2.5 rounded-lg border bg-muted/40 p-3">
+    <div className="space-y-2.5 border bg-muted/40 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-medium text-muted-foreground">
-          Швидкі шаблони відповідей
+          Швидкі шаблони відповідей (UA / DE / EN)
         </span>
-        <div className="flex flex-wrap gap-1">
-          {RESPONSE_TEMPLATES.map((tpl) => (
+        <div className="inline-flex border bg-background">
+          {(["uk", "de", "en"] as const).map((code) => (
             <button
-              key={tpl.id}
+              key={code}
               type="button"
-              onClick={() => setSelectedId(tpl.id)}
+              onClick={() => setLang(code)}
               className={cn(
-                "rounded px-2 py-0.5 text-[11px] font-medium transition-colors",
-                selectedId === tpl.id
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-background text-muted-foreground hover:text-foreground"
+                "px-2 py-0.5 font-mono text-[10px] font-semibold uppercase transition-colors",
+                lang === code
+                  ? "bg-[#FF6600] text-[#1F1A17]"
+                  : "text-muted-foreground hover:text-foreground"
               )}
             >
-              {tpl.label}
+              {code === "uk" ? "UA" : code.toUpperCase()}
             </button>
           ))}
         </div>
       </div>
 
-      <p className="rounded border bg-background p-2.5 text-xs leading-relaxed text-foreground">
+      <div className="flex flex-wrap gap-1">
+        {RESPONSE_TEMPLATES.map((tpl) => (
+          <button
+            key={tpl.id}
+            type="button"
+            onClick={() => setSelectedId(tpl.id)}
+            className={cn(
+              "border px-2 py-0.5 text-[11px] font-medium transition-colors",
+              selectedId === tpl.id
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-border bg-background text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {tpl.labels[lang]}
+          </button>
+        ))}
+      </div>
+
+      <p className="border bg-background p-2.5 text-xs leading-relaxed text-foreground">
         {messageText}
       </p>
 
@@ -376,8 +558,12 @@ export function MessageTemplatesCard({
           className="h-7 gap-1.5 text-xs"
           onClick={() => void handleCopy()}
         >
-          {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
-          <span>{copied ? "Скопійовано" : "Копіювати текст"}</span>
+          {copied ? (
+            <Check className="h-3.5 w-3.5 text-emerald-600" />
+          ) : (
+            <Copy className="h-3.5 w-3.5" />
+          )}
+          <span>{copied ? "Скопійовано" : "Копіювати"}</span>
         </Button>
         {tgUrl ? (
           <Button
@@ -388,7 +574,7 @@ export function MessageTemplatesCard({
             onClick={() => void handleCopy(tgUrl)}
           >
             <Send className="h-3.5 w-3.5 text-sky-600" />
-            <span>Копіювати і в TG</span>
+            <span>Копіювати + TG</span>
           </Button>
         ) : null}
         {waUrl ? (
@@ -402,7 +588,32 @@ export function MessageTemplatesCard({
             }
           >
             <MessageCircle className="h-3.5 w-3.5 text-emerald-600" />
-            <span>Відкрити в WhatsApp</span>
+            <span>WhatsApp</span>
+          </Button>
+        ) : null}
+        {igUrl ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-7 gap-1.5 text-xs"
+            onClick={() => void handleCopy(igUrl)}
+          >
+            <AtSign className="h-3.5 w-3.5 text-pink-600" />
+            <span>Копіювати + IG</span>
+          </Button>
+        ) : null}
+        {mailUrl ? (
+          <Button
+            asChild
+            size="sm"
+            variant="outline"
+            className="h-7 gap-1.5 text-xs"
+          >
+            <a href={mailUrl}>
+              <Mail className="h-3.5 w-3.5" />
+              <span>Email</span>
+            </a>
           </Button>
         ) : null}
       </div>

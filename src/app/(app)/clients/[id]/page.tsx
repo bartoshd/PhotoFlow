@@ -234,8 +234,11 @@ export default async function ClientDetailPage({
           <CardContent>
             <MessageTemplatesCard
               clientName={client.name}
+              clientLanguage={client.language}
               telegram={client.telegram}
               whatsapp={client.whatsapp}
+              instagram={client.instagram}
+              email={client.email}
               phone={client.phone}
               clientId={client.id}
             />

@@ -11,11 +11,14 @@ import {
   MapPin,
   Plus,
 } from "lucide-react";
+import type { SavedLocationDto } from "@/app/actions/shoots";
 import type { SimpleClientOption } from "@/components/leads/lead-form-dialog";
 import { CopyLinkButton } from "@/components/shared/copy-link-button";
 import { ExportCsvButton } from "@/components/shared/export-csv-button";
 import { ShootStatusBadge } from "@/components/shared/status-badge";
+import { GearProgressRing } from "@/components/shoots/saved-locations-and-deadline";
 import { ShootFormDialog } from "@/components/shoots/shoot-form-dialog";
+import { SunWeatherBadge } from "@/components/shoots/sun-weather-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -52,6 +55,8 @@ export interface ShootListItem {
   isFullyPaid: boolean;
   currency: Currency;
   sameCurrencyExpenses: number;
+  gearTotal?: number;
+  gearChecked?: number;
 }
 
 const WEEKDAYS_UK = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"];
@@ -83,10 +88,14 @@ function dayKey(d: Date): string {
 export function ShootsWorkspace({
   shoots,
   clients,
+  savedLocations = [],
+  studioAddress = null,
   calendarFeedPath,
 }: {
   shoots: ShootListItem[];
   clients: SimpleClientOption[];
+  savedLocations?: SavedLocationDto[];
+  studioAddress?: string | null;
   calendarFeedPath: string;
 }) {
   const now = new Date();
@@ -94,6 +103,9 @@ export function ShootsWorkspace({
     year: now.getFullYear(),
     month: now.getMonth(),
   });
+  const [selectedDayKey, setSelectedDayKey] = useState<string>(() =>
+    toDateInputValue(now)
+  );
   const [statusFilter, setStatusFilter] = useState<"ALL" | ShootStatus>("ALL");
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddStart, setQuickAddStart] = useState<string | undefined>();
@@ -167,6 +179,8 @@ export function ShootsWorkspace({
           <ExportCsvButton scope="shoots" label={uk.dashboard.exportShootsCsv} />
           <ShootFormDialog
             clients={clients}
+            savedLocations={savedLocations}
+            studioAddress={studioAddress}
             trigger={
               <Button className="gap-2">
                 <Plus className="h-4 w-4" />
@@ -176,6 +190,8 @@ export function ShootsWorkspace({
           />
           <ShootFormDialog
             clients={clients}
+            savedLocations={savedLocations}
+            studioAddress={studioAddress}
             defaultStartTime={quickAddStart}
             controlledOpen={quickAddOpen}
             onControlledOpenChange={setQuickAddOpen}
@@ -232,9 +248,10 @@ export function ShootsWorkspace({
                 variant="outline"
                 size="sm"
                 className="h-8 text-xs"
-                onClick={() =>
-                  setCursor({ year: now.getFullYear(), month: now.getMonth() })
-                }
+                onClick={() => {
+                  setCursor({ year: now.getFullYear(), month: now.getMonth() });
+                  setSelectedDayKey(todayKey);
+                }}
               >
                 Сьогодні
               </Button>
@@ -249,6 +266,12 @@ export function ShootsWorkspace({
               </Button>
             </div>
           </div>
+
+          <SunWeatherBadge
+            dateOrIso={selectedDayKey}
+            locationName={shootsByDay.get(selectedDayKey)?.[0]?.locationName}
+            studioAddress={studioAddress}
+          />
 
           {/* Desktop Monthly Grid */}
           <div className="hidden overflow-hidden rounded-xl border bg-card md:block">
@@ -289,14 +312,21 @@ export function ShootsWorkspace({
                       >
                         <Plus className="h-3.5 w-3.5" />
                       </button>
-                      <span
+                      <button
+                        type="button"
+                        onClick={() => setSelectedDayKey(key)}
+                        title="Показати погоду та золоту годину на цей день"
                         className={cn(
-                          "flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium",
-                          isToday && "bg-primary text-primary-foreground"
+                          "flex h-6 w-6 items-center justify-center text-xs font-medium transition-colors",
+                          isToday
+                            ? "bg-primary text-primary-foreground"
+                            : selectedDayKey === key
+                              ? "border border-[#FF6600] bg-[#FF6600]/15 text-foreground"
+                              : "hover:bg-muted"
                         )}
                       >
                         {date.getDate()}
-                      </span>
+                      </button>
                     </div>
                     <div className="space-y-1">
                       {dayShoots.map((s) => (
@@ -330,14 +360,21 @@ export function ShootsWorkspace({
                                   : "Без оплати"
                             }
                           />
-                          <span className="truncate">
-                            {new Date(s.startTime).toLocaleTimeString("uk-UA", {
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}{" "}
-                            {s.title}
-                          </span>
-                        </Link>
+                           <span className="min-w-0 flex-1 truncate">
+                             {new Date(s.startTime).toLocaleTimeString("uk-UA", {
+                               hour: "2-digit",
+                               minute: "2-digit",
+                             })}{" "}
+                             {s.title}
+                           </span>
+                           {s.gearTotal ? (
+                             <GearProgressRing
+                               checked={s.gearChecked ?? 0}
+                               total={s.gearTotal}
+                               compact
+                             />
+                           ) : null}
+                         </Link>
                       ))}
                     </div>
                   </div>
@@ -369,7 +406,15 @@ export function ShootsWorkspace({
                         <ShootStatusBadge status={shoot.status} />
                       </div>
                       <div className="flex items-center justify-between text-xs text-muted-foreground">
-                        <span>{formatDateTimeUk(shoot.startTime)}</span>
+                        <div className="flex items-center gap-2">
+                          <span>{formatDateTimeUk(shoot.startTime)}</span>
+                          {shoot.gearTotal ? (
+                            <GearProgressRing
+                              checked={shoot.gearChecked ?? 0}
+                              total={shoot.gearTotal}
+                            />
+                          ) : null}
+                        </div>
                         <span className="font-semibold text-foreground">
                           {formatMoney(shoot.price, shoot.currency)}
                         </span>
@@ -402,6 +447,21 @@ export function ShootsWorkspace({
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-semibold">{shoot.title}</span>
                             <ShootStatusBadge status={shoot.status} />
+                            {shoot.gearTotal ? (
+                              <GearProgressRing
+                                checked={shoot.gearChecked ?? 0}
+                                total={shoot.gearTotal}
+                              />
+                            ) : null}
+                            {shoot.deliveryDeadline &&
+                            shoot.status !== "DELIVERED" &&
+                            shoot.status !== "CANCELLED" &&
+                            new Date(shoot.deliveryDeadline).getTime() <
+                              now.getTime() ? (
+                              <span className="bg-rose-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                                Прострочено здачу
+                              </span>
+                            ) : null}
                           </div>
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                             <span>{shoot.clientName}</span>

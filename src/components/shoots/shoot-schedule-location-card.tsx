@@ -3,7 +3,16 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Calendar, Check, Clock, ExternalLink, MapPin, Pencil, X } from "lucide-react";
-import { updateShootScheduleLocationAction } from "@/app/actions/shoots";
+import {
+  updateShootScheduleLocationAction,
+  type SavedLocationDto,
+} from "@/app/actions/shoots";
+import {
+  DeadlinePresetsRow,
+  SavedLocationsBar,
+  addDaysToLocalInputDate,
+} from "@/components/shoots/saved-locations-and-deadline";
+import { SunWeatherBadge } from "@/components/shoots/sun-weather-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -22,22 +31,40 @@ export function ShootScheduleLocationCard({
   startTime,
   endTime,
   deliveryDeadline,
+  deadlineDaysOffset = null,
   locationName,
   locationAddress,
   locationMapsUrl,
+  savedLocations = [],
+  studioAddress = null,
 }: {
   shootId: string;
   startTime: string;
   endTime: string | null;
   deliveryDeadline: string | null;
+  deadlineDaysOffset?: number | null;
   locationName: string | null;
   locationAddress: string | null;
   locationMapsUrl: string | null;
+  savedLocations?: SavedLocationDto[];
+  studioAddress?: string | null;
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [startVal, setStartVal] = useState(toDateTimeLocalValue(startTime));
+  const [endVal, setEndVal] = useState(toDateTimeLocalValue(endTime));
+  const [deadlineVal, setDeadlineVal] = useState(
+    toDateInputValue(deliveryDeadline)
+  );
+  const [deadlineOffset, setDeadlineOffset] = useState<number | null>(
+    deadlineDaysOffset
+  );
+  const [clearOffset, setClearOffset] = useState(false);
+  const [locName, setLocName] = useState(locationName ?? "");
+  const [locAddr, setLocAddr] = useState(locationAddress ?? "");
+  const [locMaps, setLocMaps] = useState(locationMapsUrl ?? "");
 
   const locationDisplay = resolveShootLocationDisplay({
     locationName,
@@ -48,6 +75,12 @@ export function ShootScheduleLocationCard({
 
   function handleSave(formData: FormData) {
     setError(null);
+    if (deadlineOffset) {
+      formData.set("deadlineDaysOffset", String(deadlineOffset));
+    }
+    if (clearOffset) {
+      formData.set("clearDeadlineOffset", "1");
+    }
     startTransition(async () => {
       const res = await updateShootScheduleLocationAction(shootId, formData);
       if (!res.ok) {
@@ -71,6 +104,14 @@ export function ShootScheduleLocationCard({
             className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
             onClick={() => {
               setError(null);
+              setStartVal(toDateTimeLocalValue(startTime));
+              setEndVal(toDateTimeLocalValue(endTime));
+              setDeadlineVal(toDateInputValue(deliveryDeadline));
+              setDeadlineOffset(deadlineDaysOffset);
+              setClearOffset(false);
+              setLocName(locationName ?? "");
+              setLocAddr(locationAddress ?? "");
+              setLocMaps(locationMapsUrl ?? "");
               setEditing(true);
             }}
           >
@@ -91,13 +132,28 @@ export function ShootScheduleLocationCard({
               </span>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Clock className="h-4 w-4 shrink-0 text-muted-foreground" />
               <span>
                 {uk.shoots.fields.deliveryDeadline}:{" "}
                 <strong>{formatDateUk(deliveryDeadline)}</strong>
               </span>
+              {deadlineDaysOffset ? (
+                <span className="border bg-secondary/50 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                  +{deadlineDaysOffset} дн. (авто-зсув)
+                </span>
+              ) : null}
             </div>
+
+            <SunWeatherBadge
+              dateOrIso={startTime}
+              endTimeIso={endTime}
+              locationName={locationName}
+              locationAddress={locationAddress}
+              locationMapsUrl={locationMapsUrl}
+              studioAddress={studioAddress}
+              checkTimeOverlap
+            />
 
             <div className="flex items-start gap-2">
               <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
@@ -136,7 +192,18 @@ export function ShootScheduleLocationCard({
                   name="startTime"
                   type="datetime-local"
                   required
-                  defaultValue={toDateTimeLocalValue(startTime)}
+                  value={startVal}
+                  onChange={(e) => {
+                    const nextStart = e.target.value;
+                    setStartVal(nextStart);
+                    if (deadlineOffset) {
+                      const nextDl = addDaysToLocalInputDate(
+                        nextStart,
+                        deadlineOffset
+                      );
+                      if (nextDl) setDeadlineVal(nextDl);
+                    }
+                  }}
                 />
               </div>
               <div className="space-y-1">
@@ -147,7 +214,8 @@ export function ShootScheduleLocationCard({
                   id="quick-end"
                   name="endTime"
                   type="datetime-local"
-                  defaultValue={toDateTimeLocalValue(endTime)}
+                  value={endVal}
+                  onChange={(e) => setEndVal(e.target.value)}
                 />
               </div>
             </div>
@@ -161,7 +229,21 @@ export function ShootScheduleLocationCard({
                   id="quick-deadline"
                   name="deliveryDeadline"
                   type="date"
-                  defaultValue={toDateInputValue(deliveryDeadline)}
+                  value={deadlineVal}
+                  onChange={(e) => {
+                    setDeadlineVal(e.target.value);
+                    setDeadlineOffset(null);
+                    setClearOffset(true);
+                  }}
+                />
+                <DeadlinePresetsRow
+                  activeOffset={deadlineOffset}
+                  onSelectPreset={(days) => {
+                    setDeadlineOffset(days);
+                    setClearOffset(false);
+                    const nextDl = addDaysToLocalInputDate(startVal, days);
+                    if (nextDl) setDeadlineVal(nextDl);
+                  }}
                 />
               </div>
               <div className="space-y-1">
@@ -171,11 +253,34 @@ export function ShootScheduleLocationCard({
                 <Input
                   id="quick-loc-name"
                   name="locationName"
-                  defaultValue={locationName ?? ""}
+                  value={locName}
+                  onChange={(e) => setLocName(e.target.value)}
                   placeholder="Напр. Театр у Кельні / Парк"
                 />
               </div>
             </div>
+
+            <SunWeatherBadge
+              dateOrIso={startVal}
+              endTimeIso={endVal || null}
+              locationName={locName}
+              locationAddress={locAddr}
+              locationMapsUrl={locMaps}
+              studioAddress={studioAddress}
+              checkTimeOverlap
+            />
+
+            <SavedLocationsBar
+              locations={savedLocations}
+              currentName={locName}
+              currentAddress={locAddr}
+              currentMapsUrl={locMaps}
+              onPick={(loc) => {
+                setLocName(loc.name);
+                setLocAddr(loc.address ?? "");
+                setLocMaps(loc.mapsUrl ?? "");
+              }}
+            />
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1">
@@ -185,7 +290,8 @@ export function ShootScheduleLocationCard({
                 <Input
                   id="quick-loc-addr"
                   name="locationAddress"
-                  defaultValue={locationAddress ?? ""}
+                  value={locAddr}
+                  onChange={(e) => setLocAddr(e.target.value)}
                   placeholder="Вулиця, місто"
                 />
               </div>
@@ -197,7 +303,8 @@ export function ShootScheduleLocationCard({
                   id="quick-loc-maps"
                   name="locationMapsUrl"
                   type="url"
-                  defaultValue={locationMapsUrl ?? ""}
+                  value={locMaps}
+                  onChange={(e) => setLocMaps(e.target.value)}
                   placeholder="https://maps.app.goo.gl/..."
                 />
               </div>

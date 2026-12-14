@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { requireAdminSession } from "@/lib/server-auth";
+import { autoAdvancePastPlannedShoots } from "@/lib/shoot-lifecycle";
 import { getOrCreateStudioSettings } from "@/lib/studio-timezone";
 import {
   ShootsWorkspace,
@@ -12,13 +13,16 @@ export default async function ShootsPage() {
   const session = await requireAdminSession();
   const studioId = session.studioId;
 
-  const [shoots, clients, settings] = await Promise.all([
+  await autoAdvancePastPlannedShoots(studioId);
+
+  const [shoots, clients, settings, savedLocations] = await Promise.all([
     db.shoot.findMany({
       where: { studioId },
       include: {
         client: { select: { name: true, companyName: true } },
         expenses: { select: { amount: true, currency: true } },
         crew: { select: { fee: true, currency: true } },
+        gearItems: { select: { isChecked: true } },
       },
       orderBy: { startTime: "desc" },
     }),
@@ -28,6 +32,10 @@ export default async function ShootsPage() {
       orderBy: { name: "asc" },
     }),
     getOrCreateStudioSettings(studioId),
+    db.savedLocation.findMany({
+      where: { studioId },
+      orderBy: { createdAt: "desc" },
+    }),
   ]);
   const calendarToken = settings.calendarToken;
 
@@ -61,6 +69,8 @@ export default async function ShootsPage() {
       isFullyPaid: s.isFullyPaid,
       currency: s.currency,
       sameCurrencyExpenses,
+      gearTotal: s.gearItems.length,
+      gearChecked: s.gearItems.filter((g) => g.isChecked).length,
     };
   });
 
@@ -68,6 +78,14 @@ export default async function ShootsPage() {
     <ShootsWorkspace
       shoots={items}
       clients={clients}
+      savedLocations={savedLocations.map((loc) => ({
+        id: loc.id,
+        name: loc.name,
+        address: loc.address,
+        mapsUrl: loc.mapsUrl,
+        notes: loc.notes,
+      }))}
+      studioAddress={settings.address}
       calendarFeedPath={`/api/calendar/${calendarToken}.ics`}
     />
   );

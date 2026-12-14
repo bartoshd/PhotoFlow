@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { db } from "@/lib/db";
+import { autoAdvancePastPlannedShoots } from "@/lib/shoot-lifecycle";
 import { getStudioTimezone } from "@/lib/studio-timezone";
 import {
   STUDIO_TIMEZONE,
@@ -1406,6 +1407,7 @@ export async function runTelegramSchedulerTick(options?: {
       });
 
   const now = new Date();
+  await autoAdvancePastPlannedShoots(options?.studioId);
   let totalDigestSent = false;
   let totalRemindersSent = 0;
   let primaryStats = {

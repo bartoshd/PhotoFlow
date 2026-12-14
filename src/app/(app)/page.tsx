@@ -14,6 +14,7 @@ import {
 import { db } from "@/lib/db";
 import { uk } from "@/lib/i18n/uk";
 import { requireAdminSession } from "@/lib/server-auth";
+import { autoAdvancePastPlannedShoots } from "@/lib/shoot-lifecycle";
 import { getStudioTimezone } from "@/lib/studio-timezone";
 import { getZonedYmd, makeZonedDate } from "@/lib/timezone";
 import { cn, formatDateTimeUk, formatDateUk, formatMoney } from "@/lib/utils";
@@ -29,6 +30,7 @@ const CURRENCIES: Currency[] = ["EUR", "UAH", "USD"];
 export default async function DashboardPage() {
   const session = await requireAdminSession();
   const studioId = session.studioId;
+  await autoAdvancePastPlannedShoots(studioId);
   const studioTz = await getStudioTimezone(studioId);
   const now = new Date();
   const todayYmd = getZonedYmd(now, studioTz);

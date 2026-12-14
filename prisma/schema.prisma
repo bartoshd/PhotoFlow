@@ -96,6 +96,7 @@ model Studio {
   servicePackages ServicePackage[]
   quotes          Quote[]
   albumProjects   AlbumProject[]
+  savedLocations  SavedLocation[]
 }
 
 model User {
@@ -196,9 +197,10 @@ model Shoot {
   leadId           String?     @unique
   lead             Lead?       @relation(fields: [leadId], references: [id])
 
-  startTime        DateTime
-  endTime          DateTime?
-  deliveryDeadline DateTime?
+  startTime          DateTime
+  endTime            DateTime?
+  deliveryDeadline   DateTime?
+  deadlineDaysOffset Int?
 
   locationName     String?
   locationAddress  String?
@@ -560,4 +562,17 @@ model AlbumStudentChoice {
   updatedAt DateTime     @updatedAt
 
   @@unique([studentId, photoId])
+}
+
+model SavedLocation {
+  id        String   @id @default(cuid())
+  studioId  String   @default("default")
+  studio    Studio   @relation(fields: [studioId], references: [id], onDelete: Cascade)
+  name      String
+  address   String?
+  mapsUrl   String?
+  notes     String?
+  createdAt DateTime @default(now())
+
+  @@index([studioId])
 }
