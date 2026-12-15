@@ -1,61 +1,64 @@
-# PhotoFlow — Developer Handoff (`HANDOFF.md`)
+# PhotoFlow — Project Context & Handoff (`HANDOFF.md`)
 
-**Date:** 2026-12-11  
-**Current Scope:** Phases 1–4 fully implemented (including Telegram Admin Bot). Stack: Next.js 15.5.29 (App Router, TypeScript `strict`), Tailwind CSS v4, shadcn/ui, Zod, Prisma 6.19.3, ExcelJS, `pdf-lib` + `qrcode`, self-hosted Ukrainian `Fixel` + `IBM Plex Mono` typography.
-
----
-
-## 1. Implemented Features (vs `spec.md`)
-
-### Phase 1 (MVP)
-- **Single-Admin Auth:** `/login` password check (`ADMIN_PASSWORD`), HMAC-SHA256 HTTP-only cookie (`photoflow_session`), `src/middleware.ts` route gate, and `requireAdminSession()` / `isAuthenticatedAdmin()` checks in every Server Action and protected API route.
-- **Responsive Mobile-First Shell & i18n:** Fixed desktop sidebar (7 links) + mobile bottom bar + "Більше" mobile drawer (`src/components/layout/app-shell.tsx`), PWA (`manifest.ts`, `icon.tsx`, `apple-icon.tsx`), `loading.tsx`, and `error.tsx`. All UI copy in `src/lib/i18n/uk.ts` with `Fixel Display` + `Fixel Text` + `IBM Plex Mono`.
-- **Дашборд (`/`):** Monthly revenue, project/general expenses + crew fees, Net Profit per currency (`EUR`, `UAH`, `USD`), active leads, upcoming shoots, delivery deadlines, CSV export.
-- **Ліди / CRM Kanban (`/leads`):** 7-stage Kanban board with desktop drag-and-drop, mobile stage tabs, CRUD, inline client creation, and **Convert to Shoot**.
-- **Клієнти (`/clients`, `/clients/[id]`):** B2C/B2B directory, search/filter, LTV, shoot history, plus **Excel (`.xlsx` / `.csv`) Export, Template, and Dry-Run Validated Import** (`/api/export/clients`, `src/app/actions/client-import.ts`).
-- **Зйомки та Календар (`/shoots`, `/shoots/[id]`):** Monthly calendar (with quick-add `+` per day) + list view, post-production pipeline stepper, CSV export.
-
-### Phase 2 (Production, excluding Telegram Bot)
-- **Magic Links (`/s/client/[token]`, `/s/crew/[token]`):** Client Call Sheet + status timeline + Proofing + Model Release signature; Contractor Call Sheet + personal Call Time + crew contacts + **Confirm Attendance** (`confirmCrewAttendanceAction`).
-- **Команда (`/contractors`):** Contractors directory + Shoot crew assignment (`fee`, `callTime`, `isPaid`, confirmation status, copyable crew link).
-- **Список техніки (`/gear`):** Full equipment inventory (`GearItem`: category, serial number, purchase price, notes) + reusable packing `GearPreset`s + quick apply to upcoming shoots + per-shoot `ShootGearItem` checklists.
-- **Референси / Shot List:** URL or client-compressed JPEG references with category & "Відзнято" toggle.
-
-### Phase 3 & Phase 4 (Finances, Proofing, PDFs, Integrations)
-- **Фінанси (`/finances`):** Period switcher (`YYYY-MM` / All), studio/general expenses (`Expense` with `shootId = null`), crew fees integrated into Net Profit, and Studio Settings modal (IBAN, BIC, address, taxId, § 19 UStG, invoice counter, webhook secret).
-- **Smart Proofing:** Batch JPEG preview upload (client-resized up to 1400px), client `❤️` + comments on `/s/client/[token]`, 1-click **Copy for Lightroom** (`IMG_4120, IMG_4125`).
-- **PDF Generators (`src/lib/pdf.ts`):**
-  - `GET /api/shoots/[id]/invoice` — Invoice (Rechnung) with embedded Fixel TTF, § 19 UStG notice, auto-numbered `INV-YYYY-XXXX`, and **EPC/SEPA QR code**.
-  - `GET /api/shoots/[id]/model-release` + Canvas signature pad (`ModelReleasePad` on `/s/client/[token]` & `/shoots/[id]`).
-- **Integrations & Telegram Admin Bot:**
-  - Private `.ics` Google/Apple Calendar feed (`GET /api/calendar/[token].ics`).
-  - Public Lead Webhook (`POST /api/webhooks/leads` via `Bearer <WEBHOOK_SECRET>` or `x-webhook-secret`).
-  - **Telegram Admin Bot (`src/lib/telegram.ts`, `/api/telegram/webhook`, `/api/telegram/register`, `/api/cron/telegram-digest`):** Shared-group & Forum Topic safe (`TELEGRAM_CHAT_ID`, optional `TELEGRAM_THREAD_ID`, optional `TELEGRAM_ADMIN_IDS`, `X-Telegram-Bot-Api-Secret-Token`). Supports instant alerts (crew confirmed, proofing update, model release signed, new lead), configurable daily digest & pre-shoot reminders (in Studio Settings UI + `/digest` & `/remind` commands, triggered every 15m via `.github/workflows/telegram-scheduler.yml` + daily fallback `vercel.json`), commands (`/today`, `/deadlines`, `/leads`, `/shoot`, `/digest`, `/remind`, `/chatid`), and Quick-Add draft confirmation buttons.
+**Updated:** 2026-12-15  
+**Latest Commit:** `b0350a2` (branches: `claude-continuation` & `main` synced)  
+**Production URL:** `https://photoflow-xi.vercel.app` (Vercel project `photoflow`, `prj_T6rqODERLs4HTc8gU7bpgBuSoQyv`)  
+**Stack:** Next.js 15.5.29 (App Router, TypeScript `strict`), Tailwind CSS v4, shadcn/ui, Zod, Prisma 6.19.3 (PostgreSQL / Neon), ExcelJS, `pdf-lib` + `qrcode`, Cloudflare R2 (`@aws-sdk/client-s3`), self-hosted `Fixel` + `IBM Plex Mono` typography.
 
 ---
 
-## 2. Commands to Run Locally
+## 1. Architecture & Multi-Tenant SaaS Overview
+- **Multi-Tenant Isolation:** Every business entity (`Client`, `Lead`, `Shoot`, `Contractor`, `GearItem`, `GearPreset`, `ServicePackage`, `Quote`, `GiftCertificate`, `AlbumProject`, `StudioSettings`, etc.) is scoped by `studioId`.
+- **Auth & Roles (`src/lib/server-auth.ts`, `src/middleware.ts`):**
+  - Studio login at `/login` (email + password, or SuperAdmin master password without leaking SuperAdmin branding on the login screen).
+  - Self-registration at `/register` creates a `PENDING` studio; SuperAdmin approves/suspends studios at `/superadmin`.
+  - HMAC-SHA256 HTTP-only cookie (`photoflow_session`), `requireAdminSession()` / `getAdminSession()`.
+- **Public Unauthenticated Routes (allowed in `src/middleware.ts`):**
+  - `/s/studio/[slug]` — Trilingual (`UA / DE / EN`) Link-in-Bio Studio Card + Toggleable Availability Calendar + Blocked Dates + Embedded Booking Brief + DSGVO/Impressum footer.
+  - `/s/brief` — Standalone trilingual shooting brief form (`POST /api/briefs`).
+  - `/s/certificate/[id]` — Public Gift Certificate showcase (BrandBook v2.0 Quiet Luxury, `UA / DE / EN`, QR code, public PDF download `/api/certificates/public/[id]/pdf`, and `Shooting anfragen` pre-filled booking flow).
+  - `/s/client/[token]` — Client Magic Portal (Call Sheet, status stepper, Model Release signature, Smart Proofing).
+  - `/s/crew/[token]` — Contractor Call Sheet & Attendance confirmation.
+  - `/s/gallery/[token]` — Luxury 3D/Parallax Masonry Proofing Gallery (Drive / Cloudflare R2, chronological sorting, `Retouch / Print / Photobook / optional Delete` tags, DB-persisted comments, optional ZIP/Drive download toggle).
+  - `/s/quote/[token]` — Interactive Offer/Quote page with accept/decline & addons (`POST /api/quotes/[token]/respond`).
+  - `/s/album/[token]` & `/s/album/s/[studentToken]` — Graduation Albums parent & group voting portal.
 
+---
+
+## 2. Implemented Modules & Recent Features
+1. **BrandBook v2.0 (Quiet Luxury, WCAG 2.2 AA / BFSG):**
+   - Reference brief: `D:\MegaBartoshD\BartoshPhotography\BrandBook\Bartosh_Brand_Brief_for_AI.md`.
+   - Tokens: `#FAF8F5` (`surface`), `#FFFFFF` (`surface-raised`), `#F3E6DA` (`sand`), `#171310` (`cinemaDark`), `#1F1A17` (`ink` / `cta-bg`), `#6B625B` (`ink-muted`), `#E6E0D9` (`line`), `#A84300` (`art-orange-text`), `#FF6600` (`art-orange` spark **only** for `1–2px` lines, viewfinder corner ticks, and logo `ART`).
+   - Official assets in `public/brand/`: `bartosh-film-logo_light-bg.png`, `bartosh-film-logo_dark-bg.png`, `bartosh-logo_light-bg.png`, `bartosh-logo_dark-bg.png`, plus `.svg` variants.
+2. **CRM & Client Management (`/leads`, `/clients`, `/clients/[id]`):**
+   - 7-stage Kanban board with drag-and-drop & Convert to Shoot.
+   - Client Drawer (`src/components/clients/client-drawer.tsx`) + Profile (`/clients/[id]`): social quick links (incl. Facebook), IG/FB avatar fetcher, **Merge / Deduplicate Clients (`mergeClientsAction`)**, **Delete Client (`deleteClientAction`)**, Birthdays & Follow-ups, Dashboard **"Написати сьогодні"** widget, trilingual birthday template, Excel `.xlsx`/`.csv` import & export, Google Sheets sync.
+3. **Shoots, Gear & Field Production (`/shoots`, `/shoots/[id]`, `/gear`, `/contractors`):**
+   - Calendar + List views, Golden Hour & weather (`/api/weather`), Saved Locations, Gear Progress Ring, Dynamic Delivery Deadlines (`deadlineDaysOffset`), Temporary `"Новий клієнт"` (from Telegram) reassignment hint, Shoot Extras, Client-compensated expenses, TFP mode, PWA Offline Field Pack (`/api/offline-pack`).
+   - Full gear inventory + `GearPreset` packing checklists + same-day gear conflict detection.
+4. **Offers, Packages & Invoices (`/offers`, `/finances`):**
+   - Trilingual (`UA / DE / EN`) `ServicePackage` (`nameDe`, `nameEn`, `descriptionDe`, `descriptionEn`, `deliverablesDe`, `deliverablesEn`) — migration `0020_package_translations`.
+   - German (`Rechnung` with SEPA/EPC QR & § 19 UStG) and Ukrainian (Monobank/PrivatBank IBAN) invoices (`/api/shoots/[id]/invoice`).
+   - FOP Group 2/3 & Kleinunternehmer § 19 UStG revenue trackers.
+   - **Gift Certificates (`/finances` → `Сертифікати`):**
+     - A5 Landscape Luxury PDF (`src/lib/pdf.ts` -> `generateGiftCertificatePdf`) with `#171310` dark spine, `bartosh-film-logo_dark-bg.png`, `#F3E6DA` sand band, and **QR code** linking to `/s/certificate/[id]`.
+     - Clicking **«Shooting anfragen» / «Записатися на зйомку»** opens `/s/studio/[slug]?lang=...&cert=<id>#booking`, pre-fills the brief, and on submit (`POST /api/briefs`) automatically creates/updates the `Client`, creates a `BOOKED` `Lead`, creates a `PLANNED` `Shoot`, and marks `cert.redeemedShootId`.
+5. **Telegram Admin Bot (`/api/telegram/webhook`, `/api/cron/telegram-digest`):**
+   - Shared group + Forum Topic (`TELEGRAM_THREAD_ID`) isolated, configurable quiet hours, digest/reminder lead times in `/settings`, `/lead` & `/shoot` quick creation.
+
+---
+
+## 3. Commands & Deployment Notes
 ```bash
-# Local dev
+# Local dev & checks
 npm install
 npx prisma generate
-npx prisma migrate deploy
-npm run dev
-
-# Verification
-npm run typecheck
+npx tsc --noEmit
 npm run lint
 npm run build
-
-# Docker Compose (PostgreSQL 16 + Next.js)
-docker compose up -d --build
 ```
 
-Vercel Build Command: `npx prisma generate && npx prisma migrate deploy && next build`.
-
----
-
-## 3. Pending / Notes
-- **External Object Storage (Vercel Blob / S3):** Proofing & reference images currently compress client-side to lightweight JPEGs (`data:image/jpeg`) in Postgres when no external URL is pasted; if scaling to large galleries (100+ photos per shoot), add Vercel Blob (`BLOB_READ_WRITE_TOKEN`).
-- **Telegram Voice Transcription:** Text-based Quick-Add (`/shoot <text>` + optional `GEMINI_API_KEY`) is active; voice messages can be transcribed via Telegram/external speech-to-text before forwarding or extended cleanly in `/api/telegram/webhook`.
+- **CRITICAL Vercel Build Rule:** Vercel Project Settings override the build command to:
+  `npx prisma generate && DATABASE_URL="${DATABASE_URL_UNPOOLED:-$DATABASE_URL}" PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK=true npx prisma migrate deploy && next build`
+  Therefore, **any** `prisma/schema.prisma` change MUST have a corresponding SQL migration folder in `prisma/migrations/<NNNN>_<name>/migration.sql` (using `IF NOT EXISTS` where appropriate) so `prisma migrate deploy` applies it to Neon Postgres on deploy!
+- **Git Branches:** Work is committed on `claude-continuation` and pushed to both `origin/claude-continuation` and `origin/main` (`git push origin claude-continuation:main`).
