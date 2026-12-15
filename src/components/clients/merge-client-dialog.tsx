@@ -129,7 +129,8 @@ export function MergeClientDialog({
                     onClick={() => setSelectedId(c.id)}
                     className={cn(
                       "flex w-full items-center justify-between px-3 py-2 text-left text-sm transition-colors hover:bg-muted/60",
-                      isSelected && "bg-[#FF6600]/10 font-medium text-[#FF6600]"
+                      isSelected &&
+                        "bg-secondary font-medium text-[var(--brand-orange-text)]"
                     )}
                   >
                     <span className="truncate">

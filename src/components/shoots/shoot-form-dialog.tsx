@@ -255,7 +255,7 @@ export function ShootFormDialog({
                 </Select>
                 {clients.find((c) => c.id === clientId)?.name.trim().toLowerCase() ===
                 "новий клієнт" ? (
-                  <p className="text-[11px] leading-tight text-[#FF6600]">
+                  <p className="text-[11px] leading-tight text-[var(--brand-orange-text)]">
                     Тимчасовий клієнт із Telegram — оберіть існуючого клієнта зі списку вище.
                   </p>
                 ) : null}

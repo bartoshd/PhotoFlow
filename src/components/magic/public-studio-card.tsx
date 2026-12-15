@@ -229,7 +229,7 @@ export function PublicStudioCard({
       </header>
 
       {/* Editorial Studio Bio Hero (Quiet Luxury BrandBook v2.0) */}
-      <section className="relative space-y-5 border border-[#E6E0D9] bg-[#FFFFFF] p-6 sm:p-9">
+      <section className="relative space-y-5 rounded-[6px] border border-[#E6E0D9] bg-[#FFFFFF] p-6 sm:p-9">
         <span
           className="pointer-events-none absolute right-4 top-4 h-3 w-3 border-r-2 border-t-2"
           style={{ borderColor: effectiveBrandColor }}
@@ -241,7 +241,7 @@ export function PublicStudioCard({
 
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.26em] text-[#A84300]">
+            <span className="t-label text-[11px] text-[#A84300]">
               {studio.ownerName || "Photography Studio"}
             </span>
             {studio.address ? (
@@ -252,7 +252,7 @@ export function PublicStudioCard({
             ) : null}
           </div>
 
-          <h1 className="text-3xl font-light tracking-[-0.02em] text-[#1F1A17] sm:text-4xl">
+          <h1 className="font-display text-3xl font-light tracking-[-0.02em] text-[#1F1A17] sm:text-4xl">
             {studio.businessName}
           </h1>
 
@@ -273,7 +273,7 @@ export function PublicStudioCard({
               href={igHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 border border-[#E6E0D9] bg-[#FAF8F5] px-3 py-1.5 text-xs font-medium text-[#1F1A17] transition-colors hover:border-[#1F1A17]"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[4px] border border-[#E6E0D9] bg-[#FAF8F5] px-3 py-1.5 text-xs font-medium text-[#1F1A17] transition-all hover:-translate-y-0.5 hover:border-[#1F1A17]"
             >
               <AtSign className="h-3.5 w-3.5" />
               <span>Instagram</span>
@@ -284,7 +284,7 @@ export function PublicStudioCard({
               href={tgHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 border border-[#E6E0D9] bg-[#FAF8F5] px-3 py-1.5 text-xs font-medium text-[#1F1A17] transition-colors hover:border-[#1F1A17]"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[4px] border border-[#E6E0D9] bg-[#FAF8F5] px-3 py-1.5 text-xs font-medium text-[#1F1A17] transition-all hover:-translate-y-0.5 hover:border-[#1F1A17]"
             >
               <Send className="h-3.5 w-3.5" />
               <span>Telegram</span>
@@ -295,7 +295,7 @@ export function PublicStudioCard({
               href={waHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 border border-[#E6E0D9] bg-[#FAF8F5] px-3 py-1.5 text-xs font-medium text-[#1F1A17] transition-colors hover:border-[#1F1A17]"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[4px] border border-[#E6E0D9] bg-[#FAF8F5] px-3 py-1.5 text-xs font-medium text-[#1F1A17] transition-all hover:-translate-y-0.5 hover:border-[#1F1A17]"
             >
               <MessageCircle className="h-3.5 w-3.5" />
               <span>WhatsApp</span>
@@ -306,7 +306,7 @@ export function PublicStudioCard({
               href={contacts.website}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 border border-[#E6E0D9] bg-[#FAF8F5] px-3 py-1.5 text-xs font-medium text-[#1F1A17] transition-colors hover:border-[#1F1A17]"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[4px] border border-[#E6E0D9] bg-[#FAF8F5] px-3 py-1.5 text-xs font-medium text-[#1F1A17] transition-all hover:-translate-y-0.5 hover:border-[#1F1A17]"
             >
               <Globe className="h-3.5 w-3.5" />
               <span>Website</span>
@@ -315,7 +315,7 @@ export function PublicStudioCard({
           {contacts.email ? (
             <a
               href={`mailto:${contacts.email}`}
-              className="inline-flex items-center gap-1.5 border border-[#E6E0D9] bg-[#FAF8F5] px-3 py-1.5 text-xs font-medium text-[#1F1A17] transition-colors hover:border-[#1F1A17]"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[4px] border border-[#E6E0D9] bg-[#FAF8F5] px-3 py-1.5 text-xs font-medium text-[#1F1A17] transition-all hover:-translate-y-0.5 hover:border-[#1F1A17]"
             >
               <Mail className="h-3.5 w-3.5" />
               <span>Email</span>
@@ -324,7 +324,7 @@ export function PublicStudioCard({
           {contacts.phone ? (
             <a
               href={`tel:${contacts.phone.replace(/[^\d+]/g, "")}`}
-              className="inline-flex items-center gap-1.5 border border-[#E6E0D9] bg-[#FAF8F5] px-3 py-1.5 text-xs font-medium text-[#1F1A17] transition-colors hover:border-[#1F1A17]"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[4px] border border-[#E6E0D9] bg-[#FAF8F5] px-3 py-1.5 text-xs font-medium text-[#1F1A17] transition-all hover:-translate-y-0.5 hover:border-[#1F1A17]"
             >
               <Phone className="h-3.5 w-3.5" />
               <span>{contacts.phone}</span>
@@ -335,7 +335,8 @@ export function PublicStudioCard({
         <button
           type="button"
           onClick={scrollToBooking}
-          className="flex w-full items-center justify-center gap-2 rounded-[4px] bg-[#1F1A17] px-5 py-3 text-sm font-medium text-[#FAF8F5] transition-colors hover:bg-[#171310]"
+          className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[4px] border-b-2 bg-[#1F1A17] px-5 py-3 text-sm font-medium text-[#FAF8F5] transition-all duration-150 hover:bg-[#171310] active:scale-[0.99]"
+          style={{ borderBottomColor: effectiveBrandColor }}
         >
           <CalendarPlus className="h-4 w-4" />
           <span>{copy.bookCta}</span>
@@ -362,7 +363,7 @@ export function PublicStudioCard({
                   href={lnk.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="group flex items-center justify-between border border-[#E6E0D9] bg-[#FFFFFF] px-4 py-3.5 text-sm font-medium text-[#1F1A17] transition-colors hover:border-[#1F1A17] hover:bg-[#F3EDE6]/50"
+                  className="group flex min-h-[48px] items-center justify-between rounded-[6px] border border-[#E6E0D9] bg-[#FFFFFF] px-4 py-3.5 text-sm font-medium text-[#1F1A17] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#1F1A17] hover:bg-[#F3EDE6]/40"
                 >
                   <span>{title}</span>
                   <ArrowUpRight className="h-4 w-4 text-[#6B625B] transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[#1F1A17]" />
@@ -403,17 +404,17 @@ export function PublicStudioCard({
               return (
                 <div
                   key={pkg.id}
-                  className="flex flex-col justify-between border border-[#E6E0D9] bg-[#FFFFFF] p-4"
+                  className="flex flex-col justify-between rounded-[6px] border border-[#E6E0D9] bg-[#FFFFFF] p-4 transition-colors hover:border-[#1F1A17]/35"
                 >
                   <div className="space-y-1.5">
                     <div className="flex items-baseline justify-between gap-2">
-                      <h3 className="font-semibold text-[#1F1A17]">{pkgName}</h3>
-                      <span className="shrink-0 whitespace-nowrap font-mono text-sm font-semibold text-[#1F1A17]">
+                      <h3 className="font-medium text-[#1F1A17]">{pkgName}</h3>
+                      <span className="t-num shrink-0 whitespace-nowrap text-sm font-semibold text-[#1F1A17]">
                         {formatMoney(pkg.price, pkg.currency)}
                       </span>
                     </div>
                     {pkg.durationHours ? (
-                      <p className="inline-flex items-center gap-1 text-xs text-[#6B625B]">
+                      <p className="t-num inline-flex items-center gap-1 text-xs text-[#6B625B]">
                         <Clock className="h-3 w-3" />
                         <span>
                           {pkg.durationHours} {copy.hoursSuffix}

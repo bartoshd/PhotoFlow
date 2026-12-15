@@ -160,7 +160,7 @@ export default async function ShootDetailPage({
             <span>{uk.shoots.backToShoots}</span>
           </Link>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+            <h1 className="font-display text-2xl font-light tracking-[-0.02em] sm:text-3xl">
               {shoot.title}
             </h1>
             <ShootStatusBadge status={shoot.status} />
@@ -189,7 +189,7 @@ export default async function ShootDetailPage({
             {shoot.client.name.trim().toLowerCase() === "новий клієнт" ? (
               <Badge
                 variant="outline"
-                className="border-[#FF6600]/40 bg-[#FF6600]/10 text-[11px] font-medium text-[#FF6600]"
+                className="border-[var(--brand-orange-text)]/40 bg-secondary text-[11px] font-medium text-[var(--brand-orange-text)]"
               >
                 Тимчасовий клієнт — натисніть «Редагувати», щоб привʼязати існуючого
               </Badge>

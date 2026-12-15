@@ -229,7 +229,7 @@ export function GiftCertificatesTab({
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Gift className="h-4 w-4 text-[#FF6600]" />
+            <Gift className="h-4 w-4 text-[var(--brand-orange-text)]" />
             <span>Оформити подарунковий сертифікат (UA / DE / EN PDF)</span>
           </CardTitle>
         </CardHeader>

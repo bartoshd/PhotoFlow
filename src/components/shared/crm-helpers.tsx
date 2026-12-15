@@ -537,9 +537,9 @@ export function MessageTemplatesCard({
               type="button"
               onClick={() => setLang(code)}
               className={cn(
-                "px-2 py-0.5 font-mono text-[10px] font-semibold uppercase transition-colors",
+                "rounded-[3px] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase transition-colors",
                 lang === code
-                  ? "bg-[#FF6600] text-[#1F1A17]"
+                  ? "bg-primary text-primary-foreground"
                   : "text-muted-foreground hover:text-foreground"
               )}
             >

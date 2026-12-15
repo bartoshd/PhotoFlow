@@ -147,7 +147,7 @@ export function SunWeatherBadge({
       >
         {sun.eveningGoldenStart && sun.eveningGoldenEnd ? (
           <span className="inline-flex items-center gap-1 font-medium text-amber-800 dark:text-amber-300">
-            <Sparkles className="h-3 w-3 text-[#FF6600]" />
+            <Sparkles className="h-3 w-3 text-[var(--brand-orange-text)]" />
             <span>
               Золота година {sun.eveningGoldenStart}–{sun.eveningGoldenEnd}
             </span>
@@ -168,8 +168,8 @@ export function SunWeatherBadge({
   return (
     <div
       className={cn(
-        "space-y-1.5 border bg-secondary/40 px-3 py-2 text-xs",
-        goldenOverlap && "border-[#FF6600]/60 bg-[#FF6600]/8",
+        "space-y-1.5 rounded-[6px] border bg-secondary/40 px-3 py-2 text-xs",
+        goldenOverlap && "border-[var(--brand-orange-text)]/45 bg-secondary/75",
         className
       )}
     >
@@ -177,7 +177,7 @@ export function SunWeatherBadge({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {sun.eveningGoldenStart && sun.eveningGoldenEnd ? (
             <span className="inline-flex items-center gap-1 font-medium text-foreground">
-              <Sparkles className="h-3.5 w-3.5 text-[#FF6600]" />
+              <Sparkles className="h-3.5 w-3.5 text-[var(--brand-orange-text)]" />
               <span>
                 Золота година:{" "}
                 {sun.morningGoldenStart && sun.morningGoldenEnd
@@ -229,10 +229,11 @@ export function SunWeatherBadge({
         )}
 
         {goldenOverlap ? (
-          <span className="bg-[#FF6600] px-2 py-0.5 text-[10px] font-semibold text-[#1F1A17]">
+          <span className="inline-flex items-center gap-1.5 rounded-[4px] border border-[var(--brand-orange-text)]/35 bg-card px-2 py-0.5 text-[10px] font-medium text-[var(--brand-orange-text)]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#FF6600]" />
             {goldenOverlap === "evening"
-              ? "✨ Час зйомки потрапляє у вечірню Золоту годину"
-              : "✨ Час зйомки потрапляє у ранкову Золоту годину"}
+              ? "Час зйомки потрапляє у вечірню Золоту годину"
+              : "Час зйомки потрапляє у ранкову Золоту годину"}
           </span>
         ) : null}
       </div>

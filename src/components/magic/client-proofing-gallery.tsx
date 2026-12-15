@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import JSZip from "jszip";
 import {
@@ -54,7 +54,8 @@ const TAG_META: {
     key: "RETOUCH",
     label: "Ретуш",
     icon: Sparkles,
-    activeClass: "border-[#FF6600] bg-[#FF6600] text-[#1F1A17]",
+    activeClass:
+      "border-[#A84300] bg-[#F3E6DA] text-[#1F1A17] dark:border-[#FF7A1F] dark:bg-[#3A2A1E] dark:text-[#F5F1EC]",
   },
   {
     key: "PRINT",
@@ -133,30 +134,7 @@ export function ClientProofingGallery({
   const [notice, setNotice] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  // 3D pointer tilt & scroll parallax state for hero showcase
-  const heroRef = useRef<HTMLDivElement | null>(null);
-  const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
-  const [scrollOffset, setScrollOffset] = useState(0);
-
-  useEffect(() => {
-    const reduced =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) return;
-
-    let raf = 0;
-    const onScroll = () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        setScrollOffset(Math.min(60, window.scrollY * 0.16));
-      });
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("scroll", onScroll);
-    };
-  }, []);
+  // Clean editorial gallery state (no 3D tilt or scroll parallax)
 
   const availableTags = useMemo(
     () => TAG_META.filter((t) => allowDeleteTag || t.key !== "DELETE"),
@@ -366,43 +344,29 @@ export function ClientProofingGallery({
 
   return (
     <div className="space-y-6">
-      {/* 3D & Parallax Editorial Hero Showcase */}
-      <section
-        ref={heroRef}
-        onMouseMove={(e) => {
-          const rect = heroRef.current?.getBoundingClientRect();
-          if (!rect) return;
-          const nx = (e.clientX - rect.left) / rect.width - 0.5;
-          const ny = (e.clientY - rect.top) / rect.height - 0.5;
-          setTilt({ rx: -ny * 7, ry: nx * 9 });
-        }}
-        onMouseLeave={() => setTilt({ rx: 0, ry: 0 })}
-        className="relative overflow-hidden border bg-card p-5 sm:p-8"
-        style={{ perspective: "1200px" }}
-      >
-        <div
-          className="pointer-events-none absolute -right-12 -top-12 h-56 w-56 bg-[#FF6600]/10 blur-3xl transition-transform duration-300"
-          style={{
-            transform: `translate3d(${tilt.ry * 2}px, ${scrollOffset * 0.4}px, 0)`,
-          }}
-        />
+      {/* Editorial Gallery Hero Showcase (BrandBook v2.0 Quiet Luxury) */}
+      <section className="relative overflow-hidden rounded-[6px] border bg-card p-5 sm:p-8">
+        <span className="pointer-events-none absolute right-4 top-4 h-3 w-3 border-r-2 border-t-2 border-[#FF6600]" />
+        <span className="pointer-events-none absolute bottom-4 right-4 h-3 w-3 border-b-2 border-r-2 border-[#FF6600]" />
 
         <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
-          <div className="space-y-4 lg:col-span-7">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="bg-[#FF6600] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.26em] text-[#1F1A17]">
+          <div className="space-y-4 lg:col-span-6">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="t-label text-[11px] text-[var(--brand-orange-text)]">
                 Gallery Showcase
               </span>
-              <span className="text-xs text-muted-foreground">
+              <span className="t-num text-xs text-muted-foreground">
                 {images.length} кадрів
                 {shootDateLabel ? ` · ${shootDateLabel}` : ""}
                 {locationName ? ` · ${locationName}` : ""}
               </span>
             </div>
 
-            <h2 className="text-3xl font-light leading-[1.05] tracking-tight sm:text-4xl">
+            <h2 className="font-display text-3xl font-light leading-[1.08] tracking-[-0.02em] sm:text-4xl">
               {shootTitle}
             </h2>
+
+            <div className="h-[2px] w-12 bg-[#FF6600]" />
 
             <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
               Обирайте кадри для <strong>Ретуші</strong>, <strong>Друку</strong>{" "}
@@ -485,17 +449,17 @@ export function ClientProofingGallery({
             </div>
 
             {zipProgress ? (
-              <div className="space-y-1.5 border bg-muted/40 p-3">
+              <div className="space-y-1.5 rounded-[4px] border bg-muted/40 p-3">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-medium">{zipProgress.label}</span>
-                  <span className="font-mono text-muted-foreground">
+                  <span className="t-num text-muted-foreground">
                     {Math.round(
                       (zipProgress.done / Math.max(1, zipProgress.total)) * 100
                     )}
                     %
                   </span>
                 </div>
-                <div className="h-1.5 w-full overflow-hidden bg-muted">
+                <div className="h-[2px] w-full overflow-hidden bg-muted">
                   <div
                     className="h-full bg-[#FF6600] transition-all duration-200"
                     style={{
@@ -507,68 +471,66 @@ export function ClientProofingGallery({
             ) : null}
           </div>
 
-          {/* 3D Layered Parallax Stack */}
-          <div className="relative h-64 sm:h-72 lg:col-span-5">
-            <div
-              className="relative h-full w-full transition-transform duration-200 ease-out"
-              style={{
-                transformStyle: "preserve-3d",
-                transform: `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
-              }}
-            >
-              {heroFrames[2] ? (
-                <div
-                  className="absolute right-2 top-3 h-48 w-40 overflow-hidden border bg-muted shadow-md sm:h-56 sm:w-48"
-                  style={{
-                    transform: `translate3d(${tilt.ry * -0.8}px, ${-scrollOffset * 0.35}px, -40px) rotate(4deg)`,
-                  }}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={resolveDisplaySrc(heroFrames[2], clientToken)}
-                    alt={heroFrames[2].filename}
-                    className="h-full w-full object-cover opacity-85"
-                  />
-                </div>
-              ) : null}
+          {/* Crisp 0px Editorial Photo Triptych */}
+          <div className="grid grid-cols-12 gap-2.5 lg:col-span-6">
+            {heroFrames[0] ? (
+              <button
+                type="button"
+                onClick={() => setLightboxId(heroFrames[0].id)}
+                className={cn(
+                  "group relative overflow-hidden rounded-none border bg-muted text-left",
+                  heroFrames.length > 1
+                    ? "col-span-8 aspect-[4/5]"
+                    : "col-span-12 aspect-[16/10]"
+                )}
+                aria-label={`Відкрити ${heroFrames[0].filename}`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={resolveDisplaySrc(heroFrames[0], clientToken)}
+                  alt={heroFrames[0].filename}
+                  className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.025]"
+                />
+                <span className="t-num absolute bottom-2 right-2 bg-[#171310]/85 px-2 py-0.5 text-[10px] text-[#FAF8F5]">
+                  {heroFrames[0].filename}
+                </span>
+              </button>
+            ) : null}
 
-              {heroFrames[1] ? (
-                <div
-                  className="absolute left-3 bottom-2 h-48 w-40 overflow-hidden border bg-muted shadow-lg sm:h-56 sm:w-48"
-                  style={{
-                    transform: `translate3d(${tilt.ry * 0.6}px, ${scrollOffset * 0.25}px, 10px) rotate(-3deg)`,
-                  }}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={resolveDisplaySrc(heroFrames[1], clientToken)}
-                    alt={heroFrames[1].filename}
-                    className="h-full w-full object-cover"
-                  />
-                </div>
-              ) : null}
-
-              {heroFrames[0] ? (
-                <button
-                  type="button"
-                  onClick={() => setLightboxId(heroFrames[0].id)}
-                  className="group absolute left-1/2 top-1/2 h-56 w-48 -translate-x-1/2 -translate-y-1/2 overflow-hidden border-2 border-[#FF6600]/80 bg-card shadow-2xl sm:h-64 sm:w-56"
-                  style={{
-                    transform: `translate3d(calc(-50% + ${tilt.ry * 1.4}px), calc(-50% - ${scrollOffset * 0.2}px), 45px)`,
-                  }}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={resolveDisplaySrc(heroFrames[0], clientToken)}
-                    alt={heroFrames[0].filename}
-                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                  />
-                  <span className="absolute bottom-2 right-2 bg-[#171310]/80 px-2 py-0.5 font-mono text-[10px] text-[#FAF8F5]">
-                    {heroFrames[0].filename}
-                  </span>
-                </button>
-              ) : null}
-            </div>
+            {heroFrames.length > 1 ? (
+              <div className="col-span-4 grid grid-rows-2 gap-2.5">
+                {heroFrames[1] ? (
+                  <button
+                    type="button"
+                    onClick={() => setLightboxId(heroFrames[1].id)}
+                    className="group relative overflow-hidden rounded-none border bg-muted text-left"
+                    aria-label={`Відкрити ${heroFrames[1].filename}`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={resolveDisplaySrc(heroFrames[1], clientToken)}
+                      alt={heroFrames[1].filename}
+                      className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                    />
+                  </button>
+                ) : null}
+                {heroFrames[2] ? (
+                  <button
+                    type="button"
+                    onClick={() => setLightboxId(heroFrames[2].id)}
+                    className="group relative overflow-hidden rounded-none border bg-muted text-left"
+                    aria-label={`Відкрити ${heroFrames[2].filename}`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={resolveDisplaySrc(heroFrames[2], clientToken)}
+                      alt={heroFrames[2].filename}
+                      className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                    />
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         </div>
       </section>
@@ -673,13 +635,13 @@ export function ClientProofingGallery({
             return (
               <article
                 className={cn(
-                  "group overflow-hidden border bg-card transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg",
+                  "group overflow-hidden rounded-none border bg-card transition-all duration-200 hover:-translate-y-0.5",
                   isDeleteMarked
                     ? "border-rose-500/80 opacity-75"
-                    : isSelected && "border-[#FF6600]"
+                    : isSelected && "border-[var(--brand-orange-text)]"
                 )}
               >
-                <div className="relative overflow-hidden bg-muted">
+                <div className="relative overflow-hidden rounded-none bg-muted">
                   <button
                     type="button"
                     onClick={() => setLightboxId(img.id)}
@@ -691,7 +653,7 @@ export function ClientProofingGallery({
                       src={resolveDisplaySrc(img, clientToken)}
                       alt={img.filename}
                       loading="lazy"
-                      className="h-auto w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                      className="h-auto w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.025]"
                     />
                   </button>
 
@@ -702,7 +664,7 @@ export function ClientProofingGallery({
                         href={resolveDownloadSrc(img, clientToken)}
                         download
                         title="Завантажити фото"
-                        className="flex h-9 w-9 items-center justify-center border bg-card/90 text-foreground backdrop-blur transition-colors hover:bg-[#FF6600] hover:text-[#1F1A17]"
+                        className="flex h-9 w-9 items-center justify-center rounded-[4px] border bg-card/90 text-foreground backdrop-blur transition-colors hover:bg-primary hover:text-primary-foreground"
                       >
                         <Download className="h-4 w-4" />
                       </a>
@@ -712,7 +674,7 @@ export function ClientProofingGallery({
                       type="button"
                       onClick={() => setLightboxId(img.id)}
                       title="Збільшити"
-                      className="flex h-9 w-9 items-center justify-center border bg-card/90 text-foreground backdrop-blur transition-colors hover:bg-muted"
+                      className="flex h-9 w-9 items-center justify-center rounded-[4px] border bg-card/90 text-foreground backdrop-blur transition-colors hover:bg-muted"
                     >
                       <Maximize2 className="h-4 w-4" />
                     </button>
@@ -723,7 +685,7 @@ export function ClientProofingGallery({
                       onClick={() => toggleFavorite(img)}
                       aria-label="Обране"
                       className={cn(
-                        "flex h-9 w-9 items-center justify-center border shadow-xs transition-transform active:scale-95",
+                        "flex h-9 w-9 items-center justify-center rounded-[4px] border transition-transform active:scale-95",
                         img.isFavorite
                           ? "border-rose-600 bg-rose-600 text-white"
                           : "bg-card/90 text-foreground backdrop-blur hover:bg-card"
@@ -763,7 +725,7 @@ export function ClientProofingGallery({
                           disabled={isPending}
                           onClick={() => toggleTag(img, t.key)}
                           className={cn(
-                            "inline-flex items-center gap-1 border px-2 py-1 text-[11px] font-medium transition-colors",
+                            "inline-flex items-center gap-1 rounded-[4px] border px-2 py-1 text-[11px] font-medium transition-colors",
                             active
                               ? t.activeClass
                               : "bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -834,7 +796,7 @@ export function ClientProofingGallery({
                 <a
                   href={resolveDownloadSrc(lightboxImage, clientToken)}
                   download
-                  className="inline-flex h-8 items-center gap-1.5 border border-[#3A332D] bg-[#221D19] px-3 text-xs font-medium text-[#F5F1EC] hover:border-[#FF6600]"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-[4px] border border-[#3A332D] bg-[#221D19] px-3 text-xs font-medium text-[#F5F1EC] hover:border-[#FF7A1F]"
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">Завантажити</span>
@@ -843,7 +805,7 @@ export function ClientProofingGallery({
               <button
                 type="button"
                 onClick={() => setLightboxId(null)}
-                className="flex h-8 w-8 items-center justify-center border border-[#3A332D] bg-[#221D19] hover:border-[#FF6600]"
+                className="flex h-8 w-8 items-center justify-center rounded-[4px] border border-[#3A332D] bg-[#221D19] hover:border-[#FF7A1F]"
                 aria-label="Закрити"
               >
                 <X className="h-4 w-4" />
@@ -861,7 +823,7 @@ export function ClientProofingGallery({
                     (lightboxIndex - 1 + visible.length) % visible.length;
                   setLightboxId(visible[prevIdx].id);
                 }}
-                className="absolute left-3 z-10 flex h-10 w-10 items-center justify-center border border-[#3A332D] bg-[#221D19]/90 hover:border-[#FF6600]"
+                className="absolute left-3 z-10 flex h-10 w-10 items-center justify-center rounded-[4px] border border-[#3A332D] bg-[#221D19]/90 hover:border-[#FF7A1F]"
                 aria-label="Попереднє фото"
               >
                 <ChevronLeft className="h-5 w-5" />
@@ -873,7 +835,7 @@ export function ClientProofingGallery({
               src={resolveDisplaySrc(lightboxImage, clientToken)}
               alt={lightboxImage.filename}
               onClick={(e) => e.stopPropagation()}
-              className="max-h-[72vh] max-w-full object-contain shadow-2xl"
+              className="max-h-[72vh] max-w-full rounded-none object-contain shadow-2xl"
             />
 
             {visible.length > 1 ? (
@@ -884,7 +846,7 @@ export function ClientProofingGallery({
                   const nextIdx = (lightboxIndex + 1) % visible.length;
                   setLightboxId(visible[nextIdx].id);
                 }}
-                className="absolute right-3 z-10 flex h-10 w-10 items-center justify-center border border-[#3A332D] bg-[#221D19]/90 hover:border-[#FF6600]"
+                className="absolute right-3 z-10 flex h-10 w-10 items-center justify-center rounded-[4px] border border-[#3A332D] bg-[#221D19]/90 hover:border-[#FF7A1F]"
                 aria-label="Наступне фото"
               >
                 <ChevronRight className="h-5 w-5" />

@@ -168,13 +168,13 @@ export function AppShell({
           <button
             type="button"
             onClick={() => setCommandOpen(true)}
-            className="flex w-full items-center justify-between rounded-none border bg-muted/40 px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="flex w-full items-center justify-between rounded-[4px] border bg-muted/40 px-3 py-2 text-xs text-muted-foreground transition-colors hover:border-foreground/25 hover:bg-muted hover:text-foreground"
           >
             <span className="flex items-center gap-2">
               <Search className="h-3.5 w-3.5" />
               <span>Швидкий пошук...</span>
             </span>
-            <kbd className="rounded-none border bg-background px-1.5 py-0.5 font-mono text-[10px]">
+            <kbd className="rounded-[3px] border bg-background px-1.5 py-0.5 font-mono text-[10px]">
               Ctrl+K
             </kbd>
           </button>
@@ -189,13 +189,18 @@ export function AppShell({
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "flex items-center gap-3 rounded-none px-3 py-2.5 text-sm font-medium transition-colors",
+                  "flex items-center gap-3 px-3 py-2.5 text-sm font-medium transition-colors",
                   active
-                    ? "border-l-2 border-[#FF6600] bg-secondary/75 font-semibold text-foreground"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    ? "rounded-r-[4px] border-l-[2.5px] border-[var(--brand-orange-text)] bg-secondary/80 font-semibold text-foreground"
+                    : "rounded-[4px] text-muted-foreground hover:bg-muted/70 hover:text-foreground"
                 )}
               >
-                <Icon className="h-4 w-4 shrink-0" />
+                <Icon
+                  className={cn(
+                    "h-4 w-4 shrink-0",
+                    active && "text-[var(--brand-orange-text)]"
+                  )}
+                />
                 <span>{item.label}</span>
               </Link>
             );
@@ -330,7 +335,7 @@ export function AppShell({
             onClick={() => setQuickOpen(false)}
           />
           <div
-            className="absolute inset-x-0 bottom-0 rounded-t-2xl border-t bg-card p-4 shadow-xl"
+            className="absolute inset-x-0 bottom-0 rounded-t-[10px] border-t bg-card p-4 shadow-xl"
             style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 1rem)" }}
           >
             <div className="mb-3 flex items-center justify-between">
@@ -349,33 +354,33 @@ export function AppShell({
               <Link
                 href="/leads?new=1"
                 onClick={() => setQuickOpen(false)}
-                className="flex items-center gap-2.5 rounded-xl border bg-background p-3 text-xs font-medium hover:bg-muted"
+                className="flex items-center gap-2.5 rounded-[6px] border bg-background p-3 text-xs font-medium transition-colors hover:border-foreground/25 hover:bg-muted"
               >
-                <KanbanSquare className="h-4 w-4 text-sky-600" />
+                <KanbanSquare className="h-4 w-4 text-[var(--brand-orange-text)]" />
                 <span>Новий лід</span>
               </Link>
               <Link
                 href="/shoots?new=1"
                 onClick={() => setQuickOpen(false)}
-                className="flex items-center gap-2.5 rounded-xl border bg-background p-3 text-xs font-medium hover:bg-muted"
+                className="flex items-center gap-2.5 rounded-[6px] border bg-background p-3 text-xs font-medium transition-colors hover:border-foreground/25 hover:bg-muted"
               >
-                <CalendarDays className="h-4 w-4 text-emerald-600" />
+                <CalendarDays className="h-4 w-4 text-[var(--brand-orange-text)]" />
                 <span>Нова зйомка</span>
               </Link>
               <Link
                 href="/clients"
                 onClick={() => setQuickOpen(false)}
-                className="flex items-center gap-2.5 rounded-xl border bg-background p-3 text-xs font-medium hover:bg-muted"
+                className="flex items-center gap-2.5 rounded-[6px] border bg-background p-3 text-xs font-medium transition-colors hover:border-foreground/25 hover:bg-muted"
               >
-                <Users className="h-4 w-4 text-indigo-600" />
+                <Users className="h-4 w-4 text-foreground/80" />
                 <span>Клієнти</span>
               </Link>
               <Link
                 href="/finances"
                 onClick={() => setQuickOpen(false)}
-                className="flex items-center gap-2.5 rounded-xl border bg-background p-3 text-xs font-medium hover:bg-muted"
+                className="flex items-center gap-2.5 rounded-[6px] border bg-background p-3 text-xs font-medium transition-colors hover:border-foreground/25 hover:bg-muted"
               >
-                <Wallet className="h-4 w-4 text-amber-600" />
+                <Wallet className="h-4 w-4 text-foreground/80" />
                 <span>Додати витрату</span>
               </Link>
             </div>
@@ -391,7 +396,7 @@ export function AppShell({
             onClick={() => setMoreOpen(false)}
           />
           <div
-            className="absolute inset-x-0 bottom-0 rounded-t-2xl border-t bg-card p-4 shadow-xl"
+            className="absolute inset-x-0 bottom-0 rounded-t-[10px] border-t bg-card p-4 shadow-xl"
             style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 1rem)" }}
           >
             <div className="mb-3 flex items-center justify-between">
@@ -416,13 +421,18 @@ export function AppShell({
                     href={item.href}
                     onClick={() => setMoreOpen(false)}
                     className={cn(
-                      "flex flex-col items-center justify-center gap-1.5 rounded-xl border p-3 text-xs font-medium transition-colors",
+                      "flex flex-col items-center justify-center gap-1.5 rounded-[6px] border p-3 text-xs font-medium transition-colors",
                       active
-                        ? "border-primary bg-primary text-primary-foreground"
+                        ? "border-[var(--brand-orange-text)] bg-secondary text-foreground"
                         : "bg-background text-foreground hover:bg-muted"
                     )}
                   >
-                    <Icon className="h-5 w-5" />
+                    <Icon
+                      className={cn(
+                        "h-5 w-5",
+                        active && "text-[var(--brand-orange-text)]"
+                      )}
+                    />
                     <span>{item.label}</span>
                   </Link>
                 );
@@ -448,11 +458,19 @@ export function AppShell({
                 href={item.href}
                 onClick={() => setMoreOpen(false)}
                 className={cn(
-                  "flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 py-1.5 text-[10px] sm:text-[11px] font-medium transition-colors",
+                  "relative flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 py-1.5 text-[10px] sm:text-[11px] font-medium transition-colors",
                   active ? "text-foreground" : "text-muted-foreground hover:text-foreground"
                 )}
               >
-                <Icon className={cn("h-5 w-5", active && "stroke-[2.25]")} />
+                {active ? (
+                  <span className="absolute inset-x-4 top-0 h-[2px] bg-[var(--brand-orange-text)]" />
+                ) : null}
+                <Icon
+                  className={cn(
+                    "h-5 w-5",
+                    active && "stroke-[2.25] text-[var(--brand-orange-text)]"
+                  )}
+                />
                 <span className="truncate">{item.label}</span>
               </Link>
             );
@@ -461,12 +479,15 @@ export function AppShell({
             type="button"
             onClick={() => setMoreOpen((v) => !v)}
             className={cn(
-              "flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 py-1.5 text-[10px] sm:text-[11px] font-medium transition-colors",
+              "relative flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 py-1.5 text-[10px] sm:text-[11px] font-medium transition-colors",
               isMoreActive || moreOpen
                 ? "text-foreground"
                 : "text-muted-foreground hover:text-foreground"
             )}
           >
+            {isMoreActive || moreOpen ? (
+              <span className="absolute inset-x-4 top-0 h-[2px] bg-[var(--brand-orange-text)]" />
+            ) : null}
             <Menu className="h-5 w-5" />
             <span>{uk.nav.more}</span>
           </button>

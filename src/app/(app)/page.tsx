@@ -221,9 +221,12 @@ export default async function DashboardPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+      <div className="flex flex-col gap-3 border-b pb-5 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-1">
+          <p className="t-label text-[11px] text-[var(--brand-orange-text)]">
+            Studio Overview
+          </p>
+          <h1 className="font-display text-2xl font-light tracking-[-0.02em] sm:text-3xl">
             {uk.dashboard.title}
           </h1>
           <p className="text-sm text-muted-foreground capitalize">
@@ -238,47 +241,47 @@ export default async function DashboardPage() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
+        <Card className="hover:border-foreground/25">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
+            <CardTitle className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
               {uk.dashboard.monthlyRevenue}
             </CardTitle>
-            <TrendingUp className="h-4 w-4 text-emerald-600" />
+            <TrendingUp className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
           </CardHeader>
           <CardContent className="space-y-1">
             {displayCurrencies.map((cur) => (
-              <div key={cur} className="text-2xl font-bold tracking-tight">
+              <div key={cur} className="t-num text-2xl font-medium tracking-tight">
                 {formatMoney(revenueByCurrency[cur], cur)}
               </div>
             ))}
             <p className="text-xs text-muted-foreground">
-              Зйомок за місяць: {monthShoots.length}
+              Зйомок за місяць: <span className="t-num font-medium text-foreground">{monthShoots.length}</span>
             </p>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="hover:border-foreground/25">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
+            <CardTitle className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
               {uk.dashboard.monthlyExpenses}
             </CardTitle>
-            <TrendingDown className="h-4 w-4 text-rose-600" />
+            <TrendingDown className="h-4 w-4 text-rose-600 dark:text-rose-400" />
           </CardHeader>
           <CardContent className="space-y-1">
             {displayCurrencies.map((cur) => (
-              <div key={cur} className="text-2xl font-bold tracking-tight">
+              <div key={cur} className="t-num text-2xl font-medium tracking-tight">
                 {formatMoney(expensesByCurrency[cur], cur)}
               </div>
             ))}
             <p className="text-xs text-muted-foreground">
-              Записів витрат: {monthExpenses.length}
+              Записів витрат: <span className="t-num font-medium text-foreground">{monthExpenses.length}</span>
             </p>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="hover:border-foreground/25">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
+            <CardTitle className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
               {uk.dashboard.netProfit}
             </CardTitle>
             <Wallet className="h-4 w-4 text-muted-foreground" />
@@ -290,11 +293,11 @@ export default async function DashboardPage() {
                 <div
                   key={cur}
                   className={cn(
-                    "text-2xl font-bold tracking-tight",
+                    "t-num text-2xl font-medium tracking-tight",
                     net > 0
-                      ? "text-emerald-600"
+                      ? "text-emerald-700 dark:text-emerald-400"
                       : net < 0
-                        ? "text-rose-600"
+                        ? "text-rose-700 dark:text-rose-400"
                         : "text-foreground"
                   )}
                 >
@@ -308,22 +311,22 @@ export default async function DashboardPage() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="hover:border-foreground/25">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
+            <CardTitle className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
               {uk.dashboard.activeLeads}
             </CardTitle>
-            <KanbanSquare className="h-4 w-4 text-sky-600" />
+            <KanbanSquare className="h-4 w-4 text-[var(--brand-orange-text)]" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold tracking-tight">
+            <div className="t-num text-2xl font-medium tracking-tight">
               {activeLeadsCount}
             </div>
             <Link
               href="/leads"
-              className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+              className="editorial-link mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-[var(--brand-orange-text)]"
             >
-              Перейти до воронки
+              <span>Перейти до воронки</span>
               <ArrowRight className="h-3 w-3" />
             </Link>
           </CardContent>
@@ -333,21 +336,26 @@ export default async function DashboardPage() {
       {/* Upcoming Shoots & Active Deadlines */}
       {monthlyGoal > 0 ? (
         <Card>
-          <CardContent className="space-y-2 p-4">
+          <CardContent className="space-y-2.5 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-              <span className="font-semibold">
+              <span className="font-medium">
                 Фінансова ціль місяця ({formatMoney(monthlyGoal, goalCurrency)})
               </span>
-              <span className="font-mono text-xs text-muted-foreground">
+              <span className="t-num text-xs text-muted-foreground">
                 {formatMoney(goalRevenue, goalCurrency)} · {goalPct}%
                 {goalRevenue < monthlyGoal
                   ? ` (залишилось ${formatMoney(monthlyGoal - goalRevenue, goalCurrency)})`
-                  : " (ціль досягнута!)"}
+                  : " (ціль досягнута)"}
               </span>
             </div>
-            <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
               <div
-                className="h-full rounded-full bg-emerald-500 transition-all"
+                className={cn(
+                  "h-full rounded-full transition-all duration-300",
+                  goalPct >= 100
+                    ? "bg-emerald-600 dark:bg-emerald-400"
+                    : "bg-[var(--brand-orange-text)]"
+                )}
                 style={{ width: `${goalPct}%` }}
               />
             </div>
@@ -402,7 +410,7 @@ export default async function DashboardPage() {
                         ) : null}
                       </div>
                     </div>
-                    <div className="shrink-0 text-sm font-semibold">
+                    <div className="t-num shrink-0 text-sm font-medium">
                       {formatMoney(Number(shoot.price), shoot.currency)}
                     </div>
                   </Link>
@@ -452,12 +460,12 @@ export default async function DashboardPage() {
                       </div>
                       <span
                         className={cn(
-                          "inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium",
+                          "t-num inline-flex shrink-0 items-center gap-1.5 rounded-[4px] border px-2.5 py-0.5 text-xs font-medium",
                           isOverdue
-                            ? "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-200"
+                            ? "border-rose-700/25 bg-rose-50/60 text-rose-900 dark:border-rose-500/30 dark:bg-rose-950/30 dark:text-rose-200"
                             : isUrgent
-                              ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
-                              : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                              ? "border-amber-700/25 bg-amber-50/60 text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-amber-200"
+                              : "border-border bg-muted/60 text-muted-foreground"
                         )}
                       >
                         {isOverdue ? (
@@ -480,10 +488,10 @@ export default async function DashboardPage() {
 
       {/* Contact Today: Client Follow-ups & Birthdays */}
       {clientFollowUps.length > 0 || upcomingBirthdays.length > 0 ? (
-        <Card className="border-[#FF6600]/40">
+        <Card className="border-[var(--brand-orange-text)]/35">
           <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="flex items-center gap-2 text-base font-semibold">
-              <PhoneCall className="h-4 w-4 text-[#FF6600]" />
+            <CardTitle className="flex items-center gap-2 text-base font-medium">
+              <PhoneCall className="h-4 w-4 text-[var(--brand-orange-text)]" />
               <span>Звʼязатися сьогодні та Дні народження</span>
             </CardTitle>
             <Link
@@ -504,7 +512,7 @@ export default async function DashboardPage() {
                 <Link
                   key={c.id}
                   href={`/clients/${c.id}`}
-                  className="flex items-center justify-between gap-3 border p-3 transition-colors hover:bg-muted/50"
+                  className="flex items-center justify-between gap-3 rounded-[6px] border p-3 transition-colors hover:border-foreground/25 hover:bg-muted/40"
                 >
                   <div className="min-w-0 space-y-0.5">
                     <p className="truncate font-medium">{c.name}</p>
@@ -514,17 +522,22 @@ export default async function DashboardPage() {
                   </div>
                   <span
                     className={cn(
-                      "shrink-0 px-2 py-0.5 text-xs font-medium",
+                      "t-num inline-flex shrink-0 items-center gap-1.5 rounded-[4px] border px-2 py-0.5 text-xs font-medium",
                       diffDays <= 0
-                        ? "bg-[#FF6600] text-[#1F1A17]"
-                        : "bg-secondary text-secondary-foreground"
+                        ? "border-[var(--brand-orange-text)]/35 bg-secondary text-[var(--brand-orange-text)]"
+                        : "border-border bg-muted/60 text-muted-foreground"
                     )}
                   >
-                    {diffDays < 0
-                      ? `Прострочено (${formatDateUk(fDate)})`
-                      : diffDays === 0
-                        ? "Сьогодні"
-                        : formatDateUk(fDate)}
+                    {diffDays <= 0 ? (
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#FF6600]" />
+                    ) : null}
+                    <span>
+                      {diffDays < 0
+                        ? `Прострочено (${formatDateUk(fDate)})`
+                        : diffDays === 0
+                          ? "Сьогодні"
+                          : formatDateUk(fDate)}
+                    </span>
                   </span>
                 </Link>
               );
@@ -534,10 +547,10 @@ export default async function DashboardPage() {
               <Link
                 key={`bday-${b.id}`}
                 href={`/clients/${b.id}`}
-                className="flex items-center justify-between gap-3 border border-amber-300/60 bg-amber-50/40 p-3 transition-colors hover:bg-amber-50 dark:border-amber-800/50 dark:bg-amber-950/20"
+                className="flex items-center justify-between gap-3 rounded-[6px] border border-border bg-secondary/40 p-3 transition-colors hover:border-foreground/25 hover:bg-secondary/70"
               >
                 <div className="flex min-w-0 items-center gap-2">
-                  <Cake className="h-4 w-4 shrink-0 text-[#FF6600]" />
+                  <Cake className="h-4 w-4 shrink-0 text-[var(--brand-orange-text)]" />
                   <div className="min-w-0">
                     <p className="truncate font-medium">{b.name}</p>
                     <p className="text-xs text-muted-foreground">
@@ -545,12 +558,15 @@ export default async function DashboardPage() {
                     </p>
                   </div>
                 </div>
-                <span className="shrink-0 bg-[#FF6600] px-2 py-0.5 text-xs font-semibold text-[#1F1A17]">
-                  {b.diffDays === 0
-                    ? "Сьогодні 🎂"
-                    : b.diffDays === 1
-                      ? "Завтра"
-                      : `Через ${b.diffDays} дн.`}
+                <span className="t-num inline-flex shrink-0 items-center gap-1.5 rounded-[4px] border border-[var(--brand-orange-text)]/35 bg-card px-2 py-0.5 text-xs font-medium text-[var(--brand-orange-text)]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#FF6600]" />
+                  <span>
+                    {b.diffDays === 0
+                      ? "Сьогодні"
+                      : b.diffDays === 1
+                        ? "Завтра"
+                        : `Через ${b.diffDays} дн.`}
+                  </span>
                 </span>
               </Link>
             ))}
@@ -601,10 +617,10 @@ export default async function DashboardPage() {
                     </div>
                     <span
                       className={cn(
-                        "inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-medium",
+                        "t-num inline-flex shrink-0 items-center rounded-[4px] border px-2.5 py-0.5 text-xs font-medium",
                         isDueOrOverdue
-                          ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
-                          : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                          ? "border-amber-700/25 bg-amber-50/60 text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-amber-200"
+                          : "border-border bg-muted/60 text-muted-foreground"
                       )}
                     >
                       {diffDays < 0

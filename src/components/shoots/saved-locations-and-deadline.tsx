@@ -41,9 +41,9 @@ export function DeadlinePresetsRow({
             onClick={() => onSelectPreset(days)}
             title="При перенесенні дати зйомки дедлайн зсунеться автоматично"
             className={cn(
-              "border px-1.5 py-0.5 font-mono text-[10px] transition-colors",
+              "rounded-[4px] border px-1.5 py-0.5 font-mono text-[10px] transition-colors",
               active
-                ? "border-[#FF6600] bg-[#FF6600] font-semibold text-[#1F1A17]"
+                ? "border-[var(--brand-orange-text)] bg-secondary font-semibold text-[var(--brand-orange-text)]"
                 : "border-border bg-background text-muted-foreground hover:text-foreground"
             )}
           >
@@ -112,7 +112,7 @@ export function SavedLocationsBar({
     <div className="flex flex-wrap items-center justify-between gap-1.5 border bg-secondary/35 px-2.5 py-1.5 text-xs">
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
-          <Star className="h-3 w-3 text-[#FF6600]" />
+          <Star className="h-3 w-3 text-[var(--brand-orange-text)]" />
           <span>Мої локації:</span>
         </span>
         {list.length === 0 ? (
@@ -152,7 +152,7 @@ export function SavedLocationsBar({
           type="button"
           disabled={isPending}
           onClick={handleSaveCurrent}
-          className="inline-flex items-center gap-1 border bg-background px-2 py-0.5 text-[11px] font-medium text-foreground hover:border-[#FF6600]"
+          className="inline-flex items-center gap-1 rounded-[4px] border bg-background px-2 py-0.5 text-[11px] font-medium text-foreground transition-colors hover:border-[var(--brand-orange-text)]"
         >
           {justSaved ? (
             <>
@@ -161,7 +161,7 @@ export function SavedLocationsBar({
             </>
           ) : (
             <>
-              <Star className="h-3 w-3 fill-[#FF6600] text-[#FF6600]" />
+              <Star className="h-3 w-3 fill-[var(--brand-orange-text)] text-[var(--brand-orange-text)]" />
               <span>Зберегти ★</span>
             </>
           )}

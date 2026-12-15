@@ -93,7 +93,7 @@ export default async function ClientDetailPage({
           </Link>
           <div className="flex flex-wrap items-center gap-3">
             <ClientAvatar name={client.name} avatarUrl={client.avatarUrl} size="lg" />
-            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+            <h1 className="font-display text-2xl font-light tracking-[-0.02em] sm:text-3xl">
               {client.name}
             </h1>
             <Badge variant="secondary" className="gap-1">

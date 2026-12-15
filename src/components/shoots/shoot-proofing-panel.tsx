@@ -581,7 +581,7 @@ export function ShootProofingPanel({
                 className={cn(
                   "overflow-hidden border bg-card",
                   (img.isFavorite || img.tags.length > 0) &&
-                    "ring-1 ring-[#FF6600]"
+                    "ring-1 ring-[var(--brand-orange-text)]"
                 )}
               >
                 <div className="relative aspect-square bg-muted">
@@ -600,7 +600,7 @@ export function ShootProofingPanel({
                   {img.tags.length > 0 ? (
                     <div className="absolute bottom-1.5 left-1.5 flex flex-wrap gap-1">
                       {img.tags.includes("RETOUCH") ? (
-                        <span className="inline-flex items-center gap-0.5 bg-[#FF6600] px-1.5 py-0.5 text-[9px] font-semibold text-[#1F1A17]">
+                        <span className="inline-flex items-center gap-0.5 border border-[var(--brand-orange-text)]/40 bg-secondary px-1.5 py-0.5 text-[9px] font-semibold text-[var(--brand-orange-text)]">
                           <Sparkles className="h-2.5 w-2.5" />
                           Ретуш
                         </span>

@@ -9,7 +9,6 @@ import {
   FileCheck2,
   Mail,
   Phone,
-  Sparkles,
   XCircle,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -142,19 +141,21 @@ export function ClientQuoteView({
           </div>
         )}
         <Badge
-          variant="secondary"
-          className="gap-1.5 px-3 py-1 text-xs font-medium text-[#1F1A17]"
-          style={{
-            backgroundColor:
-              studio.brandColor && studio.brandColor !== "#18181b"
-                ? studio.brandColor
-                : "#FF6600",
-          }}
+          variant="outline"
+          className="gap-1.5 border-[#E6E0D9] bg-[#F3E6DA] px-3 py-1 text-xs font-medium text-[#1F1A17]"
         >
-          <Sparkles className="h-3.5 w-3.5" />
+          <span
+            className="h-1.5 w-1.5 rounded-full"
+            style={{
+              backgroundColor:
+                studio.brandColor && studio.brandColor !== "#18181b"
+                  ? studio.brandColor
+                  : "#FF6600",
+            }}
+          />
           <span>{studio.businessName}</span>
         </Badge>
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+        <h1 className="font-display text-2xl font-light tracking-[-0.02em] sm:text-3xl">
           {title}
         </h1>
         <p className="text-sm text-muted-foreground">

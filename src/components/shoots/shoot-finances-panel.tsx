@@ -152,7 +152,12 @@ export function ShootFinancesPanel({
         <CardTitle className="flex items-center gap-2 text-base">
           <span>{uk.shoots.finances.title}</span>
           {isTfp ? (
-            <Badge className="bg-violet-600 text-[10px] text-white">TFP</Badge>
+            <Badge
+              variant="outline"
+              className="border-border bg-secondary text-[10px] font-medium text-foreground"
+            >
+              TFP
+            </Badge>
           ) : null}
           {redeemedCertificate ? (
             <Badge className="bg-emerald-600 text-[10px] text-white">
@@ -297,7 +302,7 @@ export function ShootFinancesPanel({
                   }
                   className="h-8 gap-1 text-xs"
                 >
-                  <Gift className="h-3.5 w-3.5 text-[#FF6600]" />
+                  <Gift className="h-3.5 w-3.5 text-[var(--brand-orange-text)]" />
                   <span>Погасити сертифікатом</span>
                 </Button>
               </div>

@@ -233,7 +233,7 @@ export function ShootsWorkspace({
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+          <h1 className="font-display text-2xl font-light tracking-[-0.02em] sm:text-3xl">
             {uk.shoots.title}
           </h1>
           <p className="text-sm text-muted-foreground">{uk.shoots.subtitle}</p>
@@ -306,7 +306,7 @@ export function ShootsWorkspace({
               <Link
                 href="/settings"
                 className={cn(
-                  "border px-2 py-0.5 text-[11px] font-medium transition-colors hover:border-[#FF6600]",
+                  "rounded-[4px] border px-2 py-0.5 text-[11px] font-medium transition-colors hover:border-[var(--brand-orange-text)]",
                   showPublicAvailability
                     ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
                     : "border-border bg-secondary/40 text-muted-foreground"
@@ -492,7 +492,7 @@ export function ShootsWorkspace({
                           isToday
                             ? "bg-primary text-primary-foreground"
                             : selectedDayKey === key
-                              ? "border border-[#FF6600] bg-[#FF6600]/15 text-foreground"
+                              ? "rounded-[4px] border border-[var(--brand-orange-text)] bg-secondary text-foreground"
                               : "hover:bg-muted"
                         )}
                       >

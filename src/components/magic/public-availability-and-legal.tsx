@@ -112,8 +112,8 @@ export function PublicGoldenHourHint({
   const copy = CAL_COPY[lang];
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5 border border-[#FF6600]/40 bg-[#FF6600]/8 px-2.5 py-1.5 text-xs text-[#1F1A17]">
-      <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#FF6600]" />
+    <div className="flex flex-wrap items-center gap-1.5 rounded-[4px] border border-[#E6E0D9] bg-[#F3E6DA]/60 px-2.5 py-1.5 text-xs text-[#1F1A17]">
+      <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#A84300]" />
       <span>
         {copy.goldenLabel} ({sun.locationLabel}):{" "}
         <strong>
@@ -232,18 +232,18 @@ export function PublicAvailabilityCalendar({
               disabled={disabled}
               onClick={() => onSelectYmd(ymd)}
               className={cn(
-                "flex h-9 items-center justify-center border text-xs transition-colors",
+                "flex h-9 items-center justify-center rounded-[4px] border text-xs transition-colors",
                 !inMonth && "opacity-35",
                 isSelected
-                  ? "border-[#1F1A17] font-semibold text-[#1F1A17]"
+                  ? "border-[#1F1A17] border-b-2 bg-[#1F1A17] font-semibold text-[#FAF8F5]"
                   : isPast
                     ? "cursor-not-allowed border-transparent bg-[#FAF8F5] text-[#6B625B]/40"
                     : isBusy
                       ? "cursor-not-allowed border-[#E6E0D9] bg-[#F3EDE6] text-[#6B625B]/65 line-through"
-                      : "border-[#E6E0D9] bg-[#FFFFFF] text-[#1F1A17] hover:border-[#FF6600] hover:bg-[#FAF8F5]"
+                      : "border-[#E6E0D9] bg-[#FFFFFF] text-[#1F1A17] hover:border-[#A84300] hover:bg-[#FAF8F5]"
               )}
               style={
-                isSelected ? { backgroundColor: brandColor } : undefined
+                isSelected ? { borderBottomColor: brandColor } : undefined
               }
             >
               {d.getDate()}
@@ -387,12 +387,12 @@ export function PublicLegalFooter({
           onClick={() => setModal(null)}
         >
           <div
-            className="max-h-[85vh] w-full max-w-lg space-y-3 overflow-y-auto border border-[#E6E0D9] bg-[#FFFFFF] p-5 text-[#1F1A17]"
+            className="max-h-[85vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-[6px] border border-[#E6E0D9] bg-[#FFFFFF] p-5 text-[#1F1A17]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-[#E6E0D9] pb-2.5">
               <h3 className="flex items-center gap-1.5 text-sm font-semibold">
-                <ShieldCheck className="h-4 w-4 text-[#FF6600]" />
+                <ShieldCheck className="h-4 w-4 text-[#A84300]" />
                 <span>
                   {modal === "impressum"
                     ? copy.impressumTitle
