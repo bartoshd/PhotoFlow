@@ -8,7 +8,6 @@ import {
   Globe,
   MapPin,
   Send,
-  Sparkles,
 } from "lucide-react";
 import {
   PublicAvailabilityCalendar,
@@ -16,7 +15,6 @@ import {
   PublicLegalFooter,
   type PublicLegalInfo,
 } from "@/components/magic/public-availability-and-legal";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -423,19 +421,19 @@ export function PublicBriefForm({
             <div>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/brand/bartosh-logo_light-bg.svg"
-                alt="BARTOSH photography"
-                className="h-8 w-auto"
+                src="/brand/bartosh-film-logo_light-bg.png"
+                alt="BARTOSH Photography & Film"
+                className="h-9 w-auto object-contain"
               />
-              <p className="mt-0.5 text-[9px] font-medium uppercase tracking-[0.28em] text-muted-foreground">
+              <p className="mt-1 text-[10px] font-medium uppercase tracking-[0.28em] text-[#A84300]">
                 {t.badge}
               </p>
             </div>
           )}
         </div>
 
-        <div className="flex items-center gap-1 self-start border bg-card p-1 sm:self-auto">
-          <Globe className="ml-1.5 h-3.5 w-3.5 text-muted-foreground" />
+        <div className="flex items-center gap-1 self-start rounded-[4px] border border-[#E6E0D9] bg-white p-1 sm:self-auto">
+          <Globe className="ml-1.5 h-3.5 w-3.5 text-[#6B625B]" />
           {(
             [
               ["uk", "UA"],
@@ -448,16 +446,11 @@ export function PublicBriefForm({
               type="button"
               onClick={() => setLang(code)}
               className={cn(
-                "px-2.5 py-1 text-xs font-medium transition-colors",
+                "rounded-[3px] px-2.5 py-1 text-xs font-medium transition-colors",
                 lang === code
-                  ? "text-[#1F1A17]"
-                  : "text-muted-foreground hover:text-foreground"
+                  ? "bg-[#1F1A17] text-[#FAF8F5]"
+                  : "text-[#6B625B] hover:text-[#1F1A17]"
               )}
-              style={
-                lang === code
-                  ? { backgroundColor: effectiveBrandColor }
-                  : undefined
-              }
             >
               {label}
             </button>
@@ -467,38 +460,59 @@ export function PublicBriefForm({
       ) : null}
 
       {submitted ? (
-        <Card className="border-emerald-300 dark:border-emerald-800">
-          <CardContent className="space-y-4 py-10 text-center">
-            <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-600" />
-            <div className="space-y-1">
-              <h2 className="text-xl font-bold">{t.successTitle}</h2>
-              <p className="mx-auto max-w-md text-sm text-muted-foreground">
+        <Card className="rounded-none border-[#E6E0D9] bg-white shadow-none">
+          <CardContent className="space-y-4 py-12 text-center">
+            <CheckCircle2 className="mx-auto h-11 w-11 text-emerald-600" />
+            <div className="space-y-1.5">
+              <h2 className="text-2xl font-light tracking-[-0.02em] text-[#1F1A17]">
+                {t.successTitle}
+              </h2>
+              <p className="mx-auto max-w-md text-sm text-[#6B625B]">
                 {t.successBody}
               </p>
             </div>
-            <Button type="button" variant="outline" onClick={resetForm}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={resetForm}
+              className="rounded-[4px] border-[#E6E0D9] text-[#1F1A17] hover:bg-[#F3E6DA]/50"
+            >
               {t.submitAnother}
             </Button>
           </CardContent>
         </Card>
       ) : (
-        <Card>
-          <CardHeader className="space-y-1.5">
-            <Badge variant="secondary" className="w-fit gap-1 text-xs">
-              <Sparkles className="h-3 w-3" />
-              <span>{t.badge}</span>
-            </Badge>
-            <CardTitle className="text-2xl font-bold tracking-tight">
+        <Card className="relative rounded-none border-[#E6E0D9] bg-white shadow-none">
+          <span
+            className="pointer-events-none absolute right-4 top-4 h-3 w-3 border-r-2 border-t-2"
+            style={{ borderColor: effectiveBrandColor }}
+          />
+          <span
+            className="pointer-events-none absolute bottom-4 right-4 h-3 w-3 border-b-2 border-r-2"
+            style={{ borderColor: effectiveBrandColor }}
+          />
+
+          <CardHeader className="space-y-3 border-b border-[#E6E0D9] pb-6">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.26em] text-[#A84300]">
+              {t.badge}
+            </p>
+            <CardTitle className="text-2xl font-light tracking-[-0.02em] text-[#1F1A17] sm:text-3xl">
               {t.heading}
             </CardTitle>
-            <p className="text-sm text-muted-foreground">{t.subheading}</p>
+            <div
+              className="h-[2px] w-10"
+              style={{ backgroundColor: effectiveBrandColor }}
+            />
+            <p className="text-sm leading-relaxed text-[#6B625B]">
+              {t.subheading}
+            </p>
           </CardHeader>
 
-          <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-6">
+          <CardContent className="pt-6">
+            <form onSubmit={handleSubmit} className="space-y-7">
               {/* Contact */}
-              <div className="space-y-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <div className="space-y-3.5">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#6B625B]">
                   {t.sectionContact}
                 </p>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -670,8 +684,8 @@ export function PublicBriefForm({
               </div>
 
               {/* Vision */}
-              <div className="space-y-3 border-t pt-5">
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <div className="space-y-3.5 border-t border-[#E6E0D9] pt-6">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#6B625B]">
                   {t.sectionVision}
                 </p>
                 <div className="space-y-1.5">
