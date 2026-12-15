@@ -25,7 +25,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { uk } from "@/lib/i18n/uk";
-import { toDateTimeLocalValue } from "@/lib/utils";
+import {
+  addHoursToDateTimeLocal,
+  syncEndDateWithStartDate,
+  toDateTimeLocalValue,
+} from "@/lib/utils";
 
 export function ConvertToShootDialog({
   lead,
@@ -47,6 +51,8 @@ export function ConvertToShootDialog({
   const defaultStart = lead.desiredDate
     ? `${lead.desiredDate.slice(0, 10)}T12:00`
     : toDateTimeLocalValue(new Date());
+  const [startVal, setStartVal] = useState(defaultStart);
+  const [endVal, setEndVal] = useState(addHoursToDateTimeLocal(defaultStart, 2));
 
   function handleSubmit(formData: FormData) {
     setError(null);
@@ -76,6 +82,11 @@ export function ConvertToShootDialog({
         if (next) {
           setClientId(lead.clientId ?? "__none__");
           setCurrency(lead.currency);
+          const nextStart = lead.desiredDate
+            ? `${lead.desiredDate.slice(0, 10)}T12:00`
+            : toDateTimeLocalValue(new Date());
+          setStartVal(nextStart);
+          setEndVal(addHoursToDateTimeLocal(nextStart, 2));
           setError(null);
         }
       }}
@@ -160,7 +171,7 @@ export function ConvertToShootDialog({
             </div>
           ) : null}
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="space-y-2">
               <Label htmlFor="convert-start">{uk.shoots.fields.startTime} *</Label>
               <Input
@@ -168,7 +179,36 @@ export function ConvertToShootDialog({
                 name="startTime"
                 type="datetime-local"
                 required
-                defaultValue={defaultStart}
+                value={startVal}
+                onChange={(e) => {
+                  const prevStart = startVal;
+                  const nextStart = e.target.value;
+                  setStartVal(nextStart);
+                  setEndVal((prevEnd) =>
+                    syncEndDateWithStartDate(prevStart, nextStart, prevEnd)
+                  );
+                }}
+              />
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="convert-end">{uk.shoots.fields.endTime}</Label>
+                {endVal ? (
+                  <button
+                    type="button"
+                    onClick={() => setEndVal("")}
+                    className="text-[11px] text-muted-foreground hover:text-foreground"
+                  >
+                    Очистити
+                  </button>
+                ) : null}
+              </div>
+              <Input
+                id="convert-end"
+                name="endTime"
+                type="datetime-local"
+                value={endVal}
+                onChange={(e) => setEndVal(e.target.value)}
               />
             </div>
             <div className="space-y-2">

@@ -1,0 +1,6 @@
+-- AlterTable
+ALTER TABLE "Client" ADD COLUMN IF NOT EXISTS "portfolioConsent" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "Client" ADD COLUMN IF NOT EXISTS "portfolioConsentAt" TIMESTAMP(3);
+
+-- AlterTable
+ALTER TABLE "Lead" ADD COLUMN IF NOT EXISTS "lostReason" TEXT;

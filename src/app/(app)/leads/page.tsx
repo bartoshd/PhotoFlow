@@ -76,6 +76,7 @@ export default async function LeadsPage() {
     nextActionAt: l.nextActionAt ? l.nextActionAt.toISOString() : null,
     nextActionNote: l.nextActionNote,
     stageChangedAt: l.stageChangedAt.toISOString(),
+    lostReason: l.lostReason,
     notes: l.notes,
     shootId: l.shoot?.id ?? null,
     brief: l.brief

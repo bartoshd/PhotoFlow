@@ -463,6 +463,7 @@ function QuoteFormDialog({
   clients,
   leads,
   initialLeadId,
+  initialClientId,
   controlledOpen,
   onControlledOpenChange,
   trigger,
@@ -471,6 +472,7 @@ function QuoteFormDialog({
   clients: OfferClientOption[];
   leads: OfferLeadOption[];
   initialLeadId?: string | null;
+  initialClientId?: string | null;
   controlledOpen?: boolean;
   onControlledOpenChange?: (open: boolean) => void;
   trigger?: React.ReactNode;
@@ -514,13 +516,22 @@ function QuoteFormDialog({
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
-    if (!initialLead) return;
-    setSelectedLeadId(initialLead.id);
-    setSelectedClientId(initialLead.clientId ?? "__none__");
-    setClientName(initialLead.clientName ?? "");
-    setTitle(`Пропозиція: ${initialLead.title}`);
-    setCurrency(initialLead.currency);
-  }, [initialLead]);
+    if (initialLead) {
+      setSelectedLeadId(initialLead.id);
+      setSelectedClientId(initialLead.clientId ?? "__none__");
+      setClientName(initialLead.clientName ?? "");
+      setTitle(`Пропозиція: ${initialLead.title}`);
+      setCurrency(initialLead.currency);
+      return;
+    }
+    if (initialClientId) {
+      const c = clients.find((x) => x.id === initialClientId);
+      if (c) {
+        setSelectedClientId(c.id);
+        setClientName(c.name);
+      }
+    }
+  }, [initialLead, initialClientId, clients]);
 
   function applyPackage(packageId: string) {
     const pkg = packages.find((p) => p.id === packageId);
@@ -955,6 +966,7 @@ export function OffersWorkspace({
   leads: OfferLeadOption[];
 }) {
   const [quickLeadId, setQuickLeadId] = useState<string | null>(null);
+  const [quickClientId, setQuickClientId] = useState<string | null>(null);
   const [quickQuoteOpen, setQuickQuoteOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
 
@@ -962,10 +974,13 @@ export function OffersWorkspace({
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const leadId = params.get("leadId");
-    if (leadId) {
-      setQuickLeadId(leadId);
+    const clientId = params.get("clientId");
+    if (leadId || clientId) {
+      if (leadId) setQuickLeadId(leadId);
+      if (clientId) setQuickClientId(clientId);
       setQuickQuoteOpen(true);
       params.delete("leadId");
+      params.delete("clientId");
       const next = params.toString();
       window.history.replaceState(null, "", next ? `?${next}` : window.location.pathname);
     }
@@ -1008,6 +1023,7 @@ export function OffersWorkspace({
             clients={clients}
             leads={leads}
             initialLeadId={quickLeadId}
+            initialClientId={quickClientId}
             controlledOpen={quickQuoteOpen}
             onControlledOpenChange={setQuickQuoteOpen}
           />

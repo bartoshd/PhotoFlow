@@ -177,13 +177,17 @@ export function ShootsWorkspace({
   const [statusFilter, setStatusFilter] = useState<"ALL" | ShootStatus>("ALL");
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddStart, setQuickAddStart] = useState<string | undefined>();
+  const [quickAddClientId, setQuickAddClientId] = useState<string | undefined>();
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     if (params.get("new") === "1") {
+      const cId = params.get("clientId");
+      if (cId) setQuickAddClientId(cId);
       setQuickAddOpen(true);
       params.delete("new");
+      params.delete("clientId");
       const next = params.toString();
       window.history.replaceState(null, "", next ? `?${next}` : window.location.pathname);
     }
@@ -261,6 +265,7 @@ export function ShootsWorkspace({
             savedLocations={savedLocations}
             studioAddress={studioAddress}
             defaultStartTime={quickAddStart}
+            defaultClientId={quickAddClientId}
             controlledOpen={quickAddOpen}
             onControlledOpenChange={setQuickAddOpen}
           />

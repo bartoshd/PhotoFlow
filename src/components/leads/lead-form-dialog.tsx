@@ -59,6 +59,7 @@ export interface LeadItem {
   nextActionAt?: string | null;
   nextActionNote?: string | null;
   stageChangedAt?: string;
+  lostReason?: string | null;
   notes: string | null;
   shootId: string | null;
   brief?: {
@@ -83,10 +84,19 @@ const LEAD_STATUS_ORDER: LeadStatus[] = [
   "LOST",
 ];
 
+export const LOST_REASON_PRESETS = [
+  "Ціна / бюджет",
+  "Дата вже зайнята",
+  "Не вийшов на звʼязок",
+  "Обрали іншого фотографа",
+  "Зміна планів клієнта",
+] as const;
+
 export function LeadFormDialog({
   lead,
   clients,
   defaultStatus = "NEW",
+  defaultClientId,
   trigger,
   controlledOpen,
   onControlledOpenChange,
@@ -94,6 +104,7 @@ export function LeadFormDialog({
   lead?: LeadItem;
   clients: SimpleClientOption[];
   defaultStatus?: LeadStatus;
+  defaultClientId?: string;
   trigger?: React.ReactNode;
   controlledOpen?: boolean;
   onControlledOpenChange?: (open: boolean) => void;
@@ -102,8 +113,11 @@ export function LeadFormDialog({
   const open = controlledOpen ?? internalOpen;
   const setOpen = onControlledOpenChange ?? setInternalOpen;
   const [status, setStatus] = useState<LeadStatus>(lead?.status ?? defaultStatus);
-  const [clientId, setClientId] = useState<string>(lead?.clientId ?? "__none__");
+  const [clientId, setClientId] = useState<string>(
+    lead?.clientId ?? defaultClientId ?? "__none__"
+  );
   const [currency, setCurrency] = useState<Currency>(lead?.currency ?? "EUR");
+  const [lostReason, setLostReason] = useState<string>(lead?.lostReason ?? "");
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -114,6 +128,7 @@ export function LeadFormDialog({
     formData.set("status", status);
     formData.set("currency", currency);
     formData.set("clientId", clientId === "__none__" ? "" : clientId);
+    formData.set("lostReason", status === "LOST" ? lostReason : "");
 
     startTransition(async () => {
       const res =
@@ -150,8 +165,9 @@ export function LeadFormDialog({
         setOpen(next);
         if (next) {
           setStatus(lead?.status ?? defaultStatus);
-          setClientId(lead?.clientId ?? "__none__");
+          setClientId(lead?.clientId ?? defaultClientId ?? "__none__");
           setCurrency(lead?.currency ?? "EUR");
+          setLostReason(lead?.lostReason ?? "");
           setError(null);
         }
       }}
@@ -299,6 +315,37 @@ export function LeadFormDialog({
               />
             </div>
           </div>
+
+          {status === "LOST" ? (
+            <div className="space-y-2 rounded-lg border border-rose-700/25 bg-rose-50/40 p-3 dark:border-rose-500/30 dark:bg-rose-950/20">
+              <Label htmlFor="lead-lost-reason" className="text-xs">
+                Причина втрати ліда
+              </Label>
+              <div className="flex flex-wrap gap-1.5">
+                {LOST_REASON_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setLostReason(preset)}
+                    className={`rounded-[4px] border px-2 py-0.5 text-[11px] transition-colors ${
+                      lostReason === preset
+                        ? "border-rose-600 bg-rose-600 text-white"
+                        : "border-border bg-background text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+              <Input
+                id="lead-lost-reason"
+                value={lostReason}
+                onChange={(e) => setLostReason(e.target.value)}
+                placeholder="Або вкажіть іншу причину..."
+                className="h-8 text-xs"
+              />
+            </div>
+          ) : null}
 
           <div className="space-y-2">
             <Label htmlFor="lead-notes">{uk.leads.fields.notes}</Label>

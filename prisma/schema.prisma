@@ -136,6 +136,8 @@ model Client {
   followUpAt     DateTime?
   followUpNote   String?
   lastBirthdayNotifiedYear Int?
+  portfolioConsent   Boolean  @default(false)
+  portfolioConsentAt DateTime?
   tags           String[]   @default([])
   notes          String?    @db.Text
   syncUpdatedAt  DateTime?
@@ -167,6 +169,7 @@ model Lead {
   nextActionAt   DateTime?
   nextActionNote String?
   stageChangedAt DateTime   @default(now())
+  lostReason     String?
   notes          String?    @db.Text
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt

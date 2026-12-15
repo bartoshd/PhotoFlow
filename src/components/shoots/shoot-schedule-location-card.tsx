@@ -19,9 +19,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { uk } from "@/lib/i18n/uk";
 import {
+  addHoursToDateTimeLocal,
   formatDateTimeUk,
   formatDateUk,
   resolveShootLocationDisplay,
+  syncEndDateWithStartDate,
   toDateInputValue,
   toDateTimeLocalValue,
 } from "@/lib/utils";
@@ -53,8 +55,13 @@ export function ShootScheduleLocationCard({
   const [editing, setEditing] = useState(false);
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [startVal, setStartVal] = useState(toDateTimeLocalValue(startTime));
-  const [endVal, setEndVal] = useState(toDateTimeLocalValue(endTime));
+  const initialStart = toDateTimeLocalValue(startTime);
+  const [startVal, setStartVal] = useState(initialStart);
+  const [endVal, setEndVal] = useState(
+    endTime
+      ? toDateTimeLocalValue(endTime)
+      : addHoursToDateTimeLocal(initialStart, 2)
+  );
   const [deadlineVal, setDeadlineVal] = useState(
     toDateInputValue(deliveryDeadline)
   );
@@ -104,8 +111,13 @@ export function ShootScheduleLocationCard({
             className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
             onClick={() => {
               setError(null);
-              setStartVal(toDateTimeLocalValue(startTime));
-              setEndVal(toDateTimeLocalValue(endTime));
+              const nextStart = toDateTimeLocalValue(startTime);
+              setStartVal(nextStart);
+              setEndVal(
+                endTime
+                  ? toDateTimeLocalValue(endTime)
+                  : addHoursToDateTimeLocal(nextStart, 2)
+              );
               setDeadlineVal(toDateInputValue(deliveryDeadline));
               setDeadlineOffset(deadlineDaysOffset);
               setClearOffset(false);
@@ -194,8 +206,12 @@ export function ShootScheduleLocationCard({
                   required
                   value={startVal}
                   onChange={(e) => {
+                    const prevStart = startVal;
                     const nextStart = e.target.value;
                     setStartVal(nextStart);
+                    setEndVal((prevEnd) =>
+                      syncEndDateWithStartDate(prevStart, nextStart, prevEnd)
+                    );
                     if (deadlineOffset) {
                       const nextDl = addDaysToLocalInputDate(
                         nextStart,
@@ -207,9 +223,30 @@ export function ShootScheduleLocationCard({
                 />
               </div>
               <div className="space-y-1">
-                <Label htmlFor="quick-end" className="text-xs">
-                  {uk.shoots.fields.endTime}
-                </Label>
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="quick-end" className="text-xs">
+                    {uk.shoots.fields.endTime}
+                  </Label>
+                  {endVal ? (
+                    <button
+                      type="button"
+                      onClick={() => setEndVal("")}
+                      className="text-[11px] text-muted-foreground hover:text-foreground"
+                    >
+                      Очистити
+                    </button>
+                  ) : startVal ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEndVal(addHoursToDateTimeLocal(startVal, 2))
+                      }
+                      className="text-[11px] text-[var(--brand-orange-text)] hover:underline"
+                    >
+                      Той самий день (+2г)
+                    </button>
+                  ) : null}
+                </div>
                 <Input
                   id="quick-end"
                   name="endTime"

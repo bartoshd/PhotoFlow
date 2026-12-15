@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import type { ClientType } from "@prisma/client";
+import { AlertTriangle } from "lucide-react";
 import { createClientAction, updateClientAction } from "@/app/actions/clients";
 import { LANGUAGE_OPTIONS, TAG_PRESETS } from "@/components/shared/crm-helpers";
 import { Badge } from "@/components/ui/badge";
@@ -24,6 +26,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  normalizeEmailKey,
+  normalizeNameKey,
+  normalizePhoneDigits,
+  normalizeSocialHandle,
+  type DedupCandidateClient,
+} from "@/lib/client-dedup";
 import { uk } from "@/lib/i18n/uk";
 import { toDateInputValue } from "@/lib/utils";
 
@@ -44,16 +53,19 @@ export interface ClientFormValues {
   birthDate?: string | null;
   followUpAt?: string | null;
   followUpNote?: string | null;
+  portfolioConsent?: boolean;
   tags?: string[];
   notes: string | null;
 }
 
 export function ClientFormDialog({
   client,
+  existingClients = [],
   trigger,
   defaultOpen = false,
 }: {
   client?: ClientFormValues;
+  existingClients?: DedupCandidateClient[];
   trigger: React.ReactNode;
   defaultOpen?: boolean;
 }) {
@@ -62,10 +74,41 @@ export function ClientFormDialog({
   const [tagsInput, setTagsInput] = useState<string>(
     (client?.tags ?? []).join(", ")
   );
+  const [portfolioConsent, setPortfolioConsent] = useState<boolean>(
+    client?.portfolioConsent ?? false
+  );
+  const [draftName, setDraftName] = useState(client?.name ?? "");
+  const [draftPhone, setDraftPhone] = useState(client?.phone ?? "");
+  const [draftEmail, setDraftEmail] = useState(client?.email ?? "");
+  const [draftIg, setDraftIg] = useState(client?.instagram ?? "");
+  const [draftTg, setDraftTg] = useState(client?.telegram ?? "");
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const isEdit = Boolean(client?.id);
+
+  const possibleMatches = useMemo(() => {
+    if (isEdit || existingClients.length === 0) return [];
+    const nName = normalizeNameKey(draftName);
+    const nPhone = normalizePhoneDigits(draftPhone);
+    const nEmail = normalizeEmailKey(draftEmail);
+    const nIg = normalizeSocialHandle(draftIg);
+    const nTg = normalizeSocialHandle(draftTg);
+    if (!nName && !nPhone && !nEmail && !nIg && !nTg) return [];
+
+    return existingClients
+      .filter((c) => {
+        if (nPhone && (normalizePhoneDigits(c.phone) === nPhone || normalizePhoneDigits(c.whatsapp) === nPhone)) {
+          return true;
+        }
+        if (nEmail && normalizeEmailKey(c.email) === nEmail) return true;
+        if (nIg && normalizeSocialHandle(c.instagram) === nIg) return true;
+        if (nTg && normalizeSocialHandle(c.telegram) === nTg) return true;
+        if (nName && normalizeNameKey(c.name) === nName) return true;
+        return false;
+      })
+      .slice(0, 3);
+  }, [isEdit, existingClients, draftName, draftPhone, draftEmail, draftIg, draftTg]);
 
   function togglePresetTag(preset: string) {
     const current = tagsInput
@@ -83,6 +126,7 @@ export function ClientFormDialog({
     setError(null);
     formData.set("type", type);
     formData.set("tags", tagsInput);
+    formData.set("portfolioConsent", String(portfolioConsent));
 
     startTransition(async () => {
       const res =
@@ -112,6 +156,12 @@ export function ClientFormDialog({
         if (next) {
           setType(client?.type ?? "INDIVIDUAL");
           setTagsInput((client?.tags ?? []).join(", "));
+          setPortfolioConsent(client?.portfolioConsent ?? false);
+          setDraftName(client?.name ?? "");
+          setDraftPhone(client?.phone ?? "");
+          setDraftEmail(client?.email ?? "");
+          setDraftIg(client?.instagram ?? "");
+          setDraftTg(client?.telegram ?? "");
           setError(null);
         }
       }}
@@ -153,6 +203,7 @@ export function ClientFormDialog({
                 name="name"
                 required
                 defaultValue={client?.name ?? ""}
+                onChange={(e) => setDraftName(e.target.value)}
                 placeholder="Олена Коваленко"
               />
             </div>
@@ -192,6 +243,7 @@ export function ClientFormDialog({
                 id="client-phone"
                 name="phone"
                 defaultValue={client?.phone ?? ""}
+                onChange={(e) => setDraftPhone(e.target.value)}
                 placeholder="+380 67 000 00 00"
               />
             </div>
@@ -202,6 +254,7 @@ export function ClientFormDialog({
                 name="email"
                 type="email"
                 defaultValue={client?.email ?? ""}
+                onChange={(e) => setDraftEmail(e.target.value)}
                 placeholder="client@example.com"
               />
             </div>
@@ -216,6 +269,7 @@ export function ClientFormDialog({
                 id="client-telegram"
                 name="telegram"
                 defaultValue={client?.telegram ?? ""}
+                onChange={(e) => setDraftTg(e.target.value)}
                 placeholder="@username"
               />
             </div>
@@ -227,6 +281,7 @@ export function ClientFormDialog({
                 id="client-instagram"
                 name="instagram"
                 defaultValue={client?.instagram ?? ""}
+                onChange={(e) => setDraftIg(e.target.value)}
                 placeholder="@instagram"
               />
             </div>
@@ -345,6 +400,39 @@ export function ClientFormDialog({
               );
             })}
           </div>
+
+          <label className="flex cursor-pointer items-center gap-2 rounded-[6px] border bg-muted/30 px-3 py-2 text-xs">
+            <input
+              type="checkbox"
+              checked={portfolioConsent}
+              onChange={(e) => setPortfolioConsent(e.target.checked)}
+              className="h-4 w-4 rounded border-border"
+            />
+            <span>
+              DSGVO / KUG §22: клієнт надав згоду на публікацію кадрів у портфоліо
+            </span>
+          </label>
+
+          {possibleMatches.length > 0 ? (
+            <div className="space-y-1 rounded-[6px] border border-[var(--brand-orange-text)]/40 bg-secondary/70 p-2.5 text-xs">
+              <p className="flex items-center gap-1.5 font-medium text-[var(--brand-orange-text)]">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                <span>У базі вже є схожий клієнт:</span>
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {possibleMatches.map((m) => (
+                  <Link
+                    key={m.id}
+                    href={`/clients/${m.id}`}
+                    className="underline hover:text-[var(--brand-orange-text)]"
+                  >
+                    {m.name}
+                    {m.companyName ? ` (${m.companyName})` : ""}
+                  </Link>
+                ))}
+              </div>
+            </div>
+          ) : null}
 
           <div className="space-y-2">
             <Label htmlFor="client-notes">{uk.clients.fields.notes}</Label>

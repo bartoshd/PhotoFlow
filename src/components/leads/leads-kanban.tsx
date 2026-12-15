@@ -22,6 +22,7 @@ import { ConvertToShootDialog } from "@/components/leads/convert-to-shoot-dialog
 import { LeadDrawer } from "@/components/leads/lead-drawer";
 import {
   LeadFormDialog,
+  LOST_REASON_PRESETS,
   type LeadItem,
   type SimpleClientOption,
 } from "@/components/leads/lead-form-dialog";
@@ -31,6 +32,13 @@ import { LeadStatusBadge } from "@/components/shared/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -51,13 +59,13 @@ import { uk } from "@/lib/i18n/uk";
 import { cn, formatDateUk, formatMoney } from "@/lib/utils";
 
 const COLUMNS: { status: LeadStatus; accent: string }[] = [
-  { status: "NEW", accent: "border-t-sky-500" },
-  { status: "PRICE_SENT", accent: "border-t-indigo-500" },
-  { status: "SCHEDULING", accent: "border-t-amber-500" },
-  { status: "AWAITING_DEPOSIT", accent: "border-t-orange-500" },
-  { status: "BOOKED", accent: "border-t-emerald-500" },
-  { status: "COMPLETED", accent: "border-t-zinc-400" },
-  { status: "LOST", accent: "border-t-rose-500" },
+  { status: "NEW", accent: "border-t-[#A84300] dark:border-t-[#FF7A1F]" },
+  { status: "PRICE_SENT", accent: "border-t-stone-500" },
+  { status: "SCHEDULING", accent: "border-t-amber-600" },
+  { status: "AWAITING_DEPOSIT", accent: "border-t-[#FF6600]" },
+  { status: "BOOKED", accent: "border-t-emerald-600" },
+  { status: "COMPLETED", accent: "border-t-stone-400" },
+  { status: "LOST", accent: "border-t-rose-600" },
 ];
 
 const ACTIVE_STAGES = new Set<LeadStatus>([
@@ -101,14 +109,20 @@ export function LeadsKanban({
   const [mobileStage, setMobileStage] = useState<LeadStatus>("NEW");
   const [drawerLeadId, setDrawerLeadId] = useState<string | null>(null);
   const [quickNewOpen, setQuickNewOpen] = useState(false);
+  const [quickNewClientId, setQuickNewClientId] = useState<string | undefined>();
+  const [lostPromptLeadId, setLostPromptLeadId] = useState<string | null>(null);
+  const [lostCustomReason, setLostCustomReason] = useState("");
   const [, startTransition] = useTransition();
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     if (params.get("new") === "1") {
+      const cId = params.get("clientId");
+      if (cId) setQuickNewClientId(cId);
       setQuickNewOpen(true);
       params.delete("new");
+      params.delete("clientId");
       const next = params.toString();
       window.history.replaceState(null, "", next ? `?${next}` : window.location.pathname);
     }
@@ -134,12 +148,24 @@ export function LeadsKanban({
       .sort((a, b) => b[1] - a[1])
       .slice(0, 4);
 
+    const lostReasons = new Map<string, number>();
+    for (const l of leads) {
+      if (l.status === "LOST" && l.lostReason?.trim()) {
+        const r = l.lostReason.trim();
+        lostReasons.set(r, (lostReasons.get(r) ?? 0) + 1);
+      }
+    }
+    const topLostReasons = Array.from(lostReasons.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4);
+
     return {
       activeCount: activeLeads.length,
       wonCount: wonLeads.length,
       conversionPct,
       activeValue: summarizeCurrencyTotals(activeLeads),
       topSources,
+      topLostReasons,
     };
   }, [leads]);
 
@@ -189,25 +215,50 @@ export function LeadsKanban({
     [leads, drawerLeadId]
   );
 
-  function moveLead(leadId: string, newStatus: LeadStatus) {
+  function moveLead(
+    leadId: string,
+    newStatus: LeadStatus,
+    lostReason?: string | null,
+    skipLostPrompt = false
+  ) {
     const existing = leads.find((l) => l.id === leadId);
-    if (!existing || existing.status === newStatus) return;
+    if (!existing || (existing.status === newStatus && lostReason === undefined)) {
+      return;
+    }
+
+    if (newStatus === "LOST" && !lostReason && !skipLostPrompt) {
+      setLostCustomReason("");
+      setLostPromptLeadId(leadId);
+      return;
+    }
+
+    const nextLostReason = newStatus === "LOST" ? (lostReason ?? existing.lostReason ?? null) : null;
 
     setLeads((prev) =>
       prev.map((l) =>
         l.id === leadId
-          ? { ...l, status: newStatus, stageChangedAt: new Date().toISOString() }
+          ? {
+              ...l,
+              status: newStatus,
+              stageChangedAt: new Date().toISOString(),
+              lostReason: nextLostReason,
+            }
           : l
       )
     );
 
     startTransition(async () => {
-      const res = await updateLeadStatusAction(leadId, newStatus);
+      const res = await updateLeadStatusAction(leadId, newStatus, nextLostReason);
       if (!res.ok) {
         setLeads((prev) =>
           prev.map((l) =>
             l.id === leadId
-              ? { ...l, status: existing.status, stageChangedAt: existing.stageChangedAt }
+              ? {
+                  ...l,
+                  status: existing.status,
+                  stageChangedAt: existing.stageChangedAt,
+                  lostReason: existing.lostReason,
+                }
               : l
           )
         );
@@ -297,6 +348,14 @@ export function LeadsKanban({
                 {lead.source}
               </Badge>
             ) : null}
+            {lead.status === "LOST" && lead.lostReason ? (
+              <Badge
+                variant="outline"
+                className="border-rose-700/25 bg-rose-50/60 text-[10px] text-rose-900 dark:border-rose-500/30 dark:bg-rose-950/30 dark:text-rose-200"
+              >
+                {lead.lostReason}
+              </Badge>
+            ) : null}
             {isStale ? (
               <Badge
                 variant="outline"
@@ -305,6 +364,10 @@ export function LeadsKanban({
                 <AlertTriangle className="h-2.5 w-2.5" />
                 {stageDays} дн. без руху
               </Badge>
+            ) : ACTIVE_STAGES.has(lead.status) && stageDays >= 1 ? (
+              <span className="t-num text-[10px] text-muted-foreground">
+                {stageDays}д
+              </span>
             ) : null}
           </div>
 
@@ -444,6 +507,7 @@ export function LeadsKanban({
           />
           <LeadFormDialog
             clients={clients}
+            defaultClientId={quickNewClientId}
             controlledOpen={quickNewOpen}
             onControlledOpenChange={setQuickNewOpen}
           />
@@ -452,56 +516,72 @@ export function LeadsKanban({
 
       {/* Pipeline Conversion & Sources Summary */}
       {leads.length > 0 ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Card>
-            <CardContent className="flex items-center justify-between p-3.5">
-              <div>
-                <p className="text-xs text-muted-foreground">В роботі / Конверсія</p>
-                <p className="mt-0.5 text-lg font-bold">
-                  {pipelineMetrics.activeCount}{" "}
-                  <span className="text-xs font-normal text-muted-foreground">
-                    активних · {pipelineMetrics.conversionPct}% у бронь
-                  </span>
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Card>
+              <CardContent className="flex items-center justify-between p-3.5">
+                <div>
+                  <p className="text-xs text-muted-foreground">В роботі / Конверсія</p>
+                  <p className="t-num mt-0.5 text-lg font-medium">
+                    {pipelineMetrics.activeCount}{" "}
+                    <span className="font-sans text-xs font-normal text-muted-foreground">
+                      активних · {pipelineMetrics.conversionPct}% у бронь
+                    </span>
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardContent className="p-3.5">
+                <p className="text-xs text-muted-foreground">Потенціал активної воронки</p>
+                <p className="t-num mt-0.5 truncate text-lg font-medium">
+                  {pipelineMetrics.activeValue || "0 €"}
                 </p>
-              </div>
-            </CardContent>
-          </Card>
+              </CardContent>
+            </Card>
 
-          <Card>
-            <CardContent className="p-3.5">
-              <p className="text-xs text-muted-foreground">Потенціал активної воронки</p>
-              <p className="mt-0.5 truncate font-mono text-lg font-bold">
-                {pipelineMetrics.activeValue || "0 €"}
-              </p>
-            </CardContent>
-          </Card>
+            <Card>
+              <CardContent className="p-3.5">
+                <p className="mb-1.5 text-xs text-muted-foreground">Топ джерела лідів</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {pipelineMetrics.topSources.map(([src, count]) => (
+                    <button
+                      key={src}
+                      type="button"
+                      onClick={() =>
+                        setSourceFilter((prev) =>
+                          prev === src || src === "Без джерела" ? "ALL" : src
+                        )
+                      }
+                      className={cn(
+                        "rounded-[4px] border px-2 py-0.5 text-[11px] transition-colors",
+                        sourceFilter === src
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "bg-muted/40 hover:bg-muted"
+                      )}
+                    >
+                      {src}: {count}
+                    </button>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
 
-          <Card>
-            <CardContent className="p-3.5">
-              <p className="mb-1.5 text-xs text-muted-foreground">Топ джерела лідів</p>
-              <div className="flex flex-wrap gap-1.5">
-                {pipelineMetrics.topSources.map(([src, count]) => (
-                  <button
-                    key={src}
-                    type="button"
-                    onClick={() =>
-                      setSourceFilter((prev) =>
-                        prev === src || src === "Без джерела" ? "ALL" : src
-                      )
-                    }
-                    className={cn(
-                      "rounded-full border px-2 py-0.5 text-[11px] transition-colors",
-                      sourceFilter === src
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "bg-muted/40 hover:bg-muted"
-                    )}
-                  >
-                    {src}: {count}
-                  </button>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+          {pipelineMetrics.topLostReasons.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2 rounded-[6px] border bg-card px-3.5 py-2 text-xs">
+              <span className="font-medium text-muted-foreground">
+                Причини втрачених лідів:
+              </span>
+              {pipelineMetrics.topLostReasons.map(([reason, count]) => (
+                <Badge key={reason} variant="outline" className="gap-1 font-normal">
+                  <span>{reason}</span>
+                  <span className="t-num font-semibold">{count}</span>
+                </Badge>
+              ))}
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -722,7 +802,84 @@ export function LeadsKanban({
         clients={clients}
         open={Boolean(drawerLead)}
         onClose={() => setDrawerLeadId(null)}
+        onStatusChange={(leadId, nextStatus, reason) =>
+          moveLead(leadId, nextStatus, reason, true)
+        }
+        onNextActionSaved={(leadId, nextAt, nextNote) =>
+          setLeads((prev) =>
+            prev.map((l) =>
+              l.id === leadId
+                ? { ...l, nextActionAt: nextAt, nextActionNote: nextNote }
+                : l
+            )
+          )
+        }
       />
+
+      <Dialog
+        open={Boolean(lostPromptLeadId)}
+        onOpenChange={(next) => {
+          if (!next) setLostPromptLeadId(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Чому лід не перейшов у бронь?</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-1.5">
+              {LOST_REASON_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => {
+                    if (!lostPromptLeadId) return;
+                    const id = lostPromptLeadId;
+                    setLostPromptLeadId(null);
+                    moveLead(id, "LOST", preset, true);
+                  }}
+                  className="rounded-[4px] border border-border bg-card px-2.5 py-1 text-xs font-medium transition-colors hover:border-rose-500 hover:bg-rose-50/60 dark:hover:bg-rose-950/30"
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+            <Input
+              value={lostCustomReason}
+              onChange={(e) => setLostCustomReason(e.target.value)}
+              placeholder="Або вкажіть свою причину..."
+              className="h-9 text-sm"
+            />
+          </div>
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                if (!lostPromptLeadId) return;
+                const id = lostPromptLeadId;
+                setLostPromptLeadId(null);
+                moveLead(id, "LOST", null, true);
+              }}
+            >
+              Пропустити
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                if (!lostPromptLeadId) return;
+                const id = lostPromptLeadId;
+                setLostPromptLeadId(null);
+                moveLead(id, "LOST", lostCustomReason.trim() || null, true);
+              }}
+            >
+              Перенести у «Втрачено»
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

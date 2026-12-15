@@ -4,20 +4,24 @@ import { useState, useTransition } from "react";
 import type { Currency } from "@prisma/client";
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
   Circle,
   Download,
   ExternalLink,
   Gift,
   Landmark,
+  Pencil,
   Plus,
   ShieldCheck,
   Trash2,
+  X,
 } from "lucide-react";
 import {
   createGiftCertificateAction,
   deleteGiftCertificateAction,
   toggleGiftCertificatePaidAction,
+  updateGiftCertificateDatesAction,
 } from "@/app/actions/finances-pro";
 import { CopyLinkButton } from "@/components/shared/copy-link-button";
 import { Badge } from "@/components/ui/badge";
@@ -36,7 +40,13 @@ import type {
   FopTaxEstimate,
   KleinunternehmerProgress,
 } from "@/lib/tax-calculator";
-import { cn, formatDateUk, formatMoney } from "@/lib/utils";
+import {
+  addCalendarMonthsYmd,
+  cn,
+  formatDateUk,
+  formatMoney,
+  toDateInputValue,
+} from "@/lib/utils";
 
 export interface GiftCertificateRow {
   id: string;
@@ -197,17 +207,34 @@ export function GiftCertificatesTab({
     defaultLocale === "uk" ? "UAH" : "EUR"
   );
   const [language, setLanguage] = useState<"uk" | "de" | "en">(defaultLocale);
+  const [issuedAt, setIssuedAt] = useState<string>(() =>
+    toDateInputValue(new Date())
+  );
+  const [expiresAt, setExpiresAt] = useState<string>(() =>
+    addCalendarMonthsYmd(toDateInputValue(new Date()), 6)
+  );
+  const [expiryTouched, setExpiryTouched] = useState(false);
+  const [noExpiry, setNoExpiry] = useState(false);
+  const [editingCertId, setEditingCertId] = useState<string | null>(null);
+  const [editIssuedAt, setEditIssuedAt] = useState<string>("");
+  const [editExpiresAt, setEditExpiresAt] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const defaultExpiry = new Date(Date.now() + 180 * 86_400_000)
-    .toISOString()
-    .slice(0, 10);
+  function handleIssuedAtChange(nextIssued: string) {
+    setIssuedAt(nextIssued);
+    if (!expiryTouched && !noExpiry && nextIssued) {
+      setExpiresAt(addCalendarMonthsYmd(nextIssued, 6));
+    }
+  }
 
   function handleCreate(formData: FormData) {
     setError(null);
     formData.set("currency", currency);
     formData.set("language", language);
+    formData.set("issuedAt", issuedAt);
+    formData.set("expiresAt", noExpiry ? "" : expiresAt);
+    formData.set("noExpiry", String(noExpiry));
 
     startTransition(async () => {
       const res = await createGiftCertificateAction(formData);
@@ -219,6 +246,35 @@ export function GiftCertificatesTab({
         "create-certificate-form"
       ) as HTMLFormElement | null;
       form?.reset();
+      const todayYmd = toDateInputValue(new Date());
+      setIssuedAt(todayYmd);
+      setExpiresAt(addCalendarMonthsYmd(todayYmd, 6));
+      setExpiryTouched(false);
+      setNoExpiry(false);
+    });
+  }
+
+  function startEditingDates(cert: GiftCertificateRow) {
+    setError(null);
+    setEditingCertId(cert.id);
+    setEditIssuedAt(toDateInputValue(cert.issuedAt));
+    setEditExpiresAt(toDateInputValue(cert.expiresAt));
+  }
+
+  function saveEditingDates(certId: string) {
+    if (!editIssuedAt) return;
+    setError(null);
+    startTransition(async () => {
+      const res = await updateGiftCertificateDatesAction({
+        id: certId,
+        issuedAt: editIssuedAt,
+        expiresAt: editExpiresAt || null,
+      });
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setEditingCertId(null);
     });
   }
 
@@ -328,20 +384,74 @@ export function GiftCertificatesTab({
               </Select>
             </div>
 
-            <div className="space-y-1 sm:col-span-2">
-              <Label htmlFor="cert-exp" className="text-xs">
-                Дійсний до
+            <div className="space-y-1 sm:col-span-3">
+              <Label htmlFor="cert-issued" className="text-xs">
+                Дата покупки
               </Label>
               <Input
-                id="cert-exp"
-                name="expiresAt"
+                id="cert-issued"
+                name="issuedAt"
                 type="date"
-                defaultValue={defaultExpiry}
+                required
+                value={issuedAt}
+                onChange={(e) => handleIssuedAtChange(e.target.value)}
                 className="h-9"
               />
             </div>
 
-            <div className="space-y-1 sm:col-span-4">
+            <div className="space-y-1 sm:col-span-5">
+              <div className="flex items-center justify-between gap-1">
+                <Label htmlFor="cert-exp" className="text-xs">
+                  Дійсний до {noExpiry ? "(безстроковий)" : "(+6 міс.)"}
+                </Label>
+                <div className="flex items-center gap-2 text-[11px]">
+                  {expiryTouched || noExpiry ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNoExpiry(false);
+                        setExpiryTouched(false);
+                        setExpiresAt(addCalendarMonthsYmd(issuedAt, 6));
+                      }}
+                      className="text-[var(--brand-orange-text)] hover:underline"
+                    >
+                      +6 міс.
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextNoExp = !noExpiry;
+                      setNoExpiry(nextNoExp);
+                      if (nextNoExp) {
+                        setExpiresAt("");
+                      } else {
+                        setExpiryTouched(false);
+                        setExpiresAt(addCalendarMonthsYmd(issuedAt, 6));
+                      }
+                    }}
+                    className="text-muted-foreground hover:text-foreground"
+                  >
+                    {noExpiry ? "Вказати дату" : "Безстроковий"}
+                  </button>
+                </div>
+              </div>
+              <Input
+                id="cert-exp"
+                name="expiresAt"
+                type="date"
+                disabled={noExpiry}
+                value={noExpiry ? "" : expiresAt}
+                onChange={(e) => {
+                  setNoExpiry(false);
+                  setExpiryTouched(true);
+                  setExpiresAt(e.target.value);
+                }}
+                className="h-9"
+              />
+            </div>
+
+            <div className="space-y-1 sm:col-span-10">
               <Label htmlFor="cert-notes" className="text-xs">
                 Побажання / Примітка
               </Label>
@@ -436,18 +546,98 @@ export function GiftCertificatesTab({
                       )}
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      {cert.serviceLabel} · Видано {formatDateUk(cert.issuedAt)}
+                      {cert.serviceLabel} · Куплено {formatDateUk(cert.issuedAt)}
                       {cert.expiresAt
                         ? ` · Дійсний до ${formatDateUk(cert.expiresAt)}`
                         : " · Безстроковий"}
                     </p>
+                    {editingCertId === cert.id ? (
+                      <div className="mt-2 flex flex-wrap items-end gap-2 rounded-[4px] border bg-muted/40 p-2">
+                        <div className="space-y-1">
+                          <Label className="text-[11px]">Дата покупки</Label>
+                          <Input
+                            type="date"
+                            value={editIssuedAt}
+                            onChange={(e) => setEditIssuedAt(e.target.value)}
+                            className="h-7 w-36 text-xs"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-[11px]">Дійсний до</Label>
+                          <Input
+                            type="date"
+                            value={editExpiresAt}
+                            onChange={(e) => setEditExpiresAt(e.target.value)}
+                            className="h-7 w-36 text-xs"
+                          />
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-7 px-2 text-[11px]"
+                          onClick={() =>
+                            editIssuedAt &&
+                            setEditExpiresAt(
+                              addCalendarMonthsYmd(editIssuedAt, 6)
+                            )
+                          }
+                        >
+                          +6 міс.
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 px-2 text-[11px]"
+                          onClick={() => setEditExpiresAt("")}
+                        >
+                          Безстроковий
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="h-7 gap-1 px-2 text-xs"
+                          disabled={isPending || !editIssuedAt}
+                          onClick={() => saveEditingDates(cert.id)}
+                        >
+                          <Check className="h-3 w-3" />
+                          <span>Зберегти</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 w-7 p-0"
+                          onClick={() => setEditingCertId(null)}
+                          aria-label="Скасувати"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    ) : null}
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono font-semibold">
+                  <span className="t-num font-semibold">
                     {formatMoney(cert.amount, cert.currency)}
                   </span>
+
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+                    title="Змінити дату покупки та термін дії"
+                    onClick={() =>
+                      editingCertId === cert.id
+                        ? setEditingCertId(null)
+                        : startEditingDates(cert)
+                    }
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </Button>
 
                   <CopyLinkButton
                     path={`/s/certificate/${cert.id}`}

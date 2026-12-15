@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import {
   AtSign,
+  CalendarClock,
   Check,
   Copy,
   History,
@@ -20,7 +22,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { cn, formatDateTimeUk } from "@/lib/utils";
+import { cn, formatDateTimeUk, toDateInputValue } from "@/lib/utils";
 
 export interface ActivityFeedItem {
   id: string;
@@ -267,7 +269,7 @@ interface TemplateBuildContext {
 }
 
 const RESPONSE_TEMPLATES: Array<{
-  id: "price" | "deposit" | "decline" | "gallery" | "review" | "birthday";
+  id: "price" | "deposit" | "decline" | "gallery" | "review" | "birthday" | "anniversary";
   labels: Record<TemplateLang, string>;
   subjects: Record<TemplateLang, string>;
   build: Record<TemplateLang, (ctx: TemplateBuildContext) => string>;
@@ -398,6 +400,27 @@ const RESPONSE_TEMPLATES: Array<{
         `Happy Birthday, ${name}! 🎉 Wishing you a joyful year filled with unforgettable moments. To celebrate, I would love to offer you a special birthday bonus on your next portrait or family session!`,
     },
   },
+  {
+    id: "anniversary",
+    labels: {
+      uk: "Нова сесія",
+      de: "Erneutes Shooting",
+      en: "Return Session",
+    },
+    subjects: {
+      uk: "Час оновити фотоісторію — пропозиція для вас",
+      de: "Zeit für neue Bilder — kleines Dankeschön für Stammkunden",
+      en: "Time for new memories — a returning-client invitation",
+    },
+    build: {
+      uk: ({ name }) =>
+        `Вітаю, ${name}! Уже майже рік минув від нашої минулої зйомки — буде чудово знову зустрітися в кадрі й зафіксувати новий етап (або доповнити сімейну фотокнигу). Якщо плануєте сесію найближчим часом, підкажіть зручний місяць — підберу гарне світло та локацію.`,
+      de: ({ name }) =>
+        `Hallo ${name}, unser letztes Shooting ist bald ein Jahr her! Falls Sie Lust auf neue, ruhige Momente vor der Kamera oder ein Update für Ihr Familienalbum haben, melden Sie sich gerne — für Stammkunden halte ich immer besonders schöne Termine frei.`,
+      en: ({ name }) =>
+        `Hi ${name}, it has been nearly a year since our last session! Whenever you feel ready for new portraits or an update to your photo book, let me know — I would love to welcome you back in front of the lens.`,
+    },
+  },
 ];
 
 function detectInitialTemplateLang(clientLanguage?: string | null): TemplateLang {
@@ -439,7 +462,7 @@ export function MessageTemplatesCard({
   depositLabel?: string | null;
   galleryPath?: string | null;
   portalPath?: string | null;
-  defaultTemplateId?: "price" | "deposit" | "decline" | "gallery" | "review" | "birthday";
+  defaultTemplateId?: "price" | "deposit" | "decline" | "gallery" | "review" | "birthday" | "anniversary";
   onActivityAdded?: (item: ActivityFeedItem) => void;
 }) {
   const [lang, setLang] = useState<TemplateLang>(() =>
@@ -642,6 +665,14 @@ export function MessageTemplatesCard({
   );
 }
 
+export interface TimelineSystemEvent {
+  id: string;
+  badge: string;
+  content: string;
+  createdAt: string;
+  href?: string;
+}
+
 const ACTIVITY_LABELS: Record<string, string> = {
   NOTE: "Нотатка",
   CALL: "Дзвінок",
@@ -650,12 +681,148 @@ const ACTIVITY_LABELS: Record<string, string> = {
   IMPORT: "Імпорт",
 };
 
+function addDaysYmd(days: number): string {
+  const d = new Date(Date.now() + days * 86_400_000);
+  return toDateInputValue(d);
+}
+
+export function QuickFollowUpBar({
+  title = "Швидке нагадування (Follow-up)",
+  initialDate,
+  initialNote,
+  onSave,
+}: {
+  title?: string;
+  initialDate?: string | null;
+  initialNote?: string | null;
+  onSave: (
+    dateYmd: string | null,
+    note: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+}) {
+  const [dateVal, setDateVal] = useState<string>(toDateInputValue(initialDate));
+  const [noteVal, setNoteVal] = useState<string>(initialNote ?? "");
+  const [savedFlag, setSavedFlag] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+
+  useEffect(() => {
+    setDateVal(toDateInputValue(initialDate));
+    setNoteVal(initialNote ?? "");
+  }, [initialDate, initialNote]);
+
+  function commit(nextDate: string | null, nextNote: string) {
+    setError(null);
+    startTransition(async () => {
+      const res = await onSave(nextDate, nextNote);
+      if (!res.ok) {
+        setError(res.error ?? "Не вдалося зберегти нагадування");
+        return;
+      }
+      setSavedFlag(true);
+      setTimeout(() => setSavedFlag(false), 1800);
+    });
+  }
+
+  return (
+    <div className="space-y-2 rounded-[6px] border bg-muted/35 p-3 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 font-medium text-muted-foreground">
+          <CalendarClock className="h-3.5 w-3.5 text-[var(--brand-orange-text)]" />
+          <span>{title}</span>
+        </span>
+        <div className="flex flex-wrap items-center gap-1">
+          {[
+            { label: "Сьогодні", days: 0 },
+            { label: "+3д", days: 3 },
+            { label: "+7д", days: 7 },
+            { label: "+30д", days: 30 },
+          ].map((preset) => {
+            const targetYmd = addDaysYmd(preset.days);
+            const isActive = dateVal === targetYmd;
+            return (
+              <button
+                key={preset.label}
+                type="button"
+                disabled={isPending}
+                onClick={() => {
+                  setDateVal(targetYmd);
+                  commit(targetYmd, noteVal);
+                }}
+                className={cn(
+                  "rounded-[4px] border px-2 py-0.5 font-mono text-[10px] transition-colors",
+                  isActive
+                    ? "border-[var(--brand-orange-text)] bg-secondary font-semibold text-[var(--brand-orange-text)]"
+                    : "border-border bg-background text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
+          {dateVal ? (
+            <button
+              type="button"
+              disabled={isPending}
+              onClick={() => {
+                setDateVal("");
+                setNoteVal("");
+                commit(null, "");
+              }}
+              className="rounded-[4px] px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-destructive"
+              title="Зняти нагадування"
+            >
+              Скинути
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Input
+          type="date"
+          value={dateVal}
+          onChange={(e) => setDateVal(e.target.value)}
+          className="h-8 text-xs sm:w-36"
+        />
+        <Input
+          value={noteVal}
+          onChange={(e) => setNoteVal(e.target.value)}
+          placeholder="Коротка нотатка: про що нагадати..."
+          className="h-8 flex-1 text-xs"
+        />
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={isPending}
+          onClick={() => commit(dateVal || null, noteVal)}
+          className="h-8 gap-1 px-2.5 text-xs"
+        >
+          {savedFlag ? (
+            <>
+              <Check className="h-3.5 w-3.5 text-emerald-600" />
+              <span>Збережено</span>
+            </>
+          ) : (
+            <span>Зберегти</span>
+          )}
+        </Button>
+      </div>
+
+      {error ? <p className="text-[11px] text-destructive">{error}</p> : null}
+    </div>
+  );
+}
+
 export function ActivityTimeline({
   items,
+  systemEvents = [],
   clientId,
   leadId,
 }: {
   items: ActivityFeedItem[];
+  systemEvents?: TimelineSystemEvent[];
   clientId?: string;
   leadId?: string;
 }) {
@@ -669,6 +836,29 @@ export function ActivityTimeline({
     setPrevItems(items);
     setList(items);
   }
+
+  const mergedTimeline = useMemo(() => {
+    const manual = list.map((item) => ({
+      kind: "manual" as const,
+      id: item.id,
+      badge: ACTIVITY_LABELS[item.type] ?? item.type,
+      content: item.content,
+      createdAt: item.createdAt,
+      href: undefined as string | undefined,
+    }));
+    const system = systemEvents.map((ev) => ({
+      kind: "system" as const,
+      id: `sys-${ev.id}`,
+      badge: ev.badge,
+      content: ev.content,
+      createdAt: ev.createdAt,
+      href: ev.href,
+    }));
+    return [...manual, ...system].sort(
+      (a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+  }, [list, systemEvents]);
 
   function handleAdd(e: React.FormEvent) {
     e.preventDefault();
@@ -710,7 +900,11 @@ export function ActivityTimeline({
     <div className="space-y-3">
       <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
         <History className="h-3.5 w-3.5" />
-        <span>Стрічка активності ({list.length})</span>
+        <span>
+          {systemEvents.length > 0
+            ? `360° Історія клієнта (${mergedTimeline.length})`
+            : `Стрічка активності (${mergedTimeline.length})`}
+        </span>
       </div>
 
       <form onSubmit={handleAdd} className="flex flex-col gap-2 sm:flex-row">
@@ -734,37 +928,58 @@ export function ActivityTimeline({
         </Button>
       </form>
 
-      {list.length === 0 ? (
+      {mergedTimeline.length === 0 ? (
         <p className="py-2 text-xs text-muted-foreground">
           Поки що записів активності немає.
         </p>
       ) : (
-        <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
-          {list.map((item) => (
+        <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+          {mergedTimeline.map((item) => (
             <div
               key={item.id}
-              className="flex items-start justify-between gap-2 rounded-md border bg-background px-3 py-2 text-xs"
+              className={cn(
+                "flex items-start justify-between gap-2 rounded-md border px-3 py-2 text-xs",
+                item.kind === "system"
+                  ? "bg-secondary/35"
+                  : "bg-background"
+              )}
             >
-              <div className="space-y-0.5">
-                <div className="flex items-center gap-1.5">
-                  <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
-                    {ACTIVITY_LABELS[item.type] ?? item.type}
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Badge
+                    variant={item.kind === "system" ? "outline" : "secondary"}
+                    className="px-1.5 py-0 text-[10px]"
+                  >
+                    {item.badge}
                   </Badge>
-                  <span className="text-[11px] text-muted-foreground">
+                  <span className="t-num text-[11px] text-muted-foreground">
                     {formatDateTimeUk(item.createdAt)}
                   </span>
                 </div>
-                <p className="whitespace-pre-wrap text-foreground">{item.content}</p>
+                {item.href ? (
+                  <Link
+                    href={item.href}
+                    className="block whitespace-pre-wrap font-medium text-foreground hover:text-[var(--brand-orange-text)] hover:underline"
+                  >
+                    {item.content}
+                  </Link>
+                ) : (
+                  <p className="whitespace-pre-wrap text-foreground">
+                    {item.content}
+                  </p>
+                )}
               </div>
-              <button
-                type="button"
-                onClick={() => handleDelete(item.id)}
-                disabled={isPending}
-                className="text-muted-foreground hover:text-destructive"
-                title="Видалити запис"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
+              {item.kind === "manual" ? (
+                <button
+                  type="button"
+                  onClick={() => handleDelete(item.id)}
+                  disabled={isPending}
+                  className="text-muted-foreground hover:text-destructive"
+                  title="Видалити запис"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
             </div>
           ))}
         </div>

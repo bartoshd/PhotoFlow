@@ -6,6 +6,7 @@ import { uk } from "@/lib/i18n/uk";
 import { db } from "@/lib/db";
 import { requireAdminSession } from "@/lib/server-auth";
 import { getStudioTimezone, reparseFormDate } from "@/lib/studio-timezone";
+import { parseStudioDateInput } from "@/lib/timezone";
 import {
   convertLeadToShootSchema,
   leadInputSchema,
@@ -25,6 +26,7 @@ function extractLeadData(formData: FormData, timeZone: string) {
     desiredDate: reparseFormDate(formData.get("desiredDate"), timeZone),
     nextActionAt: reparseFormDate(formData.get("nextActionAt"), timeZone),
     nextActionNote: formData.get("nextActionNote")?.toString(),
+    lostReason: formData.get("lostReason")?.toString(),
     notes: formData.get("notes")?.toString(),
   };
 }
@@ -133,11 +135,14 @@ export async function updateLeadAction(
     }
 
     const statusChanged = previous.status !== leadData.status;
+    const resolvedLostReason =
+      leadData.status === "LOST" ? leadData.lostReason : null;
 
     await tx.lead.update({
       where: { id },
       data: {
         ...leadData,
+        lostReason: resolvedLostReason,
         clientId: resolvedClientId,
         ...(statusChanged ? { stageChangedAt: new Date() } : {}),
       },
@@ -149,7 +154,7 @@ export async function updateLeadAction(
           leadId: id,
           clientId: resolvedClientId,
           type: "STATUS_CHANGE",
-          content: `Етап змінено: ${uk.leads.statuses[previous.status]} → ${uk.leads.statuses[leadData.status]}`,
+          content: `Етап змінено: ${uk.leads.statuses[previous.status]} → ${uk.leads.statuses[leadData.status]}${resolvedLostReason ? ` (${resolvedLostReason})` : ""}`,
         },
       });
     }
@@ -163,7 +168,8 @@ export async function updateLeadAction(
 
 export async function updateLeadStatusAction(
   id: string,
-  status: LeadStatus
+  status: LeadStatus,
+  lostReason?: string | null
 ): Promise<ActionResult> {
   const session = await requireAdminSession();
 
@@ -180,12 +186,16 @@ export async function updateLeadStatusAction(
     return { ok: false, error: "Лід не знайдено" };
   }
 
+  const cleanReason =
+    parsed.data === "LOST" ? lostReason?.trim() || undefined : null;
+
   await db.$transaction(async (tx) => {
     await tx.lead.update({
       where: { id },
       data: {
         status: parsed.data,
         stageChangedAt: new Date(),
+        ...(cleanReason !== undefined ? { lostReason: cleanReason } : {}),
       },
     });
     if (existing && existing.status !== parsed.data) {
@@ -194,7 +204,7 @@ export async function updateLeadStatusAction(
           leadId: id,
           clientId: existing.clientId,
           type: "STATUS_CHANGE",
-          content: `Етап змінено: ${uk.leads.statuses[existing.status]} → ${uk.leads.statuses[parsed.data]}`,
+          content: `Етап змінено: ${uk.leads.statuses[existing.status]} → ${uk.leads.statuses[parsed.data]}${cleanReason ? ` (${cleanReason})` : ""}`,
         },
       });
     }
@@ -203,6 +213,63 @@ export async function updateLeadStatusAction(
   revalidatePath("/leads");
   revalidatePath("/");
   return { ok: true };
+}
+
+export async function quickSetLeadNextAction(input: {
+  leadId: string;
+  nextActionAt: string | null;
+  nextActionNote?: string | null;
+}): Promise<ActionResult<{ nextActionAt: string | null; nextActionNote: string | null }>> {
+  const session = await requireAdminSession();
+  const tz = await getStudioTimezone(session.studioId);
+
+  const existing = await db.lead.findFirst({
+    where: { id: input.leadId, studioId: session.studioId },
+    select: { id: true, clientId: true },
+  });
+  if (!existing) {
+    return { ok: false, error: "Лід не знайдено" };
+  }
+
+  let parsedDate: Date | null = null;
+  if (input.nextActionAt && input.nextActionAt.trim()) {
+    const reparsed = reparseFormDate(input.nextActionAt.trim(), tz);
+    parsedDate = reparsed ? parseStudioDateInput(reparsed) : null;
+    if (!parsedDate) {
+      return { ok: false, error: "Некоректна дата наступного кроку" };
+    }
+  }
+  const cleanNote = input.nextActionNote?.trim() || null;
+
+  await db.$transaction(async (tx) => {
+    await tx.lead.update({
+      where: { id: input.leadId },
+      data: {
+        nextActionAt: parsedDate,
+        nextActionNote: parsedDate ? cleanNote : null,
+      },
+    });
+    await tx.clientActivity.create({
+      data: {
+        leadId: input.leadId,
+        clientId: existing.clientId,
+        type: "NOTE",
+        content: parsedDate
+          ? `Наступний крок заплановано на ${input.nextActionAt}${cleanNote ? `: ${cleanNote}` : ""}`
+          : "Нагадування по ліду знято",
+      },
+    });
+  });
+
+  revalidatePath("/leads");
+  revalidatePath("/");
+  return {
+    ok: true,
+    data: {
+      nextActionAt: parsedDate ? parsedDate.toISOString() : null,
+      nextActionNote: parsedDate ? cleanNote : null,
+    },
+  };
 }
 
 export async function deleteLeadAction(id: string): Promise<ActionResult> {

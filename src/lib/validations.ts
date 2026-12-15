@@ -111,6 +111,7 @@ export const clientInputSchema = z.object({
   birthDate: optionalDate,
   followUpAt: optionalDate,
   followUpNote: optionalString,
+  portfolioConsent: z.boolean().optional().default(false),
   tags: z
     .union([
       z.array(z.string().trim()),
@@ -140,6 +141,7 @@ export const leadInputSchema = z.object({
   desiredDate: optionalDate,
   nextActionAt: optionalDate,
   nextActionNote: optionalString,
+  lostReason: optionalString,
   notes: optionalString,
 });
 
@@ -653,9 +655,22 @@ export const giftCertificateInputSchema = z.object({
   amount: requiredDecimal,
   currency: currencySchema.default("EUR"),
   language: z.enum(["uk", "de", "en"]).default("uk"),
+  issuedAt: optionalDate,
   expiresAt: optionalDate,
+  noExpiry: z.boolean().optional().default(false),
   isPaid: z.boolean().default(true),
   notes: optionalString,
+});
+
+export const giftCertificateDatesUpdateSchema = z.object({
+  id: z.string().trim().min(1),
+  issuedAt: z
+    .string()
+    .trim()
+    .min(1, "Дата покупки обов’язкова")
+    .refine((v) => parseStudioDateInput(v) !== null, "Некоректна дата")
+    .transform((v) => parseStudioDateInput(v)!),
+  expiresAt: optionalDate,
 });
 
 export const savedLocationInputSchema = z.object({

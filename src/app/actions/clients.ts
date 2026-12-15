@@ -5,6 +5,8 @@ import { db } from "@/lib/db";
 import { pushClientToGoogleSheets } from "@/lib/google-sheets";
 import { requireAdminSession } from "@/lib/server-auth";
 import { resolveClientAvatarUrl } from "@/lib/social-avatar";
+import { getStudioTimezone, reparseFormDate } from "@/lib/studio-timezone";
+import { parseStudioDateInput } from "@/lib/timezone";
 import {
   clientActivityInputSchema,
   clientInputSchema,
@@ -28,6 +30,9 @@ function extractFieldData(formData: FormData) {
     birthDate: formData.get("birthDate")?.toString(),
     followUpAt: formData.get("followUpAt")?.toString(),
     followUpNote: formData.get("followUpNote")?.toString(),
+    portfolioConsent:
+      formData.get("portfolioConsent") === "true" ||
+      formData.get("portfolioConsent") === "on",
     tags: formData.get("tags")?.toString() ?? "",
     notes: formData.get("notes")?.toString(),
   };
@@ -58,6 +63,7 @@ export async function createClientAction(
     data: {
       studioId: session.studioId,
       ...parsed.data,
+      portfolioConsentAt: parsed.data.portfolioConsent ? new Date() : null,
       avatarUrl,
       activities: {
         create: {
@@ -85,7 +91,7 @@ export async function updateClientAction(
 
   const existing = await db.client.findFirst({
     where: { id, studioId: session.studioId },
-    select: { id: true },
+    select: { id: true, portfolioConsent: true, portfolioConsentAt: true },
   });
   if (!existing) {
     return { ok: false, error: "Клієнта не знайдено" };
@@ -107,10 +113,16 @@ export async function updateClientAction(
     });
   }
 
+  const consentChanged =
+    existing.portfolioConsent !== parsed.data.portfolioConsent;
+
   await db.client.update({
     where: { id },
     data: {
       ...parsed.data,
+      portfolioConsentAt: consentChanged
+        ? new Date()
+        : existing.portfolioConsentAt,
       avatarUrl,
       syncUpdatedAt: new Date(),
     },
@@ -397,4 +409,108 @@ export async function deleteClientActivityAction(
   revalidatePath("/clients");
   revalidatePath("/leads");
   return { ok: true };
+}
+
+export async function quickSetClientFollowUpAction(input: {
+  clientId: string;
+  followUpAt: string | null;
+  followUpNote?: string | null;
+}): Promise<ActionResult<{ followUpAt: string | null; followUpNote: string | null }>> {
+  const session = await requireAdminSession();
+  const tz = await getStudioTimezone(session.studioId);
+
+  const client = await db.client.findFirst({
+    where: { id: input.clientId, studioId: session.studioId },
+    select: { id: true },
+  });
+  if (!client) {
+    return { ok: false, error: "Клієнта не знайдено" };
+  }
+
+  let parsedDate: Date | null = null;
+  if (input.followUpAt && input.followUpAt.trim()) {
+    const reparsed = reparseFormDate(input.followUpAt.trim(), tz);
+    parsedDate = reparsed ? parseStudioDateInput(reparsed) : null;
+    if (!parsedDate) {
+      return { ok: false, error: "Некоректна дата нагадування" };
+    }
+  }
+  const cleanNote = input.followUpNote?.trim() || null;
+
+  await db.$transaction(async (tx) => {
+    await tx.client.update({
+      where: { id: input.clientId },
+      data: {
+        followUpAt: parsedDate,
+        followUpNote: parsedDate ? cleanNote : null,
+        syncUpdatedAt: new Date(),
+      },
+    });
+    await tx.clientActivity.create({
+      data: {
+        clientId: input.clientId,
+        type: "NOTE",
+        content: parsedDate
+          ? `Follow-up заплановано на ${input.followUpAt}${cleanNote ? `: ${cleanNote}` : ""}`
+          : "Follow-up скасовано",
+      },
+    });
+  });
+
+  revalidatePath("/clients");
+  revalidatePath(`/clients/${input.clientId}`);
+  revalidatePath("/");
+  return {
+    ok: true,
+    data: {
+      followUpAt: parsedDate ? parsedDate.toISOString() : null,
+      followUpNote: parsedDate ? cleanNote : null,
+    },
+  };
+}
+
+export async function toggleClientPortfolioConsentAction(
+  clientId: string,
+  consent: boolean
+): Promise<ActionResult<{ portfolioConsent: boolean; portfolioConsentAt: string }>> {
+  const session = await requireAdminSession();
+
+  const existing = await db.client.findFirst({
+    where: { id: clientId, studioId: session.studioId },
+    select: { id: true },
+  });
+  if (!existing) {
+    return { ok: false, error: "Клієнта не знайдено" };
+  }
+
+  const now = new Date();
+  await db.$transaction(async (tx) => {
+    await tx.client.update({
+      where: { id: clientId },
+      data: {
+        portfolioConsent: consent,
+        portfolioConsentAt: now,
+        syncUpdatedAt: now,
+      },
+    });
+    await tx.clientActivity.create({
+      data: {
+        clientId,
+        type: "NOTE",
+        content: consent
+          ? "DSGVO / KUG §22: згоду на публікацію кадрів у портфоліо надано"
+          : "DSGVO / KUG §22: згоду на публікацію кадрів у портфоліо відкликано / знято",
+      },
+    });
+  });
+
+  revalidatePath("/clients");
+  revalidatePath(`/clients/${clientId}`);
+  return {
+    ok: true,
+    data: {
+      portfolioConsent: consent,
+      portfolioConsentAt: now.toISOString(),
+    },
+  };
 }

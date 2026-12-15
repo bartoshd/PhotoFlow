@@ -1,10 +1,14 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { CalendarPlus, Clock, FileCheck2, Globe, Pencil } from "lucide-react";
+import type { LeadStatus } from "@prisma/client";
+import { CalendarPlus, FileCheck2, Globe, Pencil } from "lucide-react";
+import { quickSetLeadNextAction } from "@/app/actions/leads";
 import { ConvertToShootDialog } from "@/components/leads/convert-to-shoot-dialog";
 import {
   LeadFormDialog,
+  LOST_REASON_PRESETS,
   type LeadItem,
   type SimpleClientOption,
 } from "@/components/leads/lead-form-dialog";
@@ -13,26 +17,54 @@ import {
   ClientAvatar,
   MessageTemplatesCard,
   QuickContactLinks,
+  QuickFollowUpBar,
   SlideDrawer,
 } from "@/components/shared/crm-helpers";
 import { LeadStatusBadge } from "@/components/shared/status-badge";
 import { SunWeatherBadge } from "@/components/shoots/sun-weather-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatDateUk, formatMoney } from "@/lib/utils";
+import { uk } from "@/lib/i18n/uk";
+import { cn, formatDateUk, formatMoney } from "@/lib/utils";
+
+const STAGE_ORDER: LeadStatus[] = [
+  "NEW",
+  "PRICE_SENT",
+  "SCHEDULING",
+  "AWAITING_DEPOSIT",
+  "BOOKED",
+  "COMPLETED",
+  "LOST",
+];
 
 export function LeadDrawer({
   lead,
   clients,
   open,
   onClose,
+  onStatusChange,
+  onNextActionSaved,
 }: {
   lead: LeadItem | null;
   clients: SimpleClientOption[];
   open: boolean;
   onClose: () => void;
+  onStatusChange?: (
+    leadId: string,
+    status: LeadStatus,
+    lostReason?: string | null
+  ) => void;
+  onNextActionSaved?: (
+    leadId: string,
+    nextActionAt: string | null,
+    nextActionNote: string | null
+  ) => void;
 }) {
+  const [pickingLostReason, setPickingLostReason] = useState(false);
+
   if (!lead) return null;
+
+  const currentLead = lead;
 
   return (
     <SlideDrawer
@@ -107,39 +139,119 @@ export function LeadDrawer({
           email={lead.clientEmail}
         />
 
-        <div className="grid grid-cols-2 gap-3 rounded-lg border bg-muted/40 p-3 text-xs">
-          <div>
-            <p className="text-muted-foreground">Бажана дата зйомки</p>
-            <p className="mt-0.5 font-medium">
-              {lead.desiredDate ? formatDateUk(lead.desiredDate) : "—"}
+        {/* Quick Stage Switcher (mobile-friendly 1-tap pipeline control) */}
+        {onStatusChange ? (
+          <div className="space-y-2 rounded-[6px] border bg-muted/30 p-3">
+            <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+              Швидка зміна етапу
             </p>
-            {lead.desiredDate ? (
-              <SunWeatherBadge
-                dateOrIso={lead.desiredDate}
-                locationName={lead.brief?.location}
-                compact
-                className="mt-1"
-              />
+            <div className="flex flex-wrap gap-1.5">
+              {STAGE_ORDER.map((st) => {
+                const active = currentLead.status === st;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => {
+                      if (st === "LOST" && !active) {
+                        setPickingLostReason((v) => !v);
+                        return;
+                      }
+                      setPickingLostReason(false);
+                      onStatusChange(currentLead.id, st, null);
+                    }}
+                    className={cn(
+                      "rounded-[4px] border px-2 py-1 text-[11px] font-medium transition-colors",
+                      active
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-card text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    {uk.leads.statuses[st]}
+                  </button>
+                );
+              })}
+            </div>
+            {pickingLostReason ? (
+              <div className="space-y-1.5 border-t pt-2">
+                <p className="text-[11px] text-muted-foreground">
+                  Причина втрати (опціонально):
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {LOST_REASON_PRESETS.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => {
+                        setPickingLostReason(false);
+                        onStatusChange(currentLead.id, "LOST", preset);
+                      }}
+                      className="rounded-[4px] border border-rose-700/30 bg-rose-50/60 px-2 py-0.5 text-[11px] text-rose-900 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-950/30 dark:text-rose-200"
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPickingLostReason(false);
+                      onStatusChange(currentLead.id, "LOST", null);
+                    }}
+                    className="rounded-[4px] border border-border bg-background px-2 py-0.5 text-[11px] text-muted-foreground hover:text-foreground"
+                  >
+                    Без причини
+                  </button>
+                </div>
+              </div>
             ) : null}
           </div>
-          <div>
-            <p className="text-muted-foreground">Наступний контакт</p>
-            <p className="mt-0.5 flex items-center gap-1 font-medium">
-              <Clock className="h-3 w-3 text-muted-foreground" />
-              {lead.nextActionAt ? formatDateUk(lead.nextActionAt) : "Не задано"}
+        ) : null}
+
+        <div className="rounded-[6px] border bg-muted/40 p-3 text-xs">
+          <p className="text-muted-foreground">Бажана дата зйомки</p>
+          <p className="t-num mt-0.5 font-medium">
+            {lead.desiredDate ? formatDateUk(lead.desiredDate) : "—"}
+          </p>
+          {lead.desiredDate ? (
+            <SunWeatherBadge
+              dateOrIso={lead.desiredDate}
+              locationName={lead.brief?.location}
+              compact
+              className="mt-1.5"
+            />
+          ) : null}
+          {lead.status === "LOST" && lead.lostReason ? (
+            <p className="mt-2 text-rose-700 dark:text-rose-300">
+              Причина втрати: <strong>{lead.lostReason}</strong>
             </p>
-            {lead.nextActionNote ? (
-              <p className="mt-0.5 text-[11px] text-muted-foreground">
-                {lead.nextActionNote}
-              </p>
-            ) : null}
-          </div>
+          ) : null}
         </div>
 
+        <QuickFollowUpBar
+          title="Наступний крок по ліду"
+          initialDate={lead.nextActionAt}
+          initialNote={lead.nextActionNote}
+          onSave={async (dateYmd, note) => {
+            const res = await quickSetLeadNextAction({
+              leadId: currentLead.id,
+              nextActionAt: dateYmd,
+              nextActionNote: note,
+            });
+            if (res.ok && res.data && onNextActionSaved) {
+              onNextActionSaved(
+                currentLead.id,
+                res.data.nextActionAt,
+                res.data.nextActionNote
+              );
+            }
+            return res;
+          }}
+        />
+
         {lead.brief ? (
-          <div className="space-y-2 rounded-lg border border-sky-200 bg-sky-50/60 p-3 text-xs dark:border-sky-800/60 dark:bg-sky-950/30">
+          <div className="space-y-2 rounded-[6px] border border-border bg-secondary/55 p-3 text-xs">
             <div className="flex items-center justify-between gap-2">
-              <p className="font-semibold text-sky-900 dark:text-sky-200">
+              <p className="font-semibold text-foreground">
                 Онлайн-бріф клієнта ({lead.brief.language.toUpperCase()})
               </p>
               {lead.brief.shootType ? (
@@ -166,7 +278,7 @@ export function LeadDrawer({
               </p>
             ) : null}
             {lead.brief.referencesText ? (
-              <p className="whitespace-pre-wrap break-all text-sky-700 dark:text-sky-300">
+              <p className="whitespace-pre-wrap break-all text-[var(--brand-orange-text)]">
                 Референси: {lead.brief.referencesText}
               </p>
             ) : null}

@@ -35,7 +35,12 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { uk } from "@/lib/i18n/uk";
-import { toDateInputValue, toDateTimeLocalValue } from "@/lib/utils";
+import {
+  addHoursToDateTimeLocal,
+  syncEndDateWithStartDate,
+  toDateInputValue,
+  toDateTimeLocalValue,
+} from "@/lib/utils";
 
 export interface ShootFormValues {
   id?: string;
@@ -78,6 +83,7 @@ export function ShootFormDialog({
   studioAddress = null,
   trigger,
   defaultStartTime,
+  defaultClientId,
   controlledOpen,
   onControlledOpenChange,
 }: {
@@ -87,6 +93,7 @@ export function ShootFormDialog({
   studioAddress?: string | null;
   trigger?: React.ReactNode;
   defaultStartTime?: string;
+  defaultClientId?: string;
   controlledOpen?: boolean;
   onControlledOpenChange?: (open: boolean) => void;
 }) {
@@ -97,7 +104,7 @@ export function ShootFormDialog({
   const [status, setStatus] = useState<ShootStatus>(shoot?.status ?? "PLANNED");
   const [shootType, setShootType] = useState<string>(shoot?.shootType ?? "Portrait");
   const [clientId, setClientId] = useState<string>(
-    shoot?.clientId ?? clients[0]?.id ?? ""
+    shoot?.clientId ?? defaultClientId ?? clients[0]?.id ?? ""
   );
   const [currency, setCurrency] = useState<Currency>(shoot?.currency ?? "EUR");
   const [isDepositPaid, setIsDepositPaid] = useState<boolean>(
@@ -112,7 +119,9 @@ export function ShootFormDialog({
     : defaultStartTime ?? toDateTimeLocalValue(new Date());
   const [startVal, setStartVal] = useState<string>(initialStart);
   const [endVal, setEndVal] = useState<string>(
-    toDateTimeLocalValue(shoot?.endTime)
+    shoot?.endTime
+      ? toDateTimeLocalValue(shoot.endTime)
+      : addHoursToDateTimeLocal(initialStart, 2)
   );
   const [deadlineVal, setDeadlineVal] = useState<string>(
     toDateInputValue(shoot?.deliveryDeadline)
@@ -172,17 +181,20 @@ export function ShootFormDialog({
         if (next) {
           setStatus(shoot?.status ?? "PLANNED");
           setShootType(shoot?.shootType ?? "Portrait");
-          setClientId(shoot?.clientId ?? clients[0]?.id ?? "");
+          setClientId(shoot?.clientId ?? defaultClientId ?? clients[0]?.id ?? "");
           setCurrency(shoot?.currency ?? "EUR");
           setIsDepositPaid(shoot?.isDepositPaid ?? false);
           setIsFullyPaid(shoot?.isFullyPaid ?? false);
           setIsTfp(shoot?.isTfp ?? false);
-          setStartVal(
-            shoot?.startTime
-              ? toDateTimeLocalValue(shoot.startTime)
-              : defaultStartTime ?? toDateTimeLocalValue(new Date())
+          const nextStart = shoot?.startTime
+            ? toDateTimeLocalValue(shoot.startTime)
+            : defaultStartTime ?? toDateTimeLocalValue(new Date());
+          setStartVal(nextStart);
+          setEndVal(
+            shoot?.endTime
+              ? toDateTimeLocalValue(shoot.endTime)
+              : addHoursToDateTimeLocal(nextStart, 2)
           );
-          setEndVal(toDateTimeLocalValue(shoot?.endTime));
           setDeadlineVal(toDateInputValue(shoot?.deliveryDeadline));
           setDeadlineOffset(shoot?.deadlineDaysOffset ?? null);
           setClearOffset(false);
@@ -309,8 +321,12 @@ export function ShootFormDialog({
                   required
                   value={startVal}
                   onChange={(e) => {
+                    const prevStart = startVal;
                     const nextStart = e.target.value;
                     setStartVal(nextStart);
+                    setEndVal((prevEnd) =>
+                      syncEndDateWithStartDate(prevStart, nextStart, prevEnd)
+                    );
                     if (deadlineOffset) {
                       const nextDl = addDaysToLocalInputDate(
                         nextStart,
@@ -323,7 +339,28 @@ export function ShootFormDialog({
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="shoot-end">{uk.shoots.fields.endTime}</Label>
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="shoot-end">{uk.shoots.fields.endTime}</Label>
+                  {endVal ? (
+                    <button
+                      type="button"
+                      onClick={() => setEndVal("")}
+                      className="text-[11px] text-muted-foreground hover:text-foreground"
+                    >
+                      Очистити
+                    </button>
+                  ) : startVal ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEndVal(addHoursToDateTimeLocal(startVal, 2))
+                      }
+                      className="text-[11px] text-[var(--brand-orange-text)] hover:underline"
+                    >
+                      Той самий день (+2г)
+                    </button>
+                  ) : null}
+                </div>
                 <Input
                   id="shoot-end"
                   name="endTime"

@@ -3,7 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireAdminSession } from "@/lib/server-auth";
+import { getStudioTimezone, reparseFormDate } from "@/lib/studio-timezone";
+import { addCalendarMonthsDate } from "@/lib/utils";
 import {
+  giftCertificateDatesUpdateSchema,
   giftCertificateInputSchema,
   shootExtraInputSchema,
   type ActionResult,
@@ -112,6 +115,7 @@ export async function createGiftCertificateAction(
   formData: FormData
 ): Promise<ActionResult<{ id: string; code: string }>> {
   const session = await requireAdminSession();
+  const tz = await getStudioTimezone(session.studioId);
 
   const parsed = giftCertificateInputSchema.safeParse({
     buyerName: formData.get("buyerName")?.toString() ?? "",
@@ -120,7 +124,9 @@ export async function createGiftCertificateAction(
     amount: formData.get("amount")?.toString() ?? "",
     currency: formData.get("currency")?.toString() || "EUR",
     language: formData.get("language")?.toString() || "uk",
-    expiresAt: formData.get("expiresAt")?.toString(),
+    issuedAt: reparseFormDate(formData.get("issuedAt"), tz),
+    expiresAt: reparseFormDate(formData.get("expiresAt"), tz),
+    noExpiry: formData.get("noExpiry") === "true",
     isPaid:
       formData.get("isPaid") === "on" || formData.get("isPaid") === "true",
     notes: formData.get("notes")?.toString(),
@@ -133,6 +139,11 @@ export async function createGiftCertificateAction(
     };
   }
 
+  const resolvedIssuedAt = parsed.data.issuedAt ?? new Date();
+  const resolvedExpiresAt = parsed.data.noExpiry
+    ? null
+    : (parsed.data.expiresAt ?? addCalendarMonthsDate(resolvedIssuedAt, 6));
+
   const created = await db.$transaction(async (tx) => {
     const settings = await tx.studioSettings.upsert({
       where: { studioId: session.studioId },
@@ -141,7 +152,7 @@ export async function createGiftCertificateAction(
       select: { nextCertificateNumber: true },
     });
 
-    const year = new Date().getFullYear();
+    const year = resolvedIssuedAt.getUTCFullYear();
     const code = `CERT-${year}-${String(settings.nextCertificateNumber).padStart(3, "0")}`;
 
     await tx.studioSettings.update({
@@ -159,7 +170,8 @@ export async function createGiftCertificateAction(
         amount: parsed.data.amount,
         currency: parsed.data.currency,
         language: parsed.data.language,
-        expiresAt: parsed.data.expiresAt ?? null,
+        issuedAt: resolvedIssuedAt,
+        expiresAt: resolvedExpiresAt,
         isPaid: parsed.data.isPaid,
         notes: parsed.data.notes ?? null,
       },
@@ -169,6 +181,44 @@ export async function createGiftCertificateAction(
 
   revalidatePath("/finances");
   return { ok: true, data: created };
+}
+
+export async function updateGiftCertificateDatesAction(input: {
+  id: string;
+  issuedAt: string;
+  expiresAt: string | null;
+}): Promise<ActionResult> {
+  const session = await requireAdminSession();
+  const tz = await getStudioTimezone(session.studioId);
+
+  const parsed = giftCertificateDatesUpdateSchema.safeParse({
+    id: input.id,
+    issuedAt: reparseFormDate(input.issuedAt, tz) ?? "",
+    expiresAt: input.expiresAt ? reparseFormDate(input.expiresAt, tz) : undefined,
+  });
+
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Помилка валідації дат сертифіката",
+    };
+  }
+
+  const updated = await db.giftCertificate.updateMany({
+    where: { id: parsed.data.id, studioId: session.studioId },
+    data: {
+      issuedAt: parsed.data.issuedAt,
+      expiresAt: input.expiresAt ? parsed.data.expiresAt : null,
+    },
+  });
+
+  if (updated.count === 0) {
+    return { ok: false, error: "Сертифікат не знайдено" };
+  }
+
+  revalidatePath("/finances");
+  revalidatePath(`/s/certificate/${parsed.data.id}`);
+  return { ok: true };
 }
 
 export async function toggleGiftCertificatePaidAction(

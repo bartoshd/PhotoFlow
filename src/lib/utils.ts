@@ -81,6 +81,92 @@ export function toDateTimeLocalValue(
   return `${ymdString}T${hhmm}`;
 }
 
+/**
+ * Adds `hours` to a `YYYY-MM-DDTHH:mm` local input string while clamping
+ * to 23:59 of the same day so the shoot end stays on the start date by default.
+ */
+export function addHoursToDateTimeLocal(
+  startVal: string,
+  hours = 2
+): string {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})$/.exec(startVal.trim());
+  if (!match) return "";
+  const [, ymd, hhStr, mmStr] = match;
+  const totalMinutes = Number(hhStr) * 60 + Number(mmStr) + hours * 60;
+  const clamped = Math.min(23 * 60 + 59, Math.max(0, totalMinutes));
+  const outH = String(Math.floor(clamped / 60)).padStart(2, "0");
+  const outM = String(clamped % 60).padStart(2, "0");
+  return `${ymd}T${outH}:${outM}`;
+}
+
+/**
+ * Keeps the end-time date synchronized with the start-time date whenever
+ * `endVal` is blank or still sits on the previous start date.
+ */
+export function syncEndDateWithStartDate(
+  prevStartVal: string,
+  nextStartVal: string,
+  currentEndVal: string
+): string {
+  const nextDate = nextStartVal.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) return currentEndVal;
+  if (!currentEndVal) {
+    return addHoursToDateTimeLocal(nextStartVal, 2);
+  }
+  const endMatch = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/.exec(
+    currentEndVal.trim()
+  );
+  if (!endMatch) {
+    return addHoursToDateTimeLocal(nextStartVal, 2);
+  }
+  const [, endDate, endTimePart] = endMatch;
+  const prevDate = prevStartVal.slice(0, 10);
+  if (!prevDate || endDate === prevDate) {
+    return `${nextDate}T${endTimePart}`;
+  }
+  return currentEndVal;
+}
+
+/**
+ * Adds exact calendar months to a `YYYY-MM-DD` string, clamping day-of-month
+ * (e.g. Aug 31 + 6 months -> Feb 28/29).
+ */
+export function addCalendarMonthsYmd(ymd: string, months = 6): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd.trim());
+  if (!match) return "";
+  const year = Number(match[1]);
+  const monthIdx = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const targetFirst = new Date(Date.UTC(year, monthIdx + months, 1));
+  const lastDay = new Date(
+    Date.UTC(targetFirst.getUTCFullYear(), targetFirst.getUTCMonth() + 1, 0)
+  ).getUTCDate();
+  const clampedDay = Math.min(day, lastDay);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${targetFirst.getUTCFullYear()}-${pad(targetFirst.getUTCMonth() + 1)}-${pad(clampedDay)}`;
+}
+
+export function addCalendarMonthsDate(date: Date, months = 6): Date {
+  const year = date.getUTCFullYear();
+  const monthIdx = date.getUTCMonth();
+  const day = date.getUTCDate();
+  const targetFirst = new Date(Date.UTC(year, monthIdx + months, 1));
+  const lastDay = new Date(
+    Date.UTC(targetFirst.getUTCFullYear(), targetFirst.getUTCMonth() + 1, 0)
+  ).getUTCDate();
+  const clampedDay = Math.min(day, lastDay);
+  return new Date(
+    Date.UTC(
+      targetFirst.getUTCFullYear(),
+      targetFirst.getUTCMonth(),
+      clampedDay,
+      date.getUTCHours(),
+      date.getUTCMinutes(),
+      date.getUTCSeconds()
+    )
+  );
+}
+
 const NATURAL_FILENAME_COLLATOR = new Intl.Collator(undefined, {
   numeric: true,
   sensitivity: "base",
