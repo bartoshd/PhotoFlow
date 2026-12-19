@@ -1566,13 +1566,13 @@ export async function runTelegramSchedulerTick(options?: {
           replyMarkup: {
             inline_keyboard: [
               [
-                { text: "✅ Відзнято", callback_data: `sh:shot:${shoot.id}` },
-                { text: "📦 Здано", callback_data: `sh:delivered:${shoot.id}` },
-              ],
-              [
                 {
-                  text: "⏳ Дедлайн +2 дні",
-                  callback_data: `sh:plus2d:${shoot.id}`,
+                  text: "📅 Перенести дату",
+                  callback_data: `sh:resched_menu:${shoot.id}`,
+                },
+                {
+                  text: "❌ Скасувати зйомку",
+                  callback_data: `sh:cancel_ask:${shoot.id}`,
                 },
               ],
             ],

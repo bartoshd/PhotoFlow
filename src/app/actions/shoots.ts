@@ -53,6 +53,12 @@ export async function createShootAction(
       error: parsed.error.issues[0]?.message ?? "Помилка валідації",
     };
   }
+  if (parsed.data.endTime && parsed.data.endTime < parsed.data.startTime) {
+    return {
+      ok: false,
+      error: "Час завершення не може бути раніше початку зйомки",
+    };
+  }
 
   const clientExists = await db.client.findFirst({
     where: { id: parsed.data.clientId, studioId: session.studioId },
@@ -99,6 +105,12 @@ export async function updateShootAction(
     return {
       ok: false,
       error: parsed.error.issues[0]?.message ?? "Помилка валідації",
+    };
+  }
+  if (parsed.data.endTime && parsed.data.endTime < parsed.data.startTime) {
+    return {
+      ok: false,
+      error: "Час завершення не може бути раніше початку зйомки",
     };
   }
 
@@ -165,6 +177,12 @@ export async function updateShootScheduleLocationAction(
     return {
       ok: false,
       error: parsed.error.issues[0]?.message ?? "Помилка валідації",
+    };
+  }
+  if (parsed.data.endTime && parsed.data.endTime < parsed.data.startTime) {
+    return {
+      ok: false,
+      error: "Час завершення не може бути раніше початку зйомки",
     };
   }
 

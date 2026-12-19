@@ -228,10 +228,177 @@ async function handleCallbackQuery(update: TelegramUpdate): Promise<void> {
     if (shootId) {
       const shoot = await db.shoot.findFirst({
         where: { id: shootId, studioId },
-        select: { id: true, title: true, deliveryDeadline: true },
+        select: {
+          id: true,
+          title: true,
+          startTime: true,
+          endTime: true,
+          deliveryDeadline: true,
+          deadlineDaysOffset: true,
+        },
       });
       if (!shoot) {
         await answerTelegramCallbackQuery(cb.id, "Зйомку не знайдено", true);
+        return;
+      }
+
+      if (action === "resched_menu") {
+        const tz = await getStudioTimezone(studioId);
+        await editTelegramMessage(
+          cb.message.chat.id,
+          cb.message.message_id,
+          [
+            `📅 <b>Перенести зйомку:</b> ${escapeTelegramHtml(shoot.title)}`,
+            `🗓 Поточна дата: ${escapeTelegramHtml(formatDateTimeUk(shoot.startTime, tz))}`,
+            `<a href="${config.appUrl}/shoots/${shoot.id}">Відкрити зйомку →</a>`,
+          ].join("\n"),
+          {
+            inline_keyboard: [
+              [
+                { text: "+1 день", callback_data: `sh:resched1d:${shoot.id}` },
+                { text: "+2 дні", callback_data: `sh:resched2d:${shoot.id}` },
+                { text: "+7 днів", callback_data: `sh:resched7d:${shoot.id}` },
+              ],
+              [
+                {
+                  text: "✏️ Інша дата в CRM",
+                  url: `${config.appUrl}/shoots/${shoot.id}`,
+                },
+                { text: "← Назад", callback_data: `sh:rem_back:${shoot.id}` },
+              ],
+            ],
+          }
+        );
+        await answerTelegramCallbackQuery(cb.id, "Оберіть перенесення");
+        return;
+      }
+
+      if (action === "cancel_ask") {
+        const tz = await getStudioTimezone(studioId);
+        await editTelegramMessage(
+          cb.message.chat.id,
+          cb.message.message_id,
+          [
+            `⚠️ <b>Підтвердьте скасування зйомки</b>`,
+            `🎬 ${escapeTelegramHtml(shoot.title)}`,
+            `🗓 ${escapeTelegramHtml(formatDateTimeUk(shoot.startTime, tz))}`,
+          ].join("\n"),
+          {
+            inline_keyboard: [
+              [
+                {
+                  text: "✅ Так, скасувати зйомку",
+                  callback_data: `sh:cancel_yes:${shoot.id}`,
+                },
+                { text: "← Назад", callback_data: `sh:rem_back:${shoot.id}` },
+              ],
+            ],
+          }
+        );
+        await answerTelegramCallbackQuery(cb.id, "Підтвердіть скасування");
+        return;
+      }
+
+      if (action === "rem_back") {
+        const tz = await getStudioTimezone(studioId);
+        await editTelegramMessage(
+          cb.message.chat.id,
+          cb.message.message_id,
+          [
+            `⏰ <b>Нагадування про зйомку</b>`,
+            `🎬 <b>${escapeTelegramHtml(shoot.title)}</b>`,
+            `📅 ${escapeTelegramHtml(formatDateTimeUk(shoot.startTime, tz))}`,
+            `<a href="${config.appUrl}/shoots/${shoot.id}">Відкрити зйомку →</a>`,
+          ].join("\n"),
+          {
+            inline_keyboard: [
+              [
+                {
+                  text: "📅 Перенести дату",
+                  callback_data: `sh:resched_menu:${shoot.id}`,
+                },
+                {
+                  text: "❌ Скасувати зйомку",
+                  callback_data: `sh:cancel_ask:${shoot.id}`,
+                },
+              ],
+            ],
+          }
+        );
+        await answerTelegramCallbackQuery(cb.id);
+        return;
+      }
+
+      if (
+        action === "resched1d" ||
+        action === "resched2d" ||
+        action === "resched7d"
+      ) {
+        const shiftDays =
+          action === "resched7d" ? 7 : action === "resched2d" ? 2 : 1;
+        const shiftMs = shiftDays * 86_400_000;
+        const nextStart = new Date(shoot.startTime.getTime() + shiftMs);
+        const nextEnd = shoot.endTime
+          ? new Date(shoot.endTime.getTime() + shiftMs)
+          : null;
+        const nextDeadline =
+          shoot.deadlineDaysOffset && shoot.deadlineDaysOffset > 0
+            ? new Date(
+                nextStart.getTime() + shoot.deadlineDaysOffset * 86_400_000
+              )
+            : shoot.deliveryDeadline
+              ? new Date(shoot.deliveryDeadline.getTime() + shiftMs)
+              : null;
+
+        await db.shoot.update({
+          where: { id: shootId },
+          data: {
+            startTime: nextStart,
+            ...(nextEnd ? { endTime: nextEnd } : {}),
+            ...(nextDeadline ? { deliveryDeadline: nextDeadline } : {}),
+            reminderSentAt: null,
+          },
+        });
+        revalidatePath("/shoots");
+        revalidatePath(`/shoots/${shootId}`);
+        revalidatePath("/");
+
+        const tz = await getStudioTimezone(studioId);
+        const formattedNew = formatDateTimeUk(nextStart, tz);
+        await editTelegramMessage(
+          cb.message.chat.id,
+          cb.message.message_id,
+          [
+            `📅 <b>Зйомку перенесено (+${shiftDays} дн.)</b>`,
+            `🎬 ${escapeTelegramHtml(shoot.title)}`,
+            `🗓 Нова дата: <b>${escapeTelegramHtml(formattedNew)}</b>`,
+            `<a href="${config.appUrl}/shoots/${shoot.id}">Відкрити зйомку →</a>`,
+          ].join("\n"),
+          { inline_keyboard: [] }
+        );
+        await answerTelegramCallbackQuery(cb.id, `Перенесено на ${formattedNew}`);
+        return;
+      }
+
+      if (action === "cancel_yes") {
+        await db.shoot.update({
+          where: { id: shootId },
+          data: { status: "CANCELLED" },
+        });
+        revalidatePath("/shoots");
+        revalidatePath(`/shoots/${shootId}`);
+        revalidatePath("/");
+        await editTelegramMessage(
+          cb.message.chat.id,
+          cb.message.message_id,
+          [
+            `❌ <b>Зйомку скасовано</b>`,
+            `🎬 ${escapeTelegramHtml(shoot.title)}`,
+            `<a href="${config.appUrl}/shoots/${shoot.id}">Відкрити зйомку →</a>`,
+          ].join("\n"),
+          { inline_keyboard: [] }
+        );
+        await answerTelegramCallbackQuery(cb.id, "Зйомку скасовано");
         return;
       }
 

@@ -15,6 +15,7 @@ export async function autoAdvancePastPlannedShoots(
       where: {
         ...(studioId ? { studioId } : {}),
         status: "PLANNED",
+        startTime: { lt: now },
         OR: [
           { endTime: { not: null, lt: now } },
           { endTime: null, startTime: { lt: fallbackCutoff } },
