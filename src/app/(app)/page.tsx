@@ -23,6 +23,7 @@ import { cn, formatDateTimeUk, formatDateUk, formatMoney } from "@/lib/utils";
 import { ShootStatusBadge, LeadStatusBadge } from "@/components/shared/status-badge";
 import { ExportCsvButton } from "@/components/shared/export-csv-button";
 import { DashboardQuickActions } from "@/components/dashboard/dashboard-quick-actions";
+import { QuickPaidButton } from "@/components/shoots/quick-paid-button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export const dynamic = "force-dynamic";
@@ -410,8 +411,16 @@ export default async function DashboardPage() {
                         ) : null}
                       </div>
                     </div>
-                    <div className="t-num shrink-0 text-sm font-medium">
-                      {formatMoney(Number(shoot.price), shoot.currency)}
+                    <div className="flex shrink-0 items-center gap-2">
+                      <QuickPaidButton
+                        shootId={shoot.id}
+                        isFullyPaid={shoot.isFullyPaid}
+                        isTfp={shoot.isTfp}
+                        price={Number(shoot.price)}
+                      />
+                      <span className="t-num text-sm font-medium">
+                        {formatMoney(Number(shoot.price), shoot.currency)}
+                      </span>
                     </div>
                   </Link>
                 ))}

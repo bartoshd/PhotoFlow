@@ -370,6 +370,14 @@ export async function updateShootPaymentStatusAction(
     }
   }
 
+  const shoot = await db.shoot.findFirst({
+    where: { id: shootId, studioId: session.studioId },
+    select: { clientId: true },
+  });
+  if (!shoot) {
+    return { ok: false, error: "Зйомку не знайдено" };
+  }
+
   await db.shoot.updateMany({
     where: { id: shootId, studioId: session.studioId },
     data,
@@ -378,6 +386,8 @@ export async function updateShootPaymentStatusAction(
   revalidatePath("/finances");
   revalidatePath("/shoots");
   revalidatePath(`/shoots/${shootId}`);
+  revalidatePath("/clients");
+  revalidatePath(`/clients/${shoot.clientId}`);
   revalidatePath("/");
   return { ok: true };
 }

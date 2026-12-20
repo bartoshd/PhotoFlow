@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import type { Currency } from "@prisma/client";
-import { CheckCircle2, Circle, Gift, Plus, Sparkles, Trash2 } from "lucide-react";
+import { Check, CheckCircle2, Circle, Gift, Plus, Sparkles, Trash2 } from "lucide-react";
 import {
   createShootExtraAction,
   deleteShootExtraAction,
@@ -14,6 +15,7 @@ import {
   createExpenseAction,
   deleteExpenseAction,
   toggleExpensePaidAction,
+  updateShootPaymentStatusAction,
 } from "@/app/actions/shoots";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -81,6 +83,7 @@ export function ShootFinancesPanel({
   expenses: ExpenseItem[];
   crewFees?: { fee: number; currency: Currency }[];
 }) {
+  const router = useRouter();
   const [expCurrency, setExpCurrency] = useState<Currency>(currency);
   const [expPayerType, setExpPayerType] = useState<"STUDIO" | "CLIENT_COMPENSATED">("STUDIO");
   const [selectedCertId, setSelectedCertId] = useState<string>(
@@ -165,69 +168,149 @@ export function ShootFinancesPanel({
             </Badge>
           ) : null}
         </CardTitle>
-        <Button
-          type="button"
-          size="sm"
-          variant={isTfp ? "default" : "outline"}
-          disabled={isPending}
-          onClick={() =>
-            startTransition(async () => {
-              await toggleShootTfpAction(shootId, !isTfp);
-            })
-          }
-          className="h-7 gap-1 text-xs"
-        >
-          <Sparkles className="h-3.5 w-3.5" />
-          <span>{isTfp ? "TFP увімкнено" : "Позначити як TFP"}</span>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {!isTfp ? (
+            <label
+              className={cn(
+                "inline-flex h-7 cursor-pointer items-center gap-2 rounded-[4px] border px-2.5 text-xs font-medium transition-colors",
+                isFullyPaid
+                  ? "border-emerald-700/30 bg-emerald-50/80 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-950/35 dark:text-emerald-200"
+                  : "border-border bg-background text-foreground hover:border-[var(--brand-orange-text)]"
+              )}
+              title="Один клік — оновити статус повної оплати по всій системі"
+            >
+              <input
+                type="checkbox"
+                checked={isFullyPaid}
+                disabled={isPending}
+                onChange={(e) => {
+                  const nextPaid = e.target.checked;
+                  startTransition(async () => {
+                    await updateShootPaymentStatusAction(shootId, {
+                      isFullyPaid: nextPaid,
+                    });
+                    router.refresh();
+                  });
+                }}
+                className="h-3.5 w-3.5 accent-emerald-600"
+              />
+              <span>Сплачено</span>
+            </label>
+          ) : null}
+
+          <Button
+            type="button"
+            size="sm"
+            variant={isTfp ? "default" : "outline"}
+            disabled={isPending}
+            onClick={() =>
+              startTransition(async () => {
+                await toggleShootTfpAction(shootId, !isTfp);
+                router.refresh();
+              })
+            }
+            className="h-7 gap-1 text-xs"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>{isTfp ? "TFP увімкнено" : "Позначити як TFP"}</span>
+          </Button>
+        </div>
       </CardHeader>
       <CardContent className="space-y-6">
         {/* Financial Summary */}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-          <div className="rounded-lg border p-3">
+          <div className="rounded-[6px] border p-3">
             <p className="text-xs text-muted-foreground">
               {uk.shoots.finances.price}
             </p>
-            <p className="mt-1 text-lg font-bold">
+            <p className="t-num mt-1 text-lg font-semibold">
               {isTfp ? "TFP (0)" : formatMoney(grossTotal, currency)}
             </p>
             {extrasTotal > 0 && !isTfp ? (
-              <p className="mt-0.5 text-[11px] text-muted-foreground">
+              <p className="t-num mt-0.5 text-[11px] text-muted-foreground">
                 +доплати {formatMoney(extrasTotal, currency)}
               </p>
             ) : null}
           </div>
 
-          <div className="rounded-lg border p-3">
+          <div className="rounded-[6px] border p-3">
             <p className="text-xs text-muted-foreground">
               {uk.shoots.finances.deposit}
             </p>
-            <p className="mt-1 text-lg font-bold">
+            <p className="t-num mt-1 text-lg font-semibold">
               {formatMoney(deposit, currency)}
             </p>
-            <Badge
-              variant={isDepositPaid ? "default" : "secondary"}
-              className="mt-1 text-[10px]"
-            >
-              {isDepositPaid ? uk.common.paid : uk.common.unpaid}
-            </Badge>
+            {deposit <= 0 ? (
+              <span className="mt-1 inline-block text-[11px] text-muted-foreground">
+                Без завдатку
+              </span>
+            ) : (
+              <button
+                type="button"
+                disabled={isPending}
+                onClick={() =>
+                  startTransition(async () => {
+                    await updateShootPaymentStatusAction(shootId, {
+                      isDepositPaid: !isDepositPaid,
+                    });
+                    router.refresh();
+                  })
+                }
+                className={cn(
+                  "mt-1 inline-flex items-center gap-1 rounded-[4px] border px-2 py-0.5 text-[11px] font-medium transition-colors",
+                  isDepositPaid
+                    ? "border-emerald-700/25 bg-emerald-50/70 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-950/30 dark:text-emerald-200"
+                    : "border-border bg-secondary/70 text-foreground hover:border-[var(--brand-orange-text)]"
+                )}
+                title="Натисніть, щоб перемкнути статус оплати завдатку"
+              >
+                {isDepositPaid ? <Check className="h-3 w-3" /> : null}
+                <span>
+                  {isDepositPaid ? uk.common.paid : uk.common.unpaid}
+                </span>
+              </button>
+            )}
           </div>
 
-          <div className="rounded-lg border p-3">
+          <div className="rounded-[6px] border p-3">
             <p className="text-xs text-muted-foreground">
               {uk.shoots.finances.balance}
             </p>
-            <p className="mt-1 text-lg font-bold">
+            <p className="t-num mt-1 text-lg font-semibold">
               {formatMoney(balance, currency)}
             </p>
-            <Badge
-              variant={isFullyPaid ? "default" : "outline"}
-              className="mt-1 text-[10px]"
-            >
-              {isFullyPaid
-                ? uk.shoots.finances.fullyPaid
-                : "Очікує оплати"}
-            </Badge>
+            {isTfp ? (
+              <span className="mt-1 inline-block text-[11px] text-muted-foreground">
+                Без оплати (TFP)
+              </span>
+            ) : (
+              <button
+                type="button"
+                disabled={isPending}
+                onClick={() =>
+                  startTransition(async () => {
+                    await updateShootPaymentStatusAction(shootId, {
+                      isFullyPaid: !isFullyPaid,
+                    });
+                    router.refresh();
+                  })
+                }
+                className={cn(
+                  "mt-1 inline-flex items-center gap-1 rounded-[4px] border px-2 py-0.5 text-[11px] font-medium transition-colors active:scale-[0.98]",
+                  isFullyPaid
+                    ? "border-primary bg-primary text-primary-foreground hover:bg-primary/90"
+                    : "border-border bg-background text-foreground hover:border-[var(--brand-orange-text)] hover:text-[var(--brand-orange-text)]"
+                )}
+                title="Натисніть, щоб швидко змінити статус повної оплати"
+              >
+                {isFullyPaid ? <Check className="h-3 w-3" /> : null}
+                <span>
+                  {isFullyPaid
+                    ? uk.shoots.finances.fullyPaid
+                    : "Позначити сплаченим"}
+                </span>
+              </button>
+            )}
           </div>
 
           <div className="rounded-lg border p-3">

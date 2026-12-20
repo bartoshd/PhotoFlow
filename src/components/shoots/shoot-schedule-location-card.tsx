@@ -12,6 +12,7 @@ import {
   SavedLocationsBar,
   addDaysToLocalInputDate,
 } from "@/components/shoots/saved-locations-and-deadline";
+import { LocationAutocompleteInput } from "@/components/shoots/location-autocomplete";
 import { SunWeatherBadge } from "@/components/shoots/sun-weather-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -324,12 +325,18 @@ export function ShootScheduleLocationCard({
                 <Label htmlFor="quick-loc-addr" className="text-xs">
                   {uk.shoots.fields.locationAddress}
                 </Label>
-                <Input
+                <LocationAutocompleteInput
                   id="quick-loc-addr"
                   name="locationAddress"
                   value={locAddr}
-                  onChange={(e) => setLocAddr(e.target.value)}
-                  placeholder="Вулиця, місто"
+                  onChange={setLocAddr}
+                  onPickPlace={(place) => {
+                    if (!locName.trim()) {
+                      setLocName(place.title);
+                    }
+                    setLocMaps(place.mapsUrl);
+                  }}
+                  placeholder="Почніть вводити вулицю, площу або місто..."
                 />
               </div>
               <div className="space-y-1">

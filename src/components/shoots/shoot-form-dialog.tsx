@@ -14,6 +14,7 @@ import {
   SavedLocationsBar,
   addDaysToLocalInputDate,
 } from "@/components/shoots/saved-locations-and-deadline";
+import { LocationAutocompleteInput } from "@/components/shoots/location-autocomplete";
 import { SunWeatherBadge } from "@/components/shoots/sun-weather-badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -436,12 +437,18 @@ export function ShootFormDialog({
                 <Label htmlFor="shoot-loc-addr">
                   {uk.shoots.fields.locationAddress}
                 </Label>
-                <Input
+                <LocationAutocompleteInput
                   id="shoot-loc-addr"
                   name="locationAddress"
                   value={locAddr}
-                  onChange={(e) => setLocAddr(e.target.value)}
-                  placeholder="вул. Січових Стрільців, 10"
+                  onChange={setLocAddr}
+                  onPickPlace={(place) => {
+                    if (!locName.trim()) {
+                      setLocName(place.title);
+                    }
+                    setLocMaps(place.mapsUrl);
+                  }}
+                  placeholder="Почніть вводити вулицю, площу або місто..."
                 />
               </div>
               <div className="space-y-2">
