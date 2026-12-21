@@ -1,8 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import {
+  constantTimeEqualText,
+  createGalleryUnlockToken,
+  getGalleryUnlockCookieName,
+  hasGalleryAccess,
+} from "@/lib/gallery-access";
 import { listPublicDriveFolderImages } from "@/lib/google-drive";
 import { deleteR2Objects } from "@/lib/r2";
 import { requireAdminSession } from "@/lib/server-auth";
@@ -149,6 +156,7 @@ export async function updateShootGallerySettingsAction(
     allowDeleteTag?: boolean;
     galleryDriveUrl?: string;
     galleryArchiveUrl?: string;
+    galleryPassword?: string;
   }
 ): Promise<ActionResult> {
   const session = await requireAdminSession();
@@ -176,6 +184,7 @@ export async function updateShootGallerySettingsAction(
       allowDeleteTag: parsed.data.allowDeleteTag,
       galleryDriveUrl: parsed.data.galleryDriveUrl,
       galleryArchiveUrl: parsed.data.galleryArchiveUrl,
+      galleryPassword: parsed.data.galleryPassword,
     },
     select: { clientToken: true },
   });
@@ -183,6 +192,46 @@ export async function updateShootGallerySettingsAction(
   revalidatePath(`/shoots/${shootId}`);
   revalidatePath(`/s/client/${updated.clientToken}`);
   revalidatePath(`/s/gallery/${updated.clientToken}`);
+  return { ok: true };
+}
+
+export async function unlockGalleryAction(
+  clientToken: string,
+  passwordInput: string
+): Promise<ActionResult> {
+  const trimmedToken = clientToken.trim();
+  const trimmedPassword = passwordInput.trim();
+  if (!trimmedToken || !trimmedPassword) {
+    return { ok: false, error: "Введіть пароль до галереї" };
+  }
+
+  const shoot = await db.shoot.findUnique({
+    where: { clientToken: trimmedToken },
+    select: { id: true, galleryPassword: true },
+  });
+  if (!shoot) {
+    return { ok: false, error: "Галерею не знайдено" };
+  }
+
+  const expected = shoot.galleryPassword?.trim();
+  if (expected && !constantTimeEqualText(trimmedPassword, expected)) {
+    return { ok: false, error: "Невірний пароль. Спробуйте ще раз." };
+  }
+
+  if (expected) {
+    const tokenVal = await createGalleryUnlockToken(trimmedToken, expected);
+    const cookieStore = await cookies();
+    cookieStore.set(getGalleryUnlockCookieName(trimmedToken), tokenVal, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 14,
+    });
+  }
+
+  revalidatePath(`/s/gallery/${trimmedToken}`);
+  revalidatePath(`/s/client/${trimmedToken}`);
   return { ok: true };
 }
 
@@ -235,6 +284,7 @@ export async function saveProofingFeedbackAction(input: {
           title: true,
           studioId: true,
           allowDeleteTag: true,
+          galleryPassword: true,
         },
       },
     },
@@ -242,6 +292,15 @@ export async function saveProofingFeedbackAction(input: {
 
   if (!image || image.shoot.clientToken !== parsed.data.clientToken) {
     return { ok: false, error: "Доступ заборонено" };
+  }
+
+  const unlocked = await hasGalleryAccess(
+    image.shoot.clientToken,
+    image.shoot.galleryPassword,
+    image.shoot.studioId
+  );
+  if (!unlocked) {
+    return { ok: false, error: "Введіть пароль до галереї" };
   }
 
   const sanitizedTags = parsed.data.tags
@@ -275,6 +334,7 @@ export async function submitProofingSelectionAction(
       studioId: true,
       title: true,
       status: true,
+      galleryPassword: true,
       client: { select: { id: true, name: true } },
       proofingImages: {
         select: { isFavorite: true, tags: true, comment: true },
@@ -284,6 +344,15 @@ export async function submitProofingSelectionAction(
 
   if (!shoot) {
     return { ok: false, error: "Галерею не знайдено" };
+  }
+
+  const unlocked = await hasGalleryAccess(
+    clientToken,
+    shoot.galleryPassword,
+    shoot.studioId
+  );
+  if (!unlocked) {
+    return { ok: false, error: "Введіть пароль до галереї" };
   }
 
   const totalImages = shoot.proofingImages.length;

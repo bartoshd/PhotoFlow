@@ -455,6 +455,12 @@ export const gallerySettingsSchema = z.object({
   allowDeleteTag: z.boolean().default(false),
   galleryDriveUrl: optionalUrl,
   galleryArchiveUrl: optionalUrl,
+  galleryPassword: z
+    .string()
+    .trim()
+    .max(64, "Пароль до галереї занадто довгий (макс. 64 символи)")
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : null)),
 });
 
 export const modelReleaseInputSchema = z.object({

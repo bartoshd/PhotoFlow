@@ -9,6 +9,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { db } from "@/lib/db";
+import { hasGalleryAccess } from "@/lib/gallery-access";
 import { uk } from "@/lib/i18n/uk";
 import { getStudioTimezone } from "@/lib/studio-timezone";
 import {
@@ -18,6 +19,7 @@ import {
   resolveShootLocationDisplay,
 } from "@/lib/utils";
 import { ClientProofingGallery } from "@/components/magic/client-proofing-gallery";
+import { GalleryPasswordGate } from "@/components/magic/gallery-password-gate";
 import { ModelReleasePad } from "@/components/magic/model-release-pad";
 import { ShootStatusBadge } from "@/components/shared/status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -57,6 +59,7 @@ export default async function ClientMagicLinkPage({
       allowDeleteTag: true,
       galleryDriveUrl: true,
       galleryArchiveUrl: true,
+      galleryPassword: true,
       gallerySelectionSubmittedAt: true,
       client: {
         select: { name: true, companyName: true },
@@ -86,12 +89,13 @@ export default async function ClientMagicLinkPage({
     notFound();
   }
 
-  const [studioTz, settings] = await Promise.all([
+  const [studioTz, settings, isGalleryUnlocked] = await Promise.all([
     getStudioTimezone(shoot.studioId),
     db.studioSettings.findUnique({
       where: { studioId: shoot.studioId },
       select: { businessName: true, logoUrl: true, brandColor: true },
     }),
+    hasGalleryAccess(token, shoot.galleryPassword, shoot.studioId),
   ]);
   void studioTz;
 
@@ -260,30 +264,40 @@ export default async function ClientMagicLinkPage({
           </CardContent>
         </Card>
 
-        <ClientProofingGallery
-          clientToken={token}
-          shootTitle={shoot.title}
-          shootDateLabel={formatDateUk(shoot.startTime)}
-          locationName={shoot.locationName}
-          initialImages={shoot.proofingImages.map((img) => ({
-            ...img,
-            downloadUrl: shoot.allowGalleryDownload ? img.downloadUrl : null,
-          }))}
-          allowDownload={shoot.allowGalleryDownload}
-          allowDeleteTag={shoot.allowDeleteTag}
-          galleryDriveUrl={
-            shoot.allowGalleryDownload ? shoot.galleryDriveUrl : null
-          }
-          galleryArchiveUrl={
-            shoot.allowGalleryDownload ? shoot.galleryArchiveUrl : null
-          }
-          initialSubmittedAt={
-            shoot.gallerySelectionSubmittedAt
-              ? shoot.gallerySelectionSubmittedAt.toISOString()
-              : null
-          }
-          showFullGalleryLink
-        />
+        {shoot.proofingImages.length > 0 ? (
+          isGalleryUnlocked ? (
+            <ClientProofingGallery
+              clientToken={token}
+              shootTitle={shoot.title}
+              shootDateLabel={formatDateUk(shoot.startTime)}
+              locationName={shoot.locationName}
+              initialImages={shoot.proofingImages.map((img) => ({
+                ...img,
+                downloadUrl: shoot.allowGalleryDownload ? img.downloadUrl : null,
+              }))}
+              allowDownload={shoot.allowGalleryDownload}
+              allowDeleteTag={shoot.allowDeleteTag}
+              galleryDriveUrl={
+                shoot.allowGalleryDownload ? shoot.galleryDriveUrl : null
+              }
+              galleryArchiveUrl={
+                shoot.allowGalleryDownload ? shoot.galleryArchiveUrl : null
+              }
+              initialSubmittedAt={
+                shoot.gallerySelectionSubmittedAt
+                  ? shoot.gallerySelectionSubmittedAt.toISOString()
+                  : null
+              }
+              showFullGalleryLink
+            />
+          ) : (
+            <GalleryPasswordGate
+              clientToken={token}
+              shootTitle={shoot.title}
+              clientName={shoot.client.name}
+            />
+          )
+        ) : null}
 
         <ModelReleasePad
           mode="client"

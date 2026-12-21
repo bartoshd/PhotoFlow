@@ -494,6 +494,7 @@ export default async function ShootDetailPage({
               initialAllowDeleteTag={shoot.allowDeleteTag}
               initialDriveUrl={shoot.galleryDriveUrl}
               initialArchiveUrl={shoot.galleryArchiveUrl}
+              initialGalleryPassword={shoot.galleryPassword}
               selectionSubmittedAt={
                 shoot.gallerySelectionSubmittedAt
                   ? shoot.gallerySelectionSubmittedAt.toISOString()

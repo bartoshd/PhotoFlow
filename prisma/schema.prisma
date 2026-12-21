@@ -234,6 +234,7 @@ model Shoot {
   reminderSentAt              DateTime?
   galleryDriveUrl             String?
   galleryArchiveUrl           String?
+  galleryPassword             String?
   allowGalleryDownload        Boolean   @default(true)
   allowDeleteTag              Boolean   @default(false)
   gallerySelectionSubmittedAt DateTime?

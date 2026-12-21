@@ -8,9 +8,12 @@ import {
   Cloud,
   Copy,
   ExternalLink,
+  Eye,
+  EyeOff,
   FolderDown,
   Heart,
   ImagePlus,
+  Lock,
   Printer,
   Sparkles,
   Trash2,
@@ -62,6 +65,7 @@ export function ShootProofingPanel({
   initialAllowDeleteTag = false,
   initialDriveUrl = null,
   initialArchiveUrl = null,
+  initialGalleryPassword = null,
   selectionSubmittedAt = null,
 }: {
   shootId: string;
@@ -71,12 +75,17 @@ export function ShootProofingPanel({
   initialAllowDeleteTag?: boolean;
   initialDriveUrl?: string | null;
   initialArchiveUrl?: string | null;
+  initialGalleryPassword?: string | null;
   selectionSubmittedAt?: string | null;
 }) {
   const [filename, setFilename] = useState("");
   const [previewUrl, setPreviewUrl] = useState("");
   const [driveUrl, setDriveUrl] = useState(initialDriveUrl ?? "");
   const [archiveUrl, setArchiveUrl] = useState(initialArchiveUrl ?? "");
+  const [galleryPassword, setGalleryPassword] = useState(
+    initialGalleryPassword ?? ""
+  );
+  const [showPassword, setShowPassword] = useState(false);
   const [allowDownload, setAllowDownload] = useState(initialAllowDownload);
   const [allowDeleteTag, setAllowDeleteTag] = useState(initialAllowDeleteTag);
   const [filter, setFilter] = useState<
@@ -295,6 +304,7 @@ export function ShootProofingPanel({
         allowDeleteTag,
         galleryDriveUrl: driveUrl,
         galleryArchiveUrl: archiveUrl,
+        galleryPassword,
       });
       if (!res.ok) {
         setError(res.error);
@@ -337,6 +347,12 @@ export function ShootProofingPanel({
               <Badge variant="outline" className="gap-1 text-[10px] text-emerald-700 dark:text-emerald-400">
                 <Cloud className="h-3 w-3" />
                 Cloudflare R2 ✓
+              </Badge>
+            ) : null}
+            {galleryPassword.trim() ? (
+              <Badge variant="outline" className="gap-1 border-[var(--brand-orange-text)]/40 text-[10px] text-[var(--brand-orange-text)]">
+                <Lock className="h-3 w-3" />
+                Захищено паролем
               </Badge>
             ) : null}
           </CardTitle>
@@ -454,6 +470,73 @@ export function ShootProofingPanel({
                 className="h-9 w-full text-xs"
               >
                 Зберегти
+              </Button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2 border-t pt-3 sm:grid-cols-12 sm:items-end">
+            <div className="space-y-1 sm:col-span-6">
+              <Label htmlFor="gallery-password" className="flex items-center gap-1.5 text-xs">
+                <Lock className="h-3 w-3 text-muted-foreground" />
+                <span>Пароль до публічної галереї (опціонально)</span>
+              </Label>
+              <div className="relative">
+                <Input
+                  id="gallery-password"
+                  type={showPassword ? "text" : "password"}
+                  value={galleryPassword}
+                  onChange={(e) => setGalleryPassword(e.target.value)}
+                  placeholder="Залиште порожнім, щоб галерея була без пароля"
+                  className="h-9 bg-background pr-9 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  aria-label={showPassword ? "Сховати" : "Показати"}
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-3.5 w-3.5" />
+                  ) : (
+                    <Eye className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 sm:col-span-6">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  const pin = String(Math.floor(1000 + Math.random() * 9000));
+                  setGalleryPassword(pin);
+                  setShowPassword(true);
+                }}
+                className="h-9 text-xs"
+              >
+                Згенерувати PIN
+              </Button>
+              {galleryPassword ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setGalleryPassword("")}
+                  className="h-9 text-xs text-muted-foreground hover:text-destructive"
+                >
+                  Зняти пароль
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={isPending}
+                onClick={handleSaveGallerySettings}
+                className="h-9 text-xs"
+              >
+                Зберегти пароль
               </Button>
             </div>
           </div>

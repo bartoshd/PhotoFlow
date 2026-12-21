@@ -2,9 +2,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { db } from "@/lib/db";
+import { hasGalleryAccess } from "@/lib/gallery-access";
 import { getStudioTimezone } from "@/lib/studio-timezone";
 import { formatDateUk } from "@/lib/utils";
 import { ClientProofingGallery } from "@/components/magic/client-proofing-gallery";
+import { GalleryPasswordGate } from "@/components/magic/gallery-password-gate";
 import { Button } from "@/components/ui/button";
 
 export const dynamic = "force-dynamic";
@@ -27,6 +29,7 @@ export default async function ClientShowcaseGalleryPage({
       allowDeleteTag: true,
       galleryDriveUrl: true,
       galleryArchiveUrl: true,
+      galleryPassword: true,
       gallerySelectionSubmittedAt: true,
       client: { select: { name: true } },
       proofingImages: {
@@ -48,12 +51,13 @@ export default async function ClientShowcaseGalleryPage({
     notFound();
   }
 
-  const [studioTz, settings] = await Promise.all([
+  const [studioTz, settings, isUnlocked] = await Promise.all([
     getStudioTimezone(shoot.studioId),
     db.studioSettings.findUnique({
       where: { studioId: shoot.studioId },
       select: { businessName: true, logoUrl: true },
     }),
+    hasGalleryAccess(token, shoot.galleryPassword, shoot.studioId),
   ]);
   void studioTz;
 
@@ -98,29 +102,39 @@ export default async function ClientShowcaseGalleryPage({
           </Button>
         </header>
 
-        <ClientProofingGallery
-          clientToken={token}
-          shootTitle={shoot.title}
-          shootDateLabel={formatDateUk(shoot.startTime)}
-          locationName={shoot.locationName}
-          initialImages={shoot.proofingImages.map((img) => ({
-            ...img,
-            downloadUrl: shoot.allowGalleryDownload ? img.downloadUrl : null,
-          }))}
-          allowDownload={shoot.allowGalleryDownload}
-          allowDeleteTag={shoot.allowDeleteTag}
-          galleryDriveUrl={
-            shoot.allowGalleryDownload ? shoot.galleryDriveUrl : null
-          }
-          galleryArchiveUrl={
-            shoot.allowGalleryDownload ? shoot.galleryArchiveUrl : null
-          }
-          initialSubmittedAt={
-            shoot.gallerySelectionSubmittedAt
-              ? shoot.gallerySelectionSubmittedAt.toISOString()
-              : null
-          }
-        />
+        {isUnlocked ? (
+          <ClientProofingGallery
+            clientToken={token}
+            shootTitle={shoot.title}
+            shootDateLabel={formatDateUk(shoot.startTime)}
+            locationName={shoot.locationName}
+            initialImages={shoot.proofingImages.map((img) => ({
+              ...img,
+              downloadUrl: shoot.allowGalleryDownload ? img.downloadUrl : null,
+            }))}
+            allowDownload={shoot.allowGalleryDownload}
+            allowDeleteTag={shoot.allowDeleteTag}
+            galleryDriveUrl={
+              shoot.allowGalleryDownload ? shoot.galleryDriveUrl : null
+            }
+            galleryArchiveUrl={
+              shoot.allowGalleryDownload ? shoot.galleryArchiveUrl : null
+            }
+            initialSubmittedAt={
+              shoot.gallerySelectionSubmittedAt
+                ? shoot.gallerySelectionSubmittedAt.toISOString()
+                : null
+            }
+          />
+        ) : (
+          <div className="py-6">
+            <GalleryPasswordGate
+              clientToken={token}
+              shootTitle={shoot.title}
+              clientName={shoot.client.name}
+            />
+          </div>
+        )}
       </div>
     </main>
   );

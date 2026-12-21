@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
+import { hasGalleryAccess } from "@/lib/gallery-access";
 import { getAdminSession } from "@/lib/server-auth";
 
 export async function GET(request: NextRequest) {
@@ -18,7 +19,12 @@ export async function GET(request: NextRequest) {
       previewUrl: true,
       downloadUrl: true,
       shoot: {
-        select: { studioId: true, clientToken: true, allowGalleryDownload: true },
+        select: {
+          studioId: true,
+          clientToken: true,
+          allowGalleryDownload: true,
+          galleryPassword: true,
+        },
       },
     },
   });
@@ -32,6 +38,16 @@ export async function GET(request: NextRequest) {
   const tokenMatches = Boolean(token && token === image.shoot.clientToken);
   if (!isAdmin && !tokenMatches) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  if (!isAdmin && image.shoot.galleryPassword?.trim()) {
+    const unlocked = await hasGalleryAccess(
+      image.shoot.clientToken,
+      image.shoot.galleryPassword
+    );
+    if (!unlocked) {
+      return NextResponse.json({ error: "Gallery password required" }, { status: 401 });
+    }
   }
 
   if (isDownload && !isAdmin && !image.shoot.allowGalleryDownload) {
