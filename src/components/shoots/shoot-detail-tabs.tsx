@@ -5,6 +5,8 @@ import { Camera, FileText, LayoutGrid, Wallet } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
+export type ShootDetailTabKey = "overview" | "production" | "finances" | "docs";
+
 export function ShootDetailTabs({
   overview,
   production,
@@ -12,6 +14,7 @@ export function ShootDetailTabs({
   documentsAndProofing,
   productionCount,
   proofingCount,
+  initialTab = "overview",
 }: {
   overview: ReactNode;
   production: ReactNode;
@@ -19,9 +22,10 @@ export function ShootDetailTabs({
   documentsAndProofing: ReactNode;
   productionCount: number;
   proofingCount: number;
+  initialTab?: ShootDetailTabKey;
 }) {
   return (
-    <Tabs defaultValue="overview" className="space-y-4">
+    <Tabs defaultValue={initialTab} className="space-y-4">
       <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1">
         <TabsTrigger value="overview" className="gap-1.5 text-xs sm:text-sm">
           <LayoutGrid className="h-3.5 w-3.5" />

@@ -18,7 +18,10 @@ import { MessageTemplatesCard } from "@/components/shared/crm-helpers";
 import { ShootStatusBadge } from "@/components/shared/status-badge";
 import { GearProgressRing } from "@/components/shoots/saved-locations-and-deadline";
 import { ShootCrewPanel } from "@/components/shoots/shoot-crew-panel";
-import { ShootDetailTabs } from "@/components/shoots/shoot-detail-tabs";
+import {
+  ShootDetailTabs,
+  type ShootDetailTabKey,
+} from "@/components/shoots/shoot-detail-tabs";
 import { ShootDocumentsPanel } from "@/components/shoots/shoot-documents-panel";
 import { ShootFinancesPanel } from "@/components/shoots/shoot-finances-panel";
 import { ShootFormDialog } from "@/components/shoots/shoot-form-dialog";
@@ -36,12 +39,20 @@ export const dynamic = "force-dynamic";
 
 export default async function ShootDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams?: Promise<{ tab?: string }>;
 }) {
   const session = await requireAdminSession();
   const studioId = session.studioId;
   const { id } = await params;
+  const resolvedSearch = searchParams ? await searchParams : undefined;
+  const rawTab = resolvedSearch?.tab;
+  const initialTab: ShootDetailTabKey =
+    rawTab === "production" || rawTab === "finances" || rawTab === "docs"
+      ? rawTab
+      : "overview";
   const studioTz = await getStudioTimezone(studioId);
   void studioTz;
   await autoAdvancePastPlannedShoots(studioId);
@@ -292,6 +303,7 @@ export default async function ShootDetailPage({
 
       {/* Tabbed Sections */}
       <ShootDetailTabs
+        initialTab={initialTab}
         productionCount={
           shoot.crew.length + shoot.gearItems.length + shoot.references.length
         }

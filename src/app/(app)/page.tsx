@@ -23,6 +23,13 @@ import { cn, formatDateTimeUk, formatDateUk, formatMoney } from "@/lib/utils";
 import { ShootStatusBadge, LeadStatusBadge } from "@/components/shared/status-badge";
 import { ExportCsvButton } from "@/components/shared/export-csv-button";
 import { DashboardQuickActions } from "@/components/dashboard/dashboard-quick-actions";
+import {
+  ClientPipelineTracker,
+  type TrackerAlbumItem,
+  type TrackerLeadItem,
+  type TrackerQuoteItem,
+  type TrackerShootItem,
+} from "@/components/dashboard/client-pipeline-tracker";
 import { QuickPaidButton } from "@/components/shoots/quick-paid-button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -57,6 +64,10 @@ export default async function DashboardPage() {
     clientFollowUps,
     birthdayClients,
     studioSettings,
+    trackerShootsRaw,
+    trackerLeadsRaw,
+    trackerQuotesRaw,
+    trackerAlbumsRaw,
   ] = await Promise.all([
     db.shoot.findMany({
       where: {
@@ -152,6 +163,134 @@ export default async function DashboardPage() {
       where: { studioId },
       select: { monthlyGoal: true, monthlyGoalCurrency: true },
     }),
+    db.shoot.findMany({
+      where: {
+        studioId,
+        status: { not: "CANCELLED" },
+        OR: [
+          { status: { in: ["PLANNED", "SHOT", "SELECTING", "EDITING"] } },
+          { isTfp: false, isFullyPaid: false, price: { gt: 0 } },
+          { extras: { some: { isPaid: false } } },
+          { crew: { some: { isPaid: false, fee: { gt: 0 } } } },
+        ],
+      },
+      select: {
+        id: true,
+        title: true,
+        shootType: true,
+        status: true,
+        clientId: true,
+        startTime: true,
+        deliveryDeadline: true,
+        paymentDueDate: true,
+        locationName: true,
+        locationAddress: true,
+        price: true,
+        deposit: true,
+        isDepositPaid: true,
+        isFullyPaid: true,
+        isTfp: true,
+        currency: true,
+        gallerySelectionSubmittedAt: true,
+        client: {
+          select: {
+            name: true,
+            companyName: true,
+            portfolioConsent: true,
+          },
+        },
+        gearItems: {
+          select: { isChecked: true },
+        },
+        crew: {
+          select: {
+            isConfirmed: true,
+            isPaid: true,
+            fee: true,
+            currency: true,
+          },
+        },
+        extras: {
+          select: {
+            amount: true,
+            isPaid: true,
+          },
+        },
+        modelRelease: {
+          select: { id: true },
+        },
+        proofingImages: {
+          select: {
+            isFavorite: true,
+            tags: true,
+          },
+        },
+        _count: {
+          select: { references: true },
+        },
+      },
+      orderBy: { startTime: "asc" },
+    }),
+    db.lead.findMany({
+      where: {
+        studioId,
+        status: { notIn: ["BOOKED", "COMPLETED", "LOST"] },
+      },
+      select: {
+        id: true,
+        title: true,
+        status: true,
+        clientId: true,
+        estimatedPrice: true,
+        currency: true,
+        desiredDate: true,
+        stageChangedAt: true,
+        nextActionAt: true,
+        client: { select: { name: true, companyName: true } },
+        shoot: { select: { id: true } },
+      },
+      orderBy: { updatedAt: "desc" },
+    }),
+    db.quote.findMany({
+      where: {
+        studioId,
+        status: { in: ["SENT", "VIEWED", "ACCEPTED"] },
+      },
+      select: {
+        id: true,
+        title: true,
+        status: true,
+        clientId: true,
+        clientName: true,
+        totalAmount: true,
+        currency: true,
+        viewedAt: true,
+        acceptedAt: true,
+        validUntil: true,
+        lead: {
+          select: {
+            shoot: { select: { id: true } },
+          },
+        },
+      },
+      orderBy: { updatedAt: "desc" },
+    }),
+    db.albumProject.findMany({
+      where: { studioId },
+      select: {
+        id: true,
+        title: true,
+        schoolName: true,
+        className: true,
+        shootId: true,
+        clientId: true,
+        deadline: true,
+        client: { select: { name: true } },
+        students: { select: { status: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+    }),
   ]);
 
   const upcomingBirthdays = birthdayClients
@@ -218,6 +357,119 @@ export default async function DashboardPage() {
   const goalRevenue = revenueByCurrency[goalCurrency] ?? 0;
   const goalPct =
     monthlyGoal > 0 ? Math.min(100, Math.round((goalRevenue / monthlyGoal) * 100)) : 0;
+
+  const trackerShoots: TrackerShootItem[] = trackerShootsRaw.map((s) => {
+    const unpaidExtras = s.extras.filter((ex) => !ex.isPaid);
+    const unpaidExtrasTotal = unpaidExtras.reduce(
+      (sum, ex) => sum + Number(ex.amount),
+      0
+    );
+    const unpaidCrew = s.crew.filter((c) => !c.isPaid && Number(c.fee) > 0);
+    const unpaidCrewByCurrency: Partial<Record<Currency, number>> = {};
+    for (const c of unpaidCrew) {
+      unpaidCrewByCurrency[c.currency] =
+        (unpaidCrewByCurrency[c.currency] ?? 0) + Number(c.fee);
+    }
+    let proofingFavorites = 0;
+    let proofingRetouch = 0;
+    for (const img of s.proofingImages) {
+      if (img.isFavorite) proofingFavorites += 1;
+      if (img.tags.includes("RETOUCH")) proofingRetouch += 1;
+    }
+
+    return {
+      id: s.id,
+      title: s.title,
+      shootType: s.shootType,
+      status: s.status,
+      clientId: s.clientId,
+      clientName: s.client.name,
+      clientCompany: s.client.companyName,
+      startTimeIso: s.startTime.toISOString(),
+      deliveryDeadlineIso: s.deliveryDeadline
+        ? s.deliveryDeadline.toISOString()
+        : null,
+      paymentDueDateIso: s.paymentDueDate
+        ? s.paymentDueDate.toISOString()
+        : null,
+      locationName: s.locationName,
+      locationAddress: s.locationAddress,
+      price: Number(s.price),
+      deposit: Number(s.deposit),
+      isDepositPaid: s.isDepositPaid,
+      isFullyPaid: s.isFullyPaid,
+      isTfp: s.isTfp,
+      currency: s.currency,
+      unpaidExtrasTotal,
+      unpaidExtrasCount: unpaidExtras.length,
+      gearTotal: s.gearItems.length,
+      gearChecked: s.gearItems.filter((g) => g.isChecked).length,
+      crewTotal: s.crew.length,
+      crewConfirmed: s.crew.filter((c) => c.isConfirmed).length,
+      unpaidCrewCount: unpaidCrew.length,
+      unpaidCrewByCurrency,
+      referencesCount: s._count.references,
+      hasModelRelease: Boolean(s.modelRelease),
+      clientPortfolioConsent: s.client.portfolioConsent,
+      proofingTotal: s.proofingImages.length,
+      proofingFavorites,
+      proofingRetouch,
+      selectionSubmittedAtIso: s.gallerySelectionSubmittedAt
+        ? s.gallerySelectionSubmittedAt.toISOString()
+        : null,
+    };
+  });
+
+  const trackerLeads: TrackerLeadItem[] = trackerLeadsRaw
+    .filter((l) => !l.shoot)
+    .map((l) => ({
+      id: l.id,
+      title: l.title,
+      status: l.status,
+      clientId: l.clientId,
+      clientName: l.client
+        ? l.client.companyName
+          ? `${l.client.name} (${l.client.companyName})`
+          : l.client.name
+        : null,
+      estimatedPrice:
+        l.estimatedPrice !== null ? Number(l.estimatedPrice) : null,
+      currency: l.currency,
+      desiredDateIso: l.desiredDate ? l.desiredDate.toISOString() : null,
+      stageChangedAtIso: l.stageChangedAt.toISOString(),
+      nextActionAtIso: l.nextActionAt ? l.nextActionAt.toISOString() : null,
+    }));
+
+  const trackerQuotes: TrackerQuoteItem[] = trackerQuotesRaw
+    .filter((q) => !q.lead?.shoot)
+    .map((q) => ({
+      id: q.id,
+      title: q.title,
+      status: q.status,
+      clientId: q.clientId,
+      clientName: q.clientName,
+      totalAmount: Number(q.totalAmount),
+      currency: q.currency,
+      viewedAtIso: q.viewedAt ? q.viewedAt.toISOString() : null,
+      acceptedAtIso: q.acceptedAt ? q.acceptedAt.toISOString() : null,
+      validUntilIso: q.validUntil ? q.validUntil.toISOString() : null,
+    }));
+
+  const trackerAlbums: TrackerAlbumItem[] = trackerAlbumsRaw.map((a) => ({
+    id: a.id,
+    title: a.title,
+    schoolName: a.schoolName,
+    className: a.className,
+    shootId: a.shootId,
+    clientId: a.clientId,
+    clientName: a.client?.name ?? null,
+    deadlineIso: a.deadline ? a.deadline.toISOString() : null,
+    studentsTotal: a.students.length,
+    studentsConfirmed: a.students.filter((st) => st.status === "CONFIRMED")
+      .length,
+    studentsInProgress: a.students.filter((st) => st.status === "IN_PROGRESS")
+      .length,
+  }));
 
   return (
     <div className="space-y-6">
@@ -363,6 +615,15 @@ export default async function DashboardPage() {
           </CardContent>
         </Card>
       ) : null}
+
+      {/* Active Clients & Operational Pipeline Tracker */}
+      <ClientPipelineTracker
+        shoots={trackerShoots}
+        leads={trackerLeads}
+        quotes={trackerQuotes}
+        albums={trackerAlbums}
+        todayStartIso={todayStart.toISOString()}
+      />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
